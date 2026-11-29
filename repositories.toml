@@ -1,0 +1,30 @@
+schema_version = 1
+
+[repositories.libSDRForge]
+adapter = "python"
+enabled = true
+branches = ["feature/noaa-rf-weather-provider"]
+
+[repositories.libMusicForge]
+adapter = "python"
+enabled = false
+
+[repositories.libNetworkForge]
+adapter = "python"
+enabled = false
+
+[repositories.OpenRoadCode]
+adapter = "python"
+enabled = false
+
+[repositories.openroadcode-android-bridge]
+adapter = "android"
+enabled = false
+
+[repositories.openroadcode-os]
+adapter = "yocto"
+enabled = false
+
+[repositories.openroadcode-site]
+adapter = "web"
+enabled = false
