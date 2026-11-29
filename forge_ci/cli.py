@@ -264,7 +264,9 @@ def main() -> int:
                     assert process.stdout is not None
                     expired = threading.Event()
 
-                    def terminate_test(child: subprocess.Popen[bytes]) -> None:
+                    def terminate_test(
+                        child: subprocess.Popen[bytes], timed_out: threading.Event
+                    ) -> None:
                         try:
                             if os.name == "posix":
                                 os.killpg(child.pid, signal.SIGKILL)
@@ -272,11 +274,13 @@ def main() -> int:
                                 child.kill()
                             else:
                                 return
-                            expired.set()
+                            timed_out.set()
                         except ProcessLookupError:
                             pass
 
-                    timer = threading.Timer(deadline, terminate_test, args=(process,))
+                    timer = threading.Timer(
+                        deadline, terminate_test, args=(process, expired)
+                    )
                     if deadline:
                         timer.start()
                     try:
@@ -287,6 +291,8 @@ def main() -> int:
                         result = process.wait()
                     finally:
                         timer.cancel()
+                        if deadline:
+                            timer.join()
                     if expired.is_set():
                         message = f"Pytest exceeded {deadline} seconds\n"
                         print(message, end="", file=sys.stderr)
