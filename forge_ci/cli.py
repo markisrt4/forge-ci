@@ -39,24 +39,56 @@ def main() -> int:
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     parser.add_argument(
         "action",
-        choices=("check", "format", "fix", "types", "test", "build", "validate"),
+        choices=("check", "format", "fix", "types", "test", "build", "validate", "docs"),
     )
     args = parser.parse_args()
     root = args.repo.resolve()
     try:
         with (root / "forge-ci.toml").open("rb") as stream:
             config = tomllib.load(stream)
-        if config != {"schema_version": 1, "language": "python"}:
-            parser.error("Expected schema_version = 1 and language = 'python'")
+        if (
+            type(config.get("schema_version")) is not int
+            or config["schema_version"] != 1
+            or config.get("language") != "python"
+            or config.keys() - {"schema_version", "language", "doxygen_root"}
+        ):
+            parser.error("Invalid Python configuration schema")
+        docs_root = config.get("doxygen_root")
+        docs: list[list[str]] = []
+        if docs_root is not None:
+            if not isinstance(docs_root, str) or not docs_root:
+                parser.error("doxygen_root must be a nonempty relative path")
+            source = (root / docs_root).resolve()
+            if (
+                Path(docs_root).is_absolute()
+                or not source.is_relative_to(root)
+                or not source.is_dir()
+            ):
+                parser.error("doxygen_root must be a directory inside the repository")
+            docs = [
+                [
+                    sys.executable,
+                    "-I",
+                    "-m",
+                    "forge_ci_engine.check_docstrings",
+                    "--root",
+                    str(source),
+                ]
+            ]
+        if args.action == "docs" and not docs:
+            parser.error("Configure doxygen_root before running docs")
         if not (root / "pyproject.toml").is_file():
             parser.error("Repository must contain pyproject.toml")
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
     android = sys.platform == "android" or bool(os.environ.get("TERMUX_VERSION"))
+    plan = docs if args.action == "docs" else commands(args.action, android=android)
+    if args.action == "validate":
+        plan.extend(docs)
     status = 0
     clipboard = shutil.which("termux-clipboard-set") if android else None
     with tempfile.TemporaryFile() as log:
-        for command in commands(args.action, android=android):
+        for command in plan:
             print("+ " + " ".join(command), flush=True)
             try:
                 with subprocess.Popen(
