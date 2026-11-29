@@ -12,8 +12,7 @@ def discover(root: Path) -> list[str]:
         for path in root.rglob(f"{kind}/test_*.py"):
             relative = path.relative_to(root)
             if any(
-                part in EXCLUDED or part.startswith(".venv-")
-                for part in relative.parts
+                part in EXCLUDED or part.startswith(".venv-") for part in relative.parts
             ):
                 continue
             if path.is_file() and path.resolve().is_relative_to(root.resolve()):
