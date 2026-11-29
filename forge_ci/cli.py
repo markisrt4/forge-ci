@@ -368,6 +368,10 @@ def main() -> int:
         )
     if strict:
         for command in plan:
+            if command[:2] == ["ruff", "check"]:
+                command[2:2] = ["--select", "E9,F,B,I", "--no-unsafe-fixes"]
+            if command[:2] in (["ruff", "check"], ["ruff", "format"]):
+                command[2:2] = ["--line-length", "100"]
             if command[:3] == [sys.executable, "-m", "mypy"]:
                 command.append("--strict")
     if forwarded:
@@ -390,7 +394,7 @@ def main() -> int:
     environment.pop("PYTHONHOME", None)
     environment["PYTHONNOUSERSITE"] = "1"
     environment["PYTHONUNBUFFERED"] = "1"
-    if strict and args.action not in {"setup", "init"}:
+    if strict and args.action == "validate":
         plan.insert(0, [sys.executable, "-I", "-m", "forge_ci.verify_tools"])
     status = 0
     clipboard = (
