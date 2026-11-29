@@ -24,7 +24,5 @@ def provision(root: Path) -> Path:
         if not (directory / "pyvenv.cfg").is_file() or not interpreter.is_file():
             raise ValueError("Existing quality environment is incomplete")
     else:
-        subprocess.run(
-            [sys.executable, "-m", "venv", str(directory)], check=True
-        )
+        subprocess.run([sys.executable, "-m", "venv", str(directory)], check=True)
     return interpreter
