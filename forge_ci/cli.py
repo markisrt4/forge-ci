@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import tomllib
 from pathlib import Path
 
@@ -131,11 +132,15 @@ def main() -> int:
         if not isinstance(diagnostics, dict) or diagnostics.keys() - {
             "persist_logs",
             "clipboard_on_failure",
+            "retention_days",
         }:
             parser.error("Invalid diagnostics configuration")
         for key in ("persist_logs", "clipboard_on_failure"):
             if type(diagnostics.get(key, True)) is not bool:
                 parser.error(f"{key} must be a boolean")
+        retention = diagnostics.get("retention_days", 30)
+        if type(retention) is not int or retention < 0:
+            parser.error("retention_days must be a nonnegative integer")
         testing = config.get("testing", {})
         if not isinstance(testing, dict) or testing.keys() - {
             "faulthandler_timeout",
@@ -322,6 +327,18 @@ def main() -> int:
             os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state"
         ) / "forge-ci"
         directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if retention:
+            cutoff = time.time() - retention * 86400
+            for previous in directory.glob("quality-*.log"):
+                try:
+                    if (
+                        not previous.is_symlink()
+                        and previous.is_file()
+                        and previous.stat().st_mtime < cutoff
+                    ):
+                        previous.unlink()
+                except OSError as exc:
+                    print(f"Log retention warning: {exc}", file=sys.stderr)
         log_file = tempfile.NamedTemporaryFile(
             dir=directory, prefix="quality-", suffix=".log", delete=False
         )
