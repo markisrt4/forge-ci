@@ -50,7 +50,8 @@ def main() -> int:
             type(config.get("schema_version")) is not int
             or config["schema_version"] != 1
             or config.get("language") != "python"
-            or config.keys() - {"schema_version", "language", "doxygen_root"}
+            or config.keys()
+            - {"schema_version", "language", "doxygen_root", "documentation"}
         ):
             parser.error("Invalid Python configuration schema")
         docs_root = config.get("doxygen_root")
@@ -75,8 +76,45 @@ def main() -> int:
                     str(source),
                 ]
             ]
+        documentation = config.get("documentation", {})
+        if not isinstance(documentation, dict) or documentation.keys() - {
+            "markdown_links",
+            "mermaid_legends",
+            "mermaid_legend_class",
+        }:
+            parser.error("Invalid documentation configuration")
+        for key in ("markdown_links", "mermaid_legends"):
+            if type(documentation.get(key, False)) is not bool:
+                parser.error(f"{key} must be a boolean")
+        if documentation.get("markdown_links"):
+            docs.append(
+                [
+                    sys.executable,
+                    "-I",
+                    "-m",
+                    "forge_ci_engine.check_markdown_links",
+                    "--root",
+                    str(root),
+                ]
+            )
+        if documentation.get("mermaid_legends"):
+            legend = documentation.get("mermaid_legend_class")
+            if not isinstance(legend, str) or not legend.strip():
+                parser.error("mermaid_legend_class is required")
+            docs.append(
+                [
+                    sys.executable,
+                    "-I",
+                    "-m",
+                    "forge_ci_engine.check_mermaid_legends",
+                    "--root",
+                    str(root),
+                    "--legend-class",
+                    legend,
+                ]
+            )
         if args.action == "docs" and not docs:
-            parser.error("Configure doxygen_root before running docs")
+            parser.error("Configure at least one documentation validator")
         if not (root / "pyproject.toml").is_file():
             parser.error("Repository must contain pyproject.toml")
     except (OSError, ValueError) as exc:
