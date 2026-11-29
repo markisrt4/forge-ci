@@ -1,0 +1,24 @@
+"""Read trusted repository activation policy."""
+
+import tomllib
+from pathlib import Path
+
+
+def permits(path: Path, repository: str, branch: str) -> bool:
+    """Return whether an exact repository and branch are enabled."""
+    with path.open("rb") as stream:
+        config = tomllib.load(stream)
+    if type(config.get("schema_version")) is not int or config["schema_version"] != 1:
+        raise ValueError("Unsupported repository registry schema")
+    repositories = config.get("repositories")
+    if not isinstance(repositories, dict):
+        raise ValueError("Invalid repository registry")
+    entry = repositories.get(repository)
+    if not isinstance(entry, dict) or entry.get("enabled") is not True:
+        return False
+    branches = entry.get("branches")
+    if not isinstance(branches, list) or not all(
+        isinstance(item, str) for item in branches
+    ):
+        raise ValueError("Enabled repository requires explicit branches")
+    return branch in branches
