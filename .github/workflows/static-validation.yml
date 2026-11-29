@@ -1,5 +1,16 @@
 name: Static validation
 on:
+  workflow_call:
+    inputs:
+      repository:
+        type: string
+        required: true
+      branch:
+        type: string
+        required: true
+      revision:
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       repository:
