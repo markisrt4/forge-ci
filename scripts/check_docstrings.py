@@ -44,13 +44,13 @@ def _is_interface(node: ast.ClassDef) -> bool:
 
 def _public_symbols(
     path: Path, source: str | None = None
-) -> list[tuple[int, str, ast.AST]]:
+) -> list[tuple[int, str, ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef]]:
     """Return public symbols plus private interface declarations in *path*."""
     tree = ast.parse(
         path.read_text(encoding="utf-8") if source is None else source,
         filename=str(path),
     )
-    symbols: list[tuple[int, str, ast.AST]] = [(1, "module", tree)]
+    symbols: list[tuple[int, str, ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef]] = [(1, "module", tree)]
 
     def visit(
         body: list[ast.stmt], owner: str | None = None, *, interface: bool = False
