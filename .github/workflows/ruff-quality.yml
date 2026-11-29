@@ -23,7 +23,8 @@ on:
         description: Commit validated corrections (libSDRForge pilot only)
         type: boolean
         default: false
-permissions: {}
+permissions:
+  contents: read
 concurrency:
   group: ruff-${{ inputs.repository || 'libSDRForge' }}-${{ inputs.branch || 'feature/noaa-rf-weather-provider' }}
   cancel-in-progress: false
@@ -42,6 +43,9 @@ jobs:
       TARGET_REPO: ${{ inputs.repository || 'libSDRForge' }}
       TARGET_BRANCH: ${{ inputs.branch || 'feature/noaa-rf-weather-provider' }}
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - name: Validate safe Ruff corrections
         shell: bash
         id: ruff
@@ -85,6 +89,14 @@ jobs:
           status=0
           ruff check --fix --no-unsafe-fixes . || status=$?
           ruff format .
+          if [[ "$TARGET_REPO/$TARGET_BRANCH" == libSDRForge/feature/noaa-rf-weather-provider ]]; then
+            test -d src/sdrforge
+            test -f scripts/doxygen_vocabulary.json
+            test -z "$(find src scripts -type l -print -quit)"
+            python3 -I -B "$GITHUB_WORKSPACE/scripts/check_docstrings.py" --root src/sdrforge --fix --vocabulary scripts/doxygen_vocabulary.json
+            ruff format .
+            python3 -I -B "$GITHUB_WORKSPACE/scripts/check_docstrings.py" --root src/sdrforge
+          fi
           git diff --stat
           git diff --no-ext-diff --no-textconv
           ruff check .
@@ -103,6 +115,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - name: Verify and commit patch
         shell: bash
         env:
@@ -121,6 +136,14 @@ jobs:
           export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
           ruff check --fix --no-unsafe-fixes .
           ruff format .
+          if [[ "$TARGET_REPO/$TARGET_BRANCH" == libSDRForge/feature/noaa-rf-weather-provider ]]; then
+            test -d src/sdrforge
+            test -f scripts/doxygen_vocabulary.json
+            test -z "$(find src scripts -type l -print -quit)"
+            python3 -I -B "$GITHUB_WORKSPACE/scripts/check_docstrings.py" --root src/sdrforge --fix --vocabulary scripts/doxygen_vocabulary.json
+            ruff format .
+            python3 -I -B "$GITHUB_WORKSPACE/scripts/check_docstrings.py" --root src/sdrforge
+          fi
           [[ "$PATCH_SHA256" =~ ^[0-9a-f]{64}$ ]]
           digest=$(git diff --binary --no-ext-diff --no-textconv | sha256sum | cut -d ' ' -f1)
           test "$digest" = "$PATCH_SHA256"
