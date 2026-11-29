@@ -28,9 +28,9 @@ def main() -> int:
                     or not isinstance(entry["reason"], str)
                     or not entry["reason"].strip()
                     or Path(name).is_absolute()
-                    or not (args.root / name).resolve().is_relative_to(
-                        args.root.resolve()
-                    )
+                    or not (args.root / name)
+                    .resolve()
+                    .is_relative_to(args.root.resolve())
                     or not (args.root / name).is_file()
                 ):
                     parser.error(f"Invalid module exception: {name}")
