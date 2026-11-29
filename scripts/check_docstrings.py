@@ -79,10 +79,11 @@ def _parameters(node: ast.FunctionDef | ast.AsyncFunctionDef) -> list[str]:
     """Return every declared parameter name for a function or method."""
     args = node.args
     names = [
-        argument.arg for argument in (*args.posonlyargs, *args.args, *args.kwonlyargs)
+        argument.arg for argument in (*args.posonlyargs, *args.args)
     ]
     if args.vararg is not None:
         names.append(args.vararg.arg)
+    names.extend(argument.arg for argument in args.kwonlyargs)
     if args.kwarg is not None:
         names.append(args.kwarg.arg)
     return names
@@ -156,7 +157,18 @@ def _complete_function(
         elif parameter == "cls":
             description = "Class receiving the call."
         if description and re.search(pattern, content) is None:
-            content += f"\n@param {parameter} {description}"
+            addition = f"@param {parameter} {description}"
+            names = _parameters(node)
+            later = set(names[names.index(parameter) + 1 :])
+            lines = content.split("\n")
+            for index, line in enumerate(lines):
+                match = re.match(r"@param(?:\[[^]]+\])?\s+(\w+)\b", line)
+                if line.startswith("@return") or (match and match[1] in later):
+                    lines.insert(index, addition)
+                    break
+            else:
+                lines.append(addition)
+            content = "\n".join(lines)
     if _returns_value(node) and "@return" not in content:
         if description := vocabulary.get("@return"):
             return content + f"\n@return {description}"
@@ -264,18 +276,31 @@ def documentation_fixes(
             raw = literal[3:-3]
             if not raw.startswith(doc.split("\n", 1)[0]):
                 continue
-            _head, _, tail = raw.partition(newline)
-            old_head = doc.split("\n", 1)[0]
-            new_head = content.split("\n", 1)[0]
-            if not content.startswith(new_head + doc[len(old_head) :]):
+            physical = raw.split(newline)
+            old_lines = doc.split("\n")
+            new_lines = content.split("\n")
+            if len(physical) != len(old_lines) + 1:
                 continue
-            added = content[len(new_head + doc[len(old_head) :]) :]
-            replacement = '"""' + new_head + newline + tail
-            if added:
-                replacement = replacement.rstrip(" \t\r\n")
-                replacement += added.replace("\n", newline + indent)
-                replacement += newline + indent
-            replacement += '"""'
+            if physical[-1].strip():
+                continue
+            rebuilt = [new_lines[0]]
+            cursor = 1
+            for line in new_lines[1:]:
+                if cursor < len(old_lines) and line == old_lines[cursor]:
+                    rebuilt.append(physical[cursor])
+                    cursor += 1
+                elif line.startswith(("@param ", "@return ")):
+                    rebuilt.append(indent + line)
+                else:
+                    break
+            else:
+                if cursor == len(old_lines):
+                    rebuilt.append(physical[-1])
+                    replacement = '"""' + newline.join(rebuilt)
+                    replacement += '"""'
+                    edits.append((start, end, replacement))
+                continue
+            continue
         else:
             replacement = '"""' + content.replace("\n", newline + indent)
             if "\n" in content:
