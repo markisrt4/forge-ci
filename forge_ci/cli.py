@@ -149,7 +149,9 @@ def main() -> int:
                 or not check
                 or any(not isinstance(arg, str) or not arg for arg in check)
             ):
-                parser.error("Architecture checks require a script and optional arguments")
+                parser.error(
+                    "Architecture checks require a script and optional arguments"
+                )
             script = (root / check[0]).resolve()
             if (
                 Path(check[0]).is_absolute()
@@ -372,7 +374,9 @@ def main() -> int:
             )
         if strict and args.action == "validate":
             if not (docs_root or documentation.get("interface_contracts")) or not size:
-                parser.error("Policy requires Doxygen validation and quality.module_root")
+                parser.error(
+                    "Policy requires Doxygen validation and quality.module_root"
+                )
             if not documentation.get("markdown_links") or not documentation.get(
                 "mermaid_legends"
             ):
