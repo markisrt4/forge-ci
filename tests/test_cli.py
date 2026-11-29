@@ -328,3 +328,38 @@ def test_colocated_cli_runs_both_categories(tmp_path: Path) -> None:
         "def test_example():\n    assert False\n", encoding="utf-8"
     )
     assert subprocess.run(command, check=False).returncode == 1
+
+
+def test_architecture_extension_failure_propagates(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text("", encoding="utf-8")
+    (tmp_path / "forge-ci.toml").write_text(
+        'schema_version = 1\nlanguage = "python"\n'
+        '[quality]\narchitecture_checks = [["ci/probe.py", "--check"]]\n',
+        encoding="utf-8",
+    )
+    ci = tmp_path / "ci"
+    ci.mkdir()
+    probe = ci / "probe.py"
+    probe.write_text(
+        'import sys\nassert sys.argv[1:] == ["--check"]\n', encoding="utf-8"
+    )
+    command = ["forge-ci", "--repo", str(tmp_path), "architecture"]
+    assert subprocess.run(command, check=False).returncode == 0
+    probe.write_text("raise SystemExit(1)\n", encoding="utf-8")
+    assert subprocess.run(command, check=False).returncode == 1
+
+
+def test_architecture_extension_rejects_external_script(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text("", encoding="utf-8")
+    (tmp_path / "probe.py").write_text("raise SystemExit(0)\n", encoding="utf-8")
+    (tmp_path / "forge-ci.toml").write_text(
+        'schema_version = 1\nlanguage = "python"\n'
+        '[quality]\narchitecture_checks = [["probe.py"]]\n',
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        ["forge-ci", "--repo", str(tmp_path), "architecture"],
+        check=False,
+        capture_output=True,
+    )
+    assert result.returncode == 2
