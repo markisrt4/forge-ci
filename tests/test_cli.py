@@ -102,3 +102,32 @@ def test_targeted_pytest_and_environment(tmp_path: Path) -> None:
 def test_ruff_options_cannot_override_policy() -> None:
     command = ["forge-ci", "fix", "--", "--unsafe-fixes"]
     assert subprocess.run(command, check=False).returncode == 2
+
+
+def test_doxygen_generation_requires_exact_version(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text("", encoding="utf-8")
+    (tmp_path / "Doxyfile").write_text("", encoding="utf-8")
+    (tmp_path / "forge-ci.toml").write_text(
+        'schema_version = 1\nlanguage = "python"\n'
+        "[documentation]\ndoxygen_generate = true\n"
+        'doxygen_version = "1.15.0"\n',
+        encoding="utf-8",
+    )
+    generator = tmp_path / "doxygen"
+    generator.write_text(
+        '#!/bin/sh\nif [ "$1" = "--version" ]; then\n'
+        "    echo 1.14.0\nelse\n    touch generated\nfi\n",
+        encoding="utf-8",
+    )
+    generator.chmod(0o755)
+    environment = os.environ.copy()
+    environment["PATH"] = f"{tmp_path}{os.pathsep}{environment['PATH']}"
+    command = ["forge-ci", "--repo", str(tmp_path), "docs-build"]
+    assert subprocess.run(command, env=environment, check=False).returncode == 1
+    assert not (tmp_path / "generated").exists()
+    generator.write_text(
+        generator.read_text(encoding="utf-8").replace("1.14.0", "1.15.0"),
+        encoding="utf-8",
+    )
+    assert subprocess.run(command, env=environment, check=False).returncode == 0
+    assert (tmp_path / "generated").exists()
