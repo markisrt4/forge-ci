@@ -114,6 +114,8 @@ jobs:
     if: (inputs.apply) && needs.quality.outputs.changed == 'true' && github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      revision: ${{ steps.push.outputs.revision }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -158,6 +160,7 @@ jobs:
           ruff format --check .
           git -c core.hooksPath=/dev/null -c user.name=forge-ci -c user.email=forge-ci@users.noreply.github.com commit -m "style: apply safe Ruff corrections"
       - name: Push validated commit
+        id: push
         shell: bash
         env:
           QUALITY_TOKEN: ${{ secrets.FORGE_QUALITY_TOKEN }}
@@ -172,3 +175,27 @@ jobs:
           echo "::add-mask::$auth"
           unset QUALITY_TOKEN
           GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth" git -c core.hooksPath=/dev/null push origin "HEAD:refs/heads/$TARGET_BRANCH"
+          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+  static:
+    needs: [quality, publish]
+    if: >-
+      always() && !cancelled() && inputs.apply &&
+      inputs.repository == 'libSDRForge' &&
+      inputs.branch == 'feature/noaa-rf-weather-provider' &&
+      needs.quality.result == 'success' &&
+      needs.quality.outputs.original != '' &&
+      ((needs.quality.outputs.changed == 'false' && needs.publish.result == 'skipped') ||
+       (needs.quality.outputs.changed == 'true' && needs.publish.result == 'success'))
+    uses: ./.github/workflows/static-validation.yml
+    with:
+      repository: ${{ inputs.repository }}
+      branch: ${{ inputs.branch }}
+      revision: ${{ needs.publish.outputs.revision || needs.quality.outputs.original }}
+  unit:
+    needs: [quality, publish, static]
+    if: always() && !cancelled() && needs.static.result == 'success'
+    uses: ./.github/workflows/unit-validation.yml
+    with:
+      repository: ${{ inputs.repository }}
+      branch: ${{ inputs.branch }}
+      revision: ${{ needs.publish.outputs.revision || needs.quality.outputs.original }}
