@@ -363,3 +363,30 @@ def test_architecture_extension_rejects_external_script(tmp_path: Path) -> None:
         capture_output=True,
     )
     assert result.returncode == 2
+
+
+def test_interface_contracts(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text("", encoding="utf-8")
+    (tmp_path / "forge-ci.toml").write_text(
+        'schema_version = 1\nlanguage = "python"\n'
+        "[documentation]\ninterface_contracts = true\n",
+        encoding="utf-8",
+    )
+    interface = tmp_path / "example_if.py"
+    interface.write_text(
+        'class ExampleIf:\n'
+        '    def read(self, value: int) -> int:\n'
+        '        """Read a value.\n\n'
+        '        @param value Input value.\n'
+        '        @return Output value.\n'
+        '        """\n'
+        '        return value\n',
+        encoding="utf-8",
+    )
+    command = ["forge-ci", "--repo", str(tmp_path), "docs"]
+    assert subprocess.run(command, check=False).returncode == 0
+    interface.write_text(
+        interface.read_text(encoding="utf-8").replace("@param value", "Input"),
+        encoding="utf-8",
+    )
+    assert subprocess.run(command, check=False).returncode == 1
