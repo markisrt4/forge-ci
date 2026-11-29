@@ -173,3 +173,32 @@ def test_valid_vocabulary(tmp_path):
     path = tmp_path / "vocabulary.json"
     path.write_text('{"example.py::f::@return": "Result."}', encoding="utf-8")
     assert _TOOL["load_vocabulary"](path) == {"example.py::f::@return": "Result."}
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_restore_missing_parameter_before_return(tmp_path, newline):
+    path = tmp_path / "example.py"
+    original = (
+        '"""! @brief Example."""\n'
+        "def process(first, /, *args, flag=False, **kwargs) -> int:\n"
+        '    """! @brief Process input.\n'
+        "    @param first First input.\n"
+        "        Additional detail.\n"
+        "    @param args Extra inputs.\n"
+        "    @param flag Enable processing.\n"
+        "    @param kwargs Extra options.\n"
+        "    @return Result.\n"
+        '    """\n'
+        "    return 1\n"
+    ).replace("\n", newline)
+    damaged = original.replace(
+        "    @param args Extra inputs." + newline, ""
+    ).replace("    @param kwargs Extra options." + newline, "")
+    path.write_bytes(damaged.encode())
+    vocabulary = {
+        "example.py::process::args": "Extra inputs.",
+        "example.py::process::kwargs": "Extra options.",
+    }
+    assert fix(path, vocabulary, root=tmp_path) == original
+    path.write_bytes(original.encode())
+    assert fix(path, vocabulary, root=tmp_path) == original
