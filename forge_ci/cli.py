@@ -17,6 +17,7 @@ from contextlib import ExitStack
 from pathlib import Path
 from typing import IO
 
+from forge_ci.environment import provision
 from forge_ci.policy import (
     DEFAULT_FAULTHANDLER_TIMEOUT,
     DEFAULT_LOG_RETENTION,
@@ -53,6 +54,7 @@ def main() -> int:
             "size",
             "architecture",
             "setup-tools",
+            "create-env",
         ),
     )
     arguments = sys.argv[1:]
@@ -401,6 +403,13 @@ def main() -> int:
     )
     if args.extra and args.action != "setup":
         parser.error("--extra is only supported by setup")
+    if args.action == "create-env":
+        try:
+            interpreter = provision(root)
+        except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+            parser.error(str(exc))
+        print(f"Quality interpreter: {interpreter}")
+        return 0
     if args.action == "setup-tools":
         if sys.prefix == sys.base_prefix:
             parser.error("Activate a dedicated quality virtual environment first")
