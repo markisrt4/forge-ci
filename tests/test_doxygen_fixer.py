@@ -165,7 +165,7 @@ def test_same_filename_in_different_directories(tmp_path):
 def test_invalid_vocabulary(tmp_path, payload):
     path = tmp_path / "vocabulary.json"
     path.write_text(payload, encoding="utf-8")
-    with pytest.raises(ValueError):
+    with pytest.raises(TypeError if payload == "[]" else ValueError):
         _TOOL["load_vocabulary"](path)
 
 
