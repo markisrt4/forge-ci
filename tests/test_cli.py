@@ -132,3 +132,29 @@ def test_doxygen_generation_requires_exact_version(tmp_path: Path) -> None:
     )
     assert subprocess.run(command, env=environment, check=False).returncode == 0
     assert (tmp_path / "generated").exists()
+
+
+def test_timeout_and_persistent_log(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text("", encoding="utf-8")
+    (tmp_path / "forge-ci.toml").write_text(
+        'schema_version = 1\nlanguage = "python"\n'
+        "[testing]\ntimeout = 5\nverbose = true\n"
+        "[diagnostics]\npersist_logs = true\nclipboard_on_failure = false\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "test_probe.py").write_text(
+        "import time\ndef test_blocked():\n    time.sleep(60)\n",
+        encoding="utf-8",
+    )
+    environment = os.environ.copy()
+    environment["XDG_STATE_HOME"] = str(tmp_path / "state")
+    command = ["forge-ci", "--repo", str(tmp_path), "test"]
+    result = subprocess.run(
+        command, env=environment, check=False, capture_output=True, timeout=20
+    )
+    assert result.returncode == 1
+    logs = list((tmp_path / "state" / "forge-ci").glob("quality-*.log"))
+    assert len(logs) == 1
+    content = logs[0].read_text(encoding="utf-8")
+    assert "Pytest exceeded 5 seconds" in content
+    assert "-vv" in content
