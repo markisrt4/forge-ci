@@ -15,8 +15,11 @@ export PYTHONNOUSERSITE=1
 
 artifact_dir="$(mktemp -d)"
 trap 'rm -rf "$artifact_dir"' EXIT
-gh release download "v$version" --repo markisrt4/forge-ci \
-    --pattern "forge_ci-$version-*.whl" --pattern SHA256SUMS --dir "$artifact_dir"
+base="https://github.com/markisrt4/forge-ci-dist/releases/download/v$version"
+for asset in "forge_ci-$version-py3-none-any.whl" SHA256SUMS; do
+    curl --fail --silent --show-error --location \
+        "$base/$asset" --output "$artifact_dir/$asset"
+done
 (
     cd "$artifact_dir"
     grep -E "^[0-9a-f]{64}  forge_ci-${version//./[.]}-.*[.]whl$" SHA256SUMS | sha256sum -c -
