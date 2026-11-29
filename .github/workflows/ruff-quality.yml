@@ -25,6 +25,9 @@ jobs:
     if: github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
     runs-on: [self-hosted, linux, x64, forge-quality]
     timeout-minutes: 10
+    outputs:
+      original: ${{ steps.ruff.outputs.original }}
+      changed: ${{ steps.ruff.outputs.changed }}
     env:
       APPLY_FIXES: ${{ inputs.apply }}
       TARGET_REPO: ${{ inputs.repository }}
@@ -32,8 +35,7 @@ jobs:
     steps:
       - name: Validate safe Ruff corrections
         shell: bash
-        env:
-          QUALITY_TOKEN: ${{ inputs.apply && secrets.FORGE_QUALITY_TOKEN || '' }}
+        id: ruff
         run: |
           set -euo pipefail
           case "$TARGET_REPO" in
@@ -60,11 +62,8 @@ jobs:
           original=$(git rev-parse HEAD)
           echo "$original"
           if [[ "$APPLY_FIXES" == true ]]; then
-            test -n "$QUALITY_TOKEN"
             grep -Fq 'ruff==0.17.6' pyproject.toml
           fi
-          token="$QUALITY_TOKEN"
-          unset QUALITY_TOKEN
           export PATH="$base/venvs/quality/bin:$PATH"
           export RUFF_CACHE_DIR="$work/cache"
           test "$(ruff --version)" = 'ruff 0.17.6'
@@ -77,14 +76,70 @@ jobs:
           ruff check .
           ruff format --check .
           test "$status" -le 1
-          if [[ "$APPLY_FIXES" != true ]] || git diff --quiet; then
-            echo "No push required"
-            exit 0
+          echo "original=$original" >> "$GITHUB_OUTPUT"
+          echo "changed=false" >> "$GITHUB_OUTPUT"
+          if [[ "$APPLY_FIXES" == true ]] && ! git diff --quiet; then
+            git diff --binary --no-ext-diff --no-textconv > "$RUNNER_TEMP/forge-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.patch"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
-          git -c core.hooksPath=/dev/null -c user.name=forge-ci -c user.email=forge-ci@users.noreply.github.com commit -am "style: apply safe Ruff corrections"
-          remote=$(git ls-remote --heads origin "refs/heads/$TARGET_BRANCH" | cut -f1)
-          test "$remote" = "$original"
-          auth=$(printf 'x-access-token:%s' "$token" | base64 -w0)
+      - name: Upload corrections
+        if: steps.ruff.outputs.changed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ruff-corrections
+          path: ${{ runner.temp }}/forge-${{ github.run_id }}-${{ github.run_attempt }}.patch
+          retention-days: 1
+      - name: Remove temporary patch
+        if: always()
+        shell: bash
+        run: rm -f -- "$RUNNER_TEMP/forge-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.patch"
+  publish:
+    needs: quality
+    if: inputs.apply && needs.quality.outputs.changed == 'true' && github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ruff-corrections
+          path: ${{ runner.temp }}/corrections
+      - name: Verify and commit patch
+        shell: bash
+        env:
+          ORIGINAL: ${{ needs.quality.outputs.original }}
+          TARGET_REPO: ${{ inputs.repository }}
+          TARGET_BRANCH: ${{ inputs.branch }}
+        run: |
+          set -euo pipefail
+          test "$TARGET_REPO/$TARGET_BRANCH" = libSDRForge/feature/noaa-rf-weather-provider
+          [[ "$ORIGINAL" =~ ^[0-9a-f]{40}$ ]]
+          git -c core.hooksPath=/dev/null clone --depth 1 --single-branch --branch "$TARGET_BRANCH" -- "https://github.com/markisrt4/$TARGET_REPO.git" source
+          cd source
+          test "$(git rev-parse HEAD)" = "$ORIGINAL"
+          git apply --check "$RUNNER_TEMP/corrections/forge-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.patch"
+          git apply --index "$RUNNER_TEMP/corrections/forge-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.patch"
+          python - <<'PY'
+          import subprocess
+          paths = subprocess.check_output(["git", "diff", "--cached", "--name-only", "-z"]).split(b"\0")
+          assert all(p.endswith((b".py", b".pyi")) for p in paths if p), "Unexpected patch path"
+          assert not subprocess.check_output(["git", "diff", "--cached", "--summary"]), "Unexpected file creation, deletion or mode change"
+          PY
+          python -m pip install ruff==0.17.6
+          ruff check .
+          ruff format --check .
+          git -c core.hooksPath=/dev/null -c user.name=forge-ci -c user.email=forge-ci@users.noreply.github.com commit -m "style: apply safe Ruff corrections"
+      - name: Push validated commit
+        shell: bash
+        env:
+          QUALITY_TOKEN: ${{ secrets.FORGE_QUALITY_TOKEN }}
+          ORIGINAL: ${{ needs.quality.outputs.original }}
+          TARGET_BRANCH: ${{ inputs.branch }}
+        run: |
+          set -euo pipefail
+          cd source
+          test -n "$QUALITY_TOKEN"
+          test "$(git ls-remote --heads origin "refs/heads/$TARGET_BRANCH" | cut -f1)" = "$ORIGINAL"
+          auth=$(printf 'x-access-token:%s' "$QUALITY_TOKEN" | base64 -w0)
           echo "::add-mask::$auth"
-          unset token
+          unset QUALITY_TOKEN
           GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth" git -c core.hooksPath=/dev/null push origin "HEAD:refs/heads/$TARGET_BRANCH"
