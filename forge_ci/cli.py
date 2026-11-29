@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import tomllib
 from pathlib import Path
 
@@ -72,9 +73,23 @@ def main() -> int:
                 "doxygen_root",
                 "documentation",
                 "environment",
+                "testing",
             }
         ):
             parser.error("Invalid Python configuration schema")
+        testing = config.get("testing", {})
+        if not isinstance(testing, dict) or testing.keys() - {
+            "faulthandler_timeout",
+            "timeout",
+            "verbose",
+        }:
+            parser.error("Invalid testing configuration")
+        for key in ("faulthandler_timeout", "timeout"):
+            value = testing.get(key, 0)
+            if type(value) is not int or value < 0:
+                parser.error(f"{key} must be a nonnegative integer")
+        if type(testing.get("verbose", False)) is not bool:
+            parser.error("verbose must be a boolean")
         provisioning = config.get("environment", {})
         if not isinstance(provisioning, dict) or provisioning.keys() - {
             "termux_no_deps",
@@ -213,6 +228,15 @@ def main() -> int:
         else:
             for command in plan:
                 command[-1:] = ["--", *forwarded]
+    for command in plan:
+        if command[:3] == [sys.executable, "-m", "pytest"]:
+            if testing.get("verbose"):
+                command[3:3] = ["-vv"]
+            if testing.get("faulthandler_timeout"):
+                command[3:3] = [
+                    "-o",
+                    f"faulthandler_timeout={testing['faulthandler_timeout']}",
+                ]
     environment = os.environ.copy()
     environment.pop("PYTHONPATH", None)
     environment.pop("PYTHONHOME", None)
@@ -231,11 +255,34 @@ def main() -> int:
                     stderr=subprocess.STDOUT,
                 ) as process:
                     assert process.stdout is not None
-                    for line in process.stdout:
-                        sys.stdout.buffer.write(line)
-                        sys.stdout.buffer.flush()
-                        log.write(line)
-                    if process.wait():
+                    deadline = (
+                        testing.get("timeout", 0)
+                        if command[:3] == [sys.executable, "-m", "pytest"]
+                        else 0
+                    )
+                    expired = threading.Event()
+
+                    def terminate_test(child: subprocess.Popen[bytes]) -> None:
+                        if child.poll() is None:
+                            expired.set()
+                            child.kill()
+
+                    timer = threading.Timer(deadline, terminate_test, args=(process,))
+                    if deadline:
+                        timer.start()
+                    try:
+                        for line in process.stdout:
+                            sys.stdout.buffer.write(line)
+                            sys.stdout.buffer.flush()
+                            log.write(line)
+                        result = process.wait()
+                    finally:
+                        timer.cancel()
+                    if expired.is_set():
+                        message = f"Pytest exceeded {deadline} seconds\n"
+                        print(message, end="", file=sys.stderr)
+                        log.write(message.encode())
+                    if result or expired.is_set():
                         status = 1
                         if args.action in {"docs-build", "setup"}:
                             break
