@@ -5,8 +5,8 @@ from __future__ import annotations
 import argparse
 import os
 import subprocess
-import sys
 import shutil
+import sys
 import tempfile
 import tomllib
 from pathlib import Path
