@@ -6,6 +6,8 @@ import argparse
 import os
 import subprocess
 import sys
+import shutil
+import tempfile
 import tomllib
 from pathlib import Path
 
@@ -52,13 +54,33 @@ def main() -> int:
         parser.error(str(exc))
     android = sys.platform == "android" or bool(os.environ.get("TERMUX_VERSION"))
     status = 0
-    for command in commands(args.action, android=android):
-        print("+ " + " ".join(command), flush=True)
-        try:
-            result = subprocess.run(command, cwd=root, check=False)
-        except OSError as exc:
-            print(str(exc), file=sys.stderr)
-            return 1
-        if result.returncode:
-            status = 1
+    clipboard = shutil.which("termux-clipboard-set") if android else None
+    with tempfile.TemporaryFile() as log:
+        for command in commands(args.action, android=android):
+            print("+ " + " ".join(command), flush=True)
+            try:
+                with subprocess.Popen(
+                    command,
+                    cwd=root,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                ) as process:
+                    assert process.stdout is not None
+                    for line in process.stdout:
+                        sys.stdout.buffer.write(line)
+                        sys.stdout.buffer.flush()
+                        log.write(line)
+                    if process.wait():
+                        status = 1
+            except OSError as exc:
+                message = str(exc)
+                print(message, file=sys.stderr)
+                log.write((message + "\n").encode())
+                status = 1
+        if status and clipboard:
+            log.seek(0)
+            try:
+                subprocess.run([clipboard], stdin=log, timeout=5, check=False)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
     return status
