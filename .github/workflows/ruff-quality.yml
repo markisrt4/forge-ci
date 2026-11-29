@@ -127,17 +127,23 @@ jobs:
           test "$TARGET_REPO/$TARGET_BRANCH" = libSDRForge/feature/noaa-rf-weather-provider
           [[ "$ORIGINAL" =~ ^[0-9a-f]{40}$ ]]
           git -c core.hooksPath=/dev/null clone --depth 1 --single-branch --branch "$TARGET_BRANCH" -- "https://github.com/markisrt4/$TARGET_REPO.git" source
+          python -m pip install ruff==0.17.6
           cd source
           test "$(git rev-parse HEAD)" = "$ORIGINAL"
+          export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+          ruff check --fix --no-unsafe-fixes .
+          ruff format .
+          git diff --binary --no-ext-diff --no-textconv > "$RUNNER_TEMP/recomputed.patch"
+          cmp "$RUNNER_TEMP/recomputed.patch" "$RUNNER_TEMP/corrections/forge-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.patch"
+          git restore --worktree -- .
           git apply --check "$RUNNER_TEMP/corrections/forge-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.patch"
           git apply --index "$RUNNER_TEMP/corrections/forge-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.patch"
-          python - <<'PY'
+          python -I - <<'PY'
           import subprocess
           paths = subprocess.check_output(["git", "diff", "--cached", "--name-only", "-z"]).split(b"\0")
           assert all(p.endswith((b".py", b".pyi")) for p in paths if p), "Unexpected patch path"
           assert not subprocess.check_output(["git", "diff", "--cached", "--summary"]), "Unexpected file creation, deletion or mode change"
           PY
-          python -m pip install ruff==0.17.6
           ruff check .
           ruff format --check .
           git -c core.hooksPath=/dev/null -c user.name=forge-ci -c user.email=forge-ci@users.noreply.github.com commit -m "style: apply safe Ruff corrections"
