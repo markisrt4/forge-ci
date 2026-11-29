@@ -61,7 +61,7 @@ def main() -> int:
             parser.error("init requires a Python project and no dependency extras")
         try:
             with (root / "forge-ci.toml").open("x", encoding="utf-8") as stream:
-                stream.write('schema_version = 1\\nlanguage = "python"\\n')
+                stream.write('schema_version = 1\nlanguage = "python"\n')
         except OSError as exc:
             parser.error(str(exc))
         return 0
