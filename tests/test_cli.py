@@ -178,3 +178,35 @@ def test_configured_size_stage(tmp_path: Path) -> None:
     assert b"3 lines (limit 2)" in result.stdout
     module.write_text("x = 1\ny = 2\n", encoding="utf-8")
     assert subprocess.run(command, check=False).returncode == 0
+
+
+def test_policy_rejects_missing_stages(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text("", encoding="utf-8")
+    (tmp_path / "forge-ci.toml").write_text(
+        'schema_version = 1\nlanguage = "python"\npolicy_version = 1\n'
+        '[quality]\nstages = ["test"]\n',
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        ["forge-ci", "--repo", str(tmp_path), "validate"],
+        check=False,
+        capture_output=True,
+    )
+    assert result.returncode == 2
+    assert b"mandatory validation stages" in result.stderr
+
+
+def test_policy_rejects_disabled_timeout(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text("", encoding="utf-8")
+    (tmp_path / "forge-ci.toml").write_text(
+        'schema_version = 1\nlanguage = "python"\npolicy_version = 1\n'
+        "[testing]\ntimeout = 0\n",
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        ["forge-ci", "--repo", str(tmp_path), "validate"],
+        check=False,
+        capture_output=True,
+    )
+    assert result.returncode == 2
+    assert b"standard testing and diagnostics" in result.stderr
