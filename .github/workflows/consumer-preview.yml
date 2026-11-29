@@ -52,7 +52,7 @@ jobs:
           source "$RUNNER_TEMP/quality/bin/activate"
           forge-ci setup-tools
           case "$TARGET" in
-            libMusicForge) python -m pip install -e '.[dev,quality]' ;;
+            libMusicForge) python -m pip install -e '.[dev,quality,analysis]' ;;
             libNetworkForge) python -m pip install -e '.[dev]' ;;
           esac
           python -I -m forge_ci.verify_tools
