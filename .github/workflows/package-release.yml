@@ -33,8 +33,10 @@ jobs:
           forge-ci --help
       - name: Record package digest
         run: |
+          bash -n scripts/bootstrap_quality.sh
+          cp scripts/bootstrap_quality.sh dist/
           cd dist
-          sha256sum *.whl > SHA256SUMS
+          sha256sum *.whl bootstrap_quality.sh > SHA256SUMS
       - uses: actions/upload-artifact@v6
         with:
           name: forge-ci-wheel-${{ github.sha }}
@@ -66,6 +68,6 @@ jobs:
           version="${wheels[0]#forge_ci-}"
           version="${version%%-*}"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          gh release create "v$version" "${wheels[0]}" SHA256SUMS \
+          gh release create "v$version" "${wheels[0]}" bootstrap_quality.sh SHA256SUMS \
             --target "$REVISION" --title "Forge CI $version" \
             --notes "Validated wheel built from $REVISION."
