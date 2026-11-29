@@ -75,9 +75,19 @@ def main() -> int:
                 "documentation",
                 "environment",
                 "testing",
+                "diagnostics",
             }
         ):
             parser.error("Invalid Python configuration schema")
+        diagnostics = config.get("diagnostics", {})
+        if not isinstance(diagnostics, dict) or diagnostics.keys() - {
+            "persist_logs",
+            "clipboard_on_failure",
+        }:
+            parser.error("Invalid diagnostics configuration")
+        for key in ("persist_logs", "clipboard_on_failure"):
+            if type(diagnostics.get(key, True)) is not bool:
+                parser.error(f"{key} must be a boolean")
         testing = config.get("testing", {})
         if not isinstance(testing, dict) or testing.keys() - {
             "faulthandler_timeout",
@@ -243,10 +253,27 @@ def main() -> int:
     environment.pop("PYTHONHOME", None)
     environment["PYTHONNOUSERSITE"] = "1"
     status = 0
-    clipboard = shutil.which("termux-clipboard-set") if android else None
-    with tempfile.TemporaryFile() as log:
+    clipboard = (
+        shutil.which("termux-clipboard-set")
+        if android and diagnostics.get("clipboard_on_failure", True)
+        else None
+    )
+    if diagnostics.get("persist_logs", False):
+        directory = Path(
+            os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state"
+        ) / "forge-ci"
+        directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+        log_file = tempfile.NamedTemporaryFile(
+            dir=directory, prefix="quality-", suffix=".log", delete=False
+        )
+        print(f"Diagnostic log: {log_file.name}", flush=True)
+    else:
+        log_file = tempfile.TemporaryFile()
+    with log_file as log:
         for command in plan:
-            print("+ " + " ".join(command), flush=True)
+            heading = "+ " + " ".join(command)
+            print(heading, flush=True)
+            log.write((heading + "\n").encode())
             deadline = (
                 testing.get("timeout", 0)
                 if command[:3] == [sys.executable, "-m", "pytest"]
