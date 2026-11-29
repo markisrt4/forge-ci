@@ -92,6 +92,7 @@ def main() -> int:
                 "diagnostics",
                 "quality",
                 "policy_version",
+                "profile",
             }
         ):
             parser.error("Invalid Python configuration schema")
@@ -99,6 +100,10 @@ def main() -> int:
         if type(policy_version) is not int or policy_version not in (0, POLICY_VERSION):
             parser.error("Unsupported policy_version")
         strict = policy_version == POLICY_VERSION
+        profile = config.get("profile", "library")
+        if profile not in ("library", "application"):
+            parser.error("Invalid Python profile")
+        application = profile == "application"
         quality = config.get("quality", {})
         if not isinstance(quality, dict) or quality.keys() - {
             "module_root",
@@ -109,7 +114,7 @@ def main() -> int:
             parser.error("Invalid quality configuration")
         stages = quality.get(
             "stages",
-            list(MANDATORY_STAGES)
+            [stage for stage in MANDATORY_STAGES if not (application and stage == "build")]
             if strict
             else ["check", "types", "test", "docs", "size"],
         )
@@ -124,7 +129,7 @@ def main() -> int:
             or len(set(stages)) != len(stages)
         ):
             parser.error("Invalid quality stages")
-        if strict and missing_stages(stages):
+        if strict and missing_stages(stages, application=application):
             parser.error("Policy requires all mandatory validation stages")
         size: list[list[str]] = []
         module_root = quality.get("module_root")
@@ -354,6 +359,8 @@ def main() -> int:
     if args.extra and args.action != "setup":
         parser.error("--extra is only supported by setup")
     if args.action == "setup":
+        if application:
+            parser.error("Application dependencies require the existing project setup")
         if sys.prefix == sys.base_prefix:
             parser.error("Activate a dedicated quality virtual environment first")
         if any(
