@@ -15,6 +15,7 @@ import time
 import tomllib
 from contextlib import ExitStack
 from pathlib import Path
+from typing import BinaryIO
 
 from forge_ci.python_adapter import commands
 
@@ -345,6 +346,7 @@ def main() -> int:
         else None
     )
     with ExitStack() as stack:
+        log: BinaryIO
         if diagnostics.get("persist_logs", False):
             directory = (
                 Path(
@@ -365,12 +367,13 @@ def main() -> int:
                             previous.unlink()
                     except OSError as exc:
                         print(f"Log retention warning: {exc}", file=sys.stderr)
-            log = stack.enter_context(
+            named_log = stack.enter_context(
                 tempfile.NamedTemporaryFile(
                     dir=directory, prefix="quality-", suffix=".log", delete=False
                 )
             )
-            print(f"Diagnostic log: {log.name}", flush=True)
+            log = named_log.file
+            print(f"Diagnostic log: {named_log.name}", flush=True)
         else:
             log = stack.enter_context(tempfile.TemporaryFile())
         for command in plan:
@@ -414,7 +417,7 @@ def main() -> int:
                     if deadline:
                         timer.start()
                     try:
-                        while chunk := process.stdout.read1(65536):
+                        while chunk := os.read(process.stdout.fileno(), 65536):
                             sys.stdout.buffer.write(chunk)
                             sys.stdout.buffer.flush()
                             log.write(chunk)
