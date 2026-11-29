@@ -361,7 +361,10 @@ def main() -> int:
             install.append("--no-deps")
         if constraint_path is not None:
             install.extend(["-c", str(constraint_path)])
-        plan = [[*install, "-e", target], [sys.executable, "-m", "pip", "check"]]
+        plan = [
+            [*install, "-e", target],
+            [sys.executable, "-I", "-m", "forge_ci.dependencies"],
+        ]
         if strict:
             pins = [
                 f"{tool}=={TOOL_VERSIONS[tool]}"
@@ -375,7 +378,9 @@ def main() -> int:
             parser.error("Configure quality.module_root first")
         plan = size
     elif args.action == "validate":
-        plan = [[sys.executable, "-m", "pip", "check"]] if strict else []
+        plan = (
+            [[sys.executable, "-I", "-m", "forge_ci.dependencies"]] if strict else []
+        )
         for stage in stages:
             if stage == "docs":
                 plan.extend(docs)
