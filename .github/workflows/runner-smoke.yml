@@ -1,0 +1,24 @@
+name: VPS runner smoke test
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  smoke:
+    runs-on: [self-hosted, linux, x64, forge-quality]
+    timeout-minutes: 3
+    steps:
+      - name: Verify runner environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=/mnt/HC_Volume_102785261/forge-ci
+          test "$(id -un)" = forge-ci
+          mountpoint -q /mnt/HC_Volume_102785261
+          test -w "$base/work"
+          test -x "$base/venvs/quality/bin/ruff"
+          id
+          "$base/venvs/quality/bin/python" --version
+          "$base/venvs/quality/bin/ruff" --version
+          df -h "$base"
+          free -h
+          echo "Runner smoke test passed"
