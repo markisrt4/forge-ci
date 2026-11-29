@@ -257,11 +257,18 @@ def main() -> int:
             "doxygen_generate",
             "doxygen_version",
             "doxygen_config",
+            "interface_contracts",
         }:
             parser.error("Invalid documentation configuration")
         for key in ("markdown_links", "mermaid_legends", "doxygen_generate"):
             if type(documentation.get(key, False)) is not bool:
                 parser.error(f"{key} must be a boolean")
+        if type(documentation.get("interface_contracts", False)) is not bool:
+            parser.error("interface_contracts must be a boolean")
+        if documentation.get("interface_contracts"):
+            docs.append(
+                [sys.executable, "-I", "-m", "forge_ci.interface_docs", "--root", str(root)]
+            )
         if documentation.get("markdown_links"):
             docs.append(
                 [
@@ -320,8 +327,8 @@ def main() -> int:
                 ]
             )
         if strict and args.action == "validate":
-            if not docs_root or not size:
-                parser.error("Policy requires doxygen_root and quality.module_root")
+            if not (docs_root or documentation.get("interface_contracts")) or not size:
+                parser.error("Policy requires Doxygen validation and quality.module_root")
             if not documentation.get("markdown_links") or not documentation.get(
                 "mermaid_legends"
             ):
