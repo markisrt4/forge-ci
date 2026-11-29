@@ -68,3 +68,37 @@ def test_registry_activation_is_exact(tmp_path: Path) -> None:
     assert not permits(registry, "pilot", "feature/pilot-extra")
     assert not permits(registry, "other", "feature/pilot")
     assert not permits(registry, "unknown", "feature/pilot")
+
+
+def test_targeted_pytest_and_environment(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text("", encoding="utf-8")
+    (tmp_path / "forge-ci.toml").write_text(
+        'schema_version = 1\nlanguage = "python"\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "test_probe.py").write_text(
+        "import os\n"
+        "def test_selected():\n"
+        "    assert 'PYTHONPATH' not in os.environ\n"
+        "    assert 'PYTHONHOME' not in os.environ\n"
+        "    assert os.environ['PYTHONNOUSERSITE'] == '1'\n"
+        "def test_excluded():\n"
+        "    assert False\n",
+        encoding="utf-8",
+    )
+    command = [
+        "forge-ci",
+        "--repo",
+        str(tmp_path),
+        "test",
+        "--",
+        "test_probe.py",
+        "-k",
+        "selected",
+    ]
+    assert subprocess.run(command, check=False).returncode == 0
+
+
+def test_ruff_options_cannot_override_policy() -> None:
+    command = ["forge-ci", "fix", "--", "--unsafe-fixes"]
+    assert subprocess.run(command, check=False).returncode == 2
