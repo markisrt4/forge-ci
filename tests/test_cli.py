@@ -419,3 +419,29 @@ def test_android_thread_defaults_preserve_overrides(tmp_path: Path) -> None:
     )
     assert result.returncode == 0
     assert b"Stage completed: exit 0" in result.stdout
+
+
+def test_android_logs_use_temporary_directory(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text("", encoding="utf-8")
+    (tmp_path / "forge-ci.toml").write_text(
+        'schema_version = 1\nlanguage = "python"\n'
+        "[diagnostics]\npersist_logs = true\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "test_probe.py").write_text(
+        "def test_example():\n    assert True\n", encoding="utf-8"
+    )
+    environment = os.environ.copy()
+    environment.pop("XDG_STATE_HOME", None)
+    environment["TERMUX_VERSION"] = "test"
+    environment["TMPDIR"] = str(tmp_path)
+    result = subprocess.run(
+        ["forge-ci", "--repo", str(tmp_path), "test"],
+        env=environment,
+        check=False,
+        capture_output=True,
+    )
+    assert result.returncode == 0
+    logs = list((tmp_path / "forge-ci").glob("quality-*.log"))
+    assert len(logs) == 1
+    assert "Stage completed: exit 0" in logs[0].read_text(encoding="utf-8")
