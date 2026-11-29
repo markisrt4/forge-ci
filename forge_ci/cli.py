@@ -35,7 +35,16 @@ def main() -> int:
             "init",
         ),
     )
-    args = parser.parse_args()
+    arguments = sys.argv[1:]
+    separator = arguments.index("--") if "--" in arguments else len(arguments)
+    args = parser.parse_args(arguments[:separator])
+    forwarded = arguments[separator + 1 :]
+    if forwarded and args.action not in {"check", "format", "fix", "test"}:
+        parser.error("Forwarded arguments require check, format, fix or test")
+    if forwarded and args.action != "test" and any(
+        item.startswith("-") for item in forwarded
+    ):
+        parser.error("Ruff forwarding accepts paths only")
     root = args.repo.resolve()
     if args.action == "init":
         if args.extra or not (root / "pyproject.toml").is_file():
@@ -122,7 +131,11 @@ def main() -> int:
             parser.error("Repository must contain pyproject.toml")
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
-    android = sys.platform == "android" or bool(os.environ.get("TERMUX_VERSION"))
+    android = (
+        sys.platform == "android"
+        or bool(os.environ.get("TERMUX_VERSION"))
+        or os.environ.get("PREFIX", "").endswith("/com.termux/files/usr")
+    )
     if args.extra and args.action != "setup":
         parser.error("--extra is only supported by setup")
     if args.action == "setup":
@@ -140,6 +153,16 @@ def main() -> int:
         plan = docs if args.action == "docs" else commands(args.action, android=android)
     if args.action == "validate":
         plan.extend(docs)
+    if forwarded:
+        if args.action == "test":
+            plan[0].extend(forwarded)
+        else:
+            for command in plan:
+                command[-1:] = ["--", *forwarded]
+    environment = os.environ.copy()
+    environment.pop("PYTHONPATH", None)
+    environment.pop("PYTHONHOME", None)
+    environment["PYTHONNOUSERSITE"] = "1"
     status = 0
     clipboard = shutil.which("termux-clipboard-set") if android else None
     with tempfile.TemporaryFile() as log:
@@ -149,6 +172,7 @@ def main() -> int:
                 with subprocess.Popen(
                     command,
                     cwd=root,
+                    env=environment,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.STDOUT,
                 ) as process:
