@@ -58,9 +58,9 @@ def test_init_preserves_existing_configuration(tmp_path: Path) -> None:
 def test_registry_activation_is_exact(tmp_path: Path) -> None:
     registry = tmp_path / "repositories.toml"
     registry.write_text(
-        'schema_version = 1\n'
+        "schema_version = 1\n"
         '[repositories.pilot]\nenabled = true\nbranches = ["feature/pilot"]\n'
-        '[repositories.other]\nenabled = false\n',
+        "[repositories.other]\nenabled = false\n",
         encoding="utf-8",
     )
     assert permits(registry, "pilot", "feature/pilot")
