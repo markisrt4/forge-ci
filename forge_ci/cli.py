@@ -51,6 +51,7 @@ def main() -> int:
             "setup",
             "init",
             "size",
+            "architecture",
         ),
     )
     arguments = sys.argv[1:]
@@ -111,6 +112,7 @@ def main() -> int:
             "max_module_lines",
             "module_exceptions",
             "stages",
+            "architecture_checks",
         }:
             parser.error("Invalid quality configuration")
         stages = quality.get(
@@ -132,6 +134,26 @@ def main() -> int:
             parser.error("Invalid quality stages")
         if strict and missing_stages(stages, application=application):
             parser.error("Policy requires all mandatory validation stages")
+        architecture: list[list[str]] = []
+        checks = quality.get("architecture_checks", [])
+        if not isinstance(checks, list):
+            parser.error("architecture_checks must be a list")
+        for check in checks:
+            if (
+                not isinstance(check, list)
+                or not check
+                or any(not isinstance(arg, str) or not arg for arg in check)
+            ):
+                parser.error("Architecture checks require a script and optional arguments")
+            script = (root / check[0]).resolve()
+            if (
+                Path(check[0]).is_absolute()
+                or not script.is_relative_to(root / "ci")
+                or script.suffix != ".py"
+                or not script.is_file()
+            ):
+                parser.error("Architecture scripts must be Python files inside ci/")
+            architecture.append([sys.executable, str(script), *check[1:]])
         size: list[list[str]] = []
         module_root = quality.get("module_root")
         limit = quality.get("max_module_lines", DEFAULT_MODULE_LIMIT)
@@ -392,6 +414,10 @@ def main() -> int:
             ]
             plan.insert(0, [sys.executable, "-m", "pip", "install", *pins])
             plan.append([sys.executable, "-I", "-m", "forge_ci.verify_tools"])
+    elif args.action == "architecture":
+        if not architecture:
+            parser.error("Configure quality.architecture_checks first")
+        plan = architecture
     elif args.action == "size":
         if not size:
             parser.error("Configure quality.module_root first")
@@ -405,6 +431,7 @@ def main() -> int:
                 plan.extend(size)
             else:
                 plan.extend(commands(stage, android=android))
+        plan.extend(architecture)
     else:
         plan = (
             docs
