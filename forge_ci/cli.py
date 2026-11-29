@@ -409,6 +409,8 @@ def main() -> int:
             for tool in ("ruff", "mypy", "pytest")
             if not (android and tool == "ruff")
         ]
+        if not application:
+            pins.append("build>=1.2")
         plan = [
             [sys.executable, "-m", "pip", "install", *pins],
             [sys.executable, "-I", "-m", "forge_ci.verify_tools"],
@@ -440,6 +442,7 @@ def main() -> int:
                 for tool in ("ruff", "mypy", "pytest")
                 if not (android and tool == "ruff")
             ]
+            pins.append("build>=1.2")
             plan.insert(0, [sys.executable, "-m", "pip", "install", *pins])
             plan.append([sys.executable, "-I", "-m", "forge_ci.verify_tools"])
     elif args.action == "architecture":
