@@ -538,8 +538,9 @@ def main() -> int:
                     break
         if status and clipboard:
             log.seek(0)
+            summary = b"".join(line for line in log if b" PASSED " not in line)
             try:
-                subprocess.run([clipboard], stdin=log, timeout=5, check=False)
+                subprocess.run([clipboard], input=summary, timeout=5, check=False)
             except (OSError, subprocess.TimeoutExpired):
                 pass
     return status
