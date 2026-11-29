@@ -1,0 +1,58 @@
+name: Unit validation
+on:
+  workflow_dispatch:
+    inputs:
+      repository:
+        type: choice
+        options: [libSDRForge]
+        required: true
+      branch:
+        type: string
+        required: true
+      revision:
+        type: string
+        required: true
+permissions: {}
+concurrency:
+  group: unit-${{ inputs.repository }}-${{ inputs.branch }}
+  cancel-in-progress: true
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TARGET_REPO: ${{ inputs.repository }}
+      TARGET_BRANCH: ${{ inputs.branch }}
+      REVISION: ${{ inputs.revision }}
+      QUALITY_SKIP_DOXYGEN: '1'
+    steps:
+      - name: Checkout exact pilot revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$TARGET_REPO/$TARGET_BRANCH" = libSDRForge/feature/noaa-rf-weather-provider
+          [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
+          git clone --depth 1 --single-branch --branch "$TARGET_BRANCH" -- "https://github.com/markisrt4/$TARGET_REPO.git" source
+          cd source
+          if [[ "$(git rev-parse HEAD)" != "$REVISION" ]]; then
+            echo 'Superseded revision; skipping'
+            exit 0
+          fi
+          echo "VALIDATE_REVISION=true" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@v7
+        if: env.VALIDATE_REVISION == 'true'
+        with:
+          python-version: '3.13'
+      - name: Install existing pinned quality environment
+        if: env.VALIDATE_REVISION == 'true'
+        working-directory: source
+        run: bash scripts/setup_quality_env.sh
+      - name: Unit tests
+        if: env.VALIDATE_REVISION == 'true'
+        working-directory: source
+        run: bash scripts/dev_check.sh --test
+      - name: Type checking
+        if: "!cancelled() && env.VALIDATE_REVISION == 'true'"
+        working-directory: source
+        run: bash scripts/dev_check.sh --types
