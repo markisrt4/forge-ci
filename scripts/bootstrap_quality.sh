@@ -34,7 +34,7 @@ if [[ ! -e .venv-quality ]]; then
 fi
 test -f .venv-quality/pyvenv.cfg
 test -x .venv-quality/bin/python
-.venv-quality/bin/python -m pip install --no-deps "${wheels[0]}"
+.venv-quality/bin/python -m pip install --no-deps --force-reinstall "${wheels[0]}"
 .venv-quality/bin/python -I -c \
     'from importlib.metadata import version; import sys; sys.exit(version("forge-ci") != sys.argv[1])' \
     "$version"
