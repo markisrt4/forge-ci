@@ -524,12 +524,13 @@ def main() -> int:
     with ExitStack() as stack:
         log: IO[bytes]
         if diagnostics.get("persist_logs", False):
-            directory = (
-                Path(
-                    os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state"
-                )
-                / "forge-ci"
-            )
+            state_home = os.environ.get("XDG_STATE_HOME")
+            if state_home:
+                directory = Path(state_home) / "forge-ci"
+            elif android:
+                directory = Path(tempfile.gettempdir()) / "forge-ci"
+            else:
+                directory = Path.home() / ".local" / "state" / "forge-ci"
             directory.mkdir(parents=True, exist_ok=True, mode=0o700)
             if retention:
                 cutoff = time.time() - retention * 86400
