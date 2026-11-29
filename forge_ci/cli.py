@@ -390,11 +390,14 @@ def main() -> int:
     if strict:
         for command in plan:
             if command[:2] == ["ruff", "check"]:
-                command[2:2] = ["--select", "E9,F,B,I", "--no-unsafe-fixes"]
+                command[2:2] = ["--extend-select", "E4,E7,E9,F,B,I"]
             if command[:2] in (["ruff", "check"], ["ruff", "format"]):
                 command[2:2] = ["--line-length", "100"]
             if command[:3] == [sys.executable, "-m", "mypy"]:
                 command.append("--strict")
+    for command in plan:
+        if command[:2] == ["ruff", "check"] and args.action != "fix":
+            command[2:2] = ["--no-fix", "--no-fix-only"]
     if forwarded:
         if args.action == "test":
             plan[0].extend(forwarded)
