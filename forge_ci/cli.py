@@ -28,6 +28,7 @@ from forge_ci.policy import (
     missing_stages,
 )
 from forge_ci.python_adapter import commands
+from forge_ci.test_discovery import discover
 
 
 def main() -> int:
@@ -190,8 +191,12 @@ def main() -> int:
             "faulthandler_timeout",
             "timeout",
             "verbose",
+            "discovery",
         }:
             parser.error("Invalid testing configuration")
+        discovery = testing.get("discovery", "default")
+        if discovery not in ("default", "colocated"):
+            parser.error("Invalid test discovery mode")
         if strict:
             testing.setdefault("faulthandler_timeout", DEFAULT_FAULTHANDLER_TIMEOUT)
             testing.setdefault("timeout", DEFAULT_TEST_TIMEOUT)
@@ -425,6 +430,11 @@ def main() -> int:
                 command[-1:] = ["--", *forwarded]
     for command in plan:
         if command[:3] == [sys.executable, "-m", "pytest"]:
+            if discovery == "colocated" and not forwarded:
+                suites = discover(root)
+                if not suites:
+                    parser.error("No colocated test suites found")
+                command.extend(suites)
             if testing.get("verbose"):
                 command[3:3] = ["-vv"]
             if testing.get("faulthandler_timeout"):
