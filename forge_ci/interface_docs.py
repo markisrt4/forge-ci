@@ -81,7 +81,9 @@ def main() -> int:
                     continue
 
                 for parameter in _parameters(method):
-                    pattern = re.compile(PARAM_PATTERN.format(name=re.escape(parameter)))
+                    pattern = re.compile(
+                        PARAM_PATTERN.format(name=re.escape(parameter))
+                    )
                     if not pattern.search(docstring):
                         failures.append(f"{location}: missing @param {parameter}")
 
@@ -96,7 +98,9 @@ def main() -> int:
         )
         return 1
 
-    print(f"Validated Doxygen contracts for {checked_methods} public interface methods.")
+    print(
+        f"Validated Doxygen contracts for {checked_methods} public interface methods."
+    )
     return 0
 
 
