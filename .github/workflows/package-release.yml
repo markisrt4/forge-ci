@@ -1,0 +1,33 @@
+name: Package release candidate
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - run: python -m pip install build ruff==0.17.6 mypy==2.4.1 pytest==9.2.0
+      - run: ruff check forge_ci tests scripts/check_markdown_links.py scripts/check_mermaid_legends.py
+      - run: ruff format --check forge_ci tests scripts/check_markdown_links.py scripts/check_mermaid_legends.py
+      - run: python -m mypy --strict forge_ci scripts/check_docstrings.py scripts/check_markdown_links.py scripts/check_mermaid_legends.py
+      - run: python -m build --wheel
+      - run: python -m pip install dist/*.whl
+      - run: python -m pytest tests
+      - run: forge-ci --help
+      - name: Record package digest
+        run: |
+          cd dist
+          sha256sum *.whl > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: forge-ci-wheel-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
