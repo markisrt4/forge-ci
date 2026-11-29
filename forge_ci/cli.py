@@ -486,14 +486,20 @@ def main() -> int:
                         log.write(message.encode())
                     if result or expired.is_set():
                         status = 1
-                        if args.action in {"docs-build", "setup"} or command[-1] == "forge_ci.verify_tools":
+                        if (
+                            args.action in {"docs-build", "setup"}
+                            or command[-1] == "forge_ci.verify_tools"
+                        ):
                             break
             except OSError as exc:
                 message = str(exc)
                 print(message, file=sys.stderr)
                 log.write((message + "\n").encode())
                 status = 1
-                if args.action in {"docs-build", "setup"} or command[-1] == "forge_ci.verify_tools":
+                if (
+                    args.action in {"docs-build", "setup"}
+                    or command[-1] == "forge_ci.verify_tools"
+                ):
                     break
         if status and clipboard:
             log.seek(0)
