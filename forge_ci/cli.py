@@ -264,6 +264,11 @@ def main() -> int:
                     str(doxyfile),
                 ]
             )
+        if args.action == "validate" and "stages" in quality:
+            if "docs" in stages and not docs:
+                parser.error("Explicit docs stage requires a documentation validator")
+            if "size" in stages and not size:
+                parser.error("Explicit size stage requires quality.module_root")
         if args.action == "docs" and not docs:
             parser.error("Configure at least one documentation validator")
         if not (root / "pyproject.toml").is_file():
@@ -331,6 +336,7 @@ def main() -> int:
     environment.pop("PYTHONPATH", None)
     environment.pop("PYTHONHOME", None)
     environment["PYTHONNOUSERSITE"] = "1"
+    environment["PYTHONUNBUFFERED"] = "1"
     status = 0
     clipboard = (
         shutil.which("termux-clipboard-set")
@@ -402,10 +408,11 @@ def main() -> int:
                     if deadline:
                         timer.start()
                     try:
-                        for line in process.stdout:
-                            sys.stdout.buffer.write(line)
+                        while chunk := process.stdout.read1(65536):
+                            sys.stdout.buffer.write(chunk)
                             sys.stdout.buffer.flush()
-                            log.write(line)
+                            log.write(chunk)
+                            log.flush()
                         result = process.wait()
                     finally:
                         timer.cancel()
