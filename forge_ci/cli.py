@@ -103,6 +103,7 @@ def main() -> int:
         if not isinstance(quality, dict) or quality.keys() - {
             "module_root",
             "max_module_lines",
+            "module_exceptions",
             "stages",
         }:
             parser.error("Invalid quality configuration")
@@ -154,6 +155,18 @@ def main() -> int:
                     str(limit),
                 ]
             ]
+        exception_file = quality.get("module_exceptions")
+        if exception_file is not None:
+            if not isinstance(exception_file, str) or not size:
+                parser.error("Module exceptions require a configured source root")
+            exception_path = (root / exception_file).resolve()
+            if (
+                Path(exception_file).is_absolute()
+                or not exception_path.is_relative_to(root)
+                or not exception_path.is_file()
+            ):
+                parser.error("Module exceptions must be a file inside the repository")
+            size[0].extend(["--exceptions", str(exception_path)])
         diagnostics = config.get("diagnostics", {})
         if not isinstance(diagnostics, dict) or diagnostics.keys() - {
             "persist_logs",
