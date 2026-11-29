@@ -330,6 +330,7 @@ def apply_fixes(
 
 def load_vocabulary(path: Path) -> dict[str, str]:
     """Load explicit descriptions, rejecting ambiguous or malformed entries."""
+
     def unique_pairs(pairs: list[tuple[str, object]]) -> dict[str, object]:
         result: dict[str, object] = {}
         for key, value in pairs:
@@ -342,7 +343,7 @@ def load_vocabulary(path: Path) -> dict[str, str]:
         path.read_text(encoding="utf-8"), object_pairs_hook=unique_pairs
     )
     if not isinstance(data, dict):
-        raise ValueError("Vocabulary must be a JSON object")
+        raise TypeError("Vocabulary must be a JSON object")
     result: dict[str, str] = {}
     for key, value in data.items():
         parts = key.split("::")
@@ -379,7 +380,7 @@ def main() -> int:
     if args.vocabulary:
         try:
             vocabulary = load_vocabulary(args.vocabulary)
-        except (ValueError, OSError) as exc:
+        except (TypeError, ValueError, OSError) as exc:
             parser.error(str(exc))
     proposed: dict[Path, str] = {}
     if args.fix or args.diff:
