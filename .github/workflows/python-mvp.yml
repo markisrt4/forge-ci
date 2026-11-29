@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'forge_ci/**'
+      - 'scripts/**'
       - 'pyproject.toml'
       - 'tests/test_cli.py'
       - '.github/workflows/python-mvp.yml'
@@ -21,8 +22,8 @@ jobs:
         with:
           python-version: '3.13'
       - run: python -m pip install . ruff==0.17.6 mypy==2.4.1 pytest==9.2.0
-      - run: ruff check forge_ci tests/test_cli.py
-      - run: ruff format --check forge_ci tests/test_cli.py
-      - run: python -m mypy --strict forge_ci
+      - run: ruff check forge_ci tests/test_cli.py scripts/check_markdown_links.py scripts/check_mermaid_legends.py
+      - run: ruff format --check forge_ci tests/test_cli.py scripts/check_markdown_links.py scripts/check_mermaid_legends.py
+      - run: python -m mypy --strict forge_ci scripts/check_markdown_links.py scripts/check_mermaid_legends.py
       - run: python -m pytest tests/test_cli.py
       - run: forge-ci --help
