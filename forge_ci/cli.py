@@ -347,6 +347,14 @@ def main() -> int:
         if constraint_path is not None:
             install.extend(["-c", str(constraint_path)])
         plan = [[*install, "-e", target], [sys.executable, "-m", "pip", "check"]]
+        if strict:
+            pins = [
+                f"{tool}=={TOOL_VERSIONS[tool]}"
+                for tool in ("ruff", "mypy", "pytest")
+                if not (android and tool == "ruff")
+            ]
+            plan.insert(0, [sys.executable, "-m", "pip", "install", *pins])
+            plan.append([sys.executable, "-I", "-m", "forge_ci.verify_tools"])
     elif args.action == "size":
         if not size:
             parser.error("Configure quality.module_root first")
