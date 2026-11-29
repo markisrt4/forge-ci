@@ -158,3 +158,23 @@ def test_timeout_and_persistent_log(tmp_path: Path) -> None:
     content = logs[0].read_text(encoding="utf-8")
     assert "Pytest exceeded 5 seconds" in content
     assert "-vv" in content
+
+
+def test_configured_size_stage(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text("", encoding="utf-8")
+    (tmp_path / "forge-ci.toml").write_text(
+        'schema_version = 1\nlanguage = "python"\n'
+        '[quality]\nmodule_root = "src"\nmax_module_lines = 2\n'
+        'stages = ["size"]\n',
+        encoding="utf-8",
+    )
+    source = tmp_path / "src"
+    source.mkdir()
+    module = source / "example.py"
+    module.write_text("x = 1\ny = 2\nz = 3\n", encoding="utf-8")
+    command = ["forge-ci", "--repo", str(tmp_path), "validate"]
+    result = subprocess.run(command, check=False, capture_output=True)
+    assert result.returncode == 1
+    assert b"3 lines (limit 2)" in result.stdout
+    module.write_text("x = 1\ny = 2\n", encoding="utf-8")
+    assert subprocess.run(command, check=False).returncode == 0
