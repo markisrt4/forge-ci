@@ -210,3 +210,30 @@ def test_policy_rejects_disabled_timeout(tmp_path: Path) -> None:
     )
     assert result.returncode == 2
     assert b"standard testing and diagnostics" in result.stderr
+
+
+def test_documented_module_exception(tmp_path: Path) -> None:
+    (tmp_path / "example.py").write_text("x = 1\ny = 2\n", encoding="utf-8")
+    exceptions = tmp_path / "exceptions.toml"
+    exceptions.write_text(
+        '["example.py"]\nmax_lines = 2\nreason = "Legacy module"\n',
+        encoding="utf-8",
+    )
+    command = [
+        sys.executable,
+        "-m",
+        "forge_ci.module_size",
+        "--root",
+        str(tmp_path),
+        "--max-lines",
+        "1",
+        "--exceptions",
+        str(exceptions),
+    ]
+    assert subprocess.run(command, check=False).returncode == 0
+    (tmp_path / "example.py").write_text("x = 1\ny = 2\nz = 3\n", encoding="utf-8")
+    assert subprocess.run(command, check=False).returncode == 1
+    exceptions.write_text(
+        '["example.py"]\nmax_lines = 3\nreason = ""\n', encoding="utf-8"
+    )
+    assert subprocess.run(command, check=False).returncode == 2
