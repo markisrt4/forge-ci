@@ -1,0 +1,47 @@
+name: Static validation
+on:
+  workflow_dispatch:
+    inputs:
+      repository:
+        type: choice
+        options: [libSDRForge]
+        required: true
+      branch:
+        type: string
+        required: true
+      revision:
+        type: string
+        required: true
+permissions: {}
+concurrency:
+  group: static-${{ inputs.repository }}-${{ inputs.branch }}
+  cancel-in-progress: true
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
+    runs-on: [self-hosted, linux, x64, forge-quality]
+    timeout-minutes: 5
+    env:
+      TARGET_REPO: ${{ inputs.repository }}
+      TARGET_BRANCH: ${{ inputs.branch }}
+      REVISION: ${{ inputs.revision }}
+    steps:
+      - name: Validate documentation in isolated container
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$TARGET_REPO/$TARGET_BRANCH" = libSDRForge/feature/noaa-rf-weather-provider
+          [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
+          base=/mnt/HC_Volume_102785261/forge-ci
+          mountpoint -q /mnt/HC_Volume_102785261
+          work=$(mktemp -d "$base/work/static.XXXXXX")
+          trap 'rm -rf -- "$work"' EXIT
+          git -c core.hooksPath=/dev/null clone --depth 1 --single-branch --branch "$TARGET_BRANCH" -- "https://github.com/markisrt4/$TARGET_REPO.git" "$work/source"
+          if [[ "$(git -C "$work/source" rev-parse HEAD)" != "$REVISION" ]]; then
+            echo 'Superseded revision; skipping'
+            exit 0
+          fi
+          # Fail closed until the administrator provisions the rootless image.
+          command -v podman
+          podman image exists localhost/forge-static:1
+          podman run --rm --pull=never --network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges --pids-limit=64 --memory=192m --cpus=0.5 --userns=keep-id --volume "$work/source:/source:ro" --workdir /source localhost/forge-static:1 python3 -I -B scripts/check_docstrings.py
