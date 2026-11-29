@@ -1,5 +1,6 @@
 """Regression tests for the shared Python command adapter."""
 
+import os
 import subprocess
 import sys
 from pathlib import Path
