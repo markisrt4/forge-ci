@@ -1,6 +1,11 @@
 name: Package release candidate
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a versioned GitHub release
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -35,3 +40,32 @@ jobs:
           name: forge-ci-wheel-${{ github.sha }}
           path: dist/
           if-no-files-found: error
+
+  publish:
+    needs: package
+    if: inputs.publish && github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: forge-ci-wheel-${{ github.sha }}
+          path: dist
+      - name: Publish verified release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REVISION: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum -c SHA256SUMS
+          wheels=(forge_ci-*.whl)
+          test "${#wheels[@]}" -eq 1
+          version="${wheels[0]#forge_ci-}"
+          version="${version%%-*}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh release create "v$version" "${wheels[0]}" SHA256SUMS \
+            --target "$REVISION" --title "Forge CI $version" \
+            --notes "Validated wheel built from $REVISION."
