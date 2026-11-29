@@ -9,7 +9,9 @@ from pytest import MonkeyPatch
 
 from forge_ci import dependencies
 from forge_ci.cli import commands
+from forge_ci.policy import missing_stages
 from forge_ci.registry import permits
+from forge_ci.test_discovery import discover
 
 
 def test_validation_is_read_only() -> None:
@@ -281,3 +283,48 @@ def test_read_only_check_with_fix_config(tmp_path: Path) -> None:
     assert result.returncode == 1
     assert b"F401" in result.stdout
     assert module.read_bytes() == original
+
+
+def test_application_policy_preserves_common_stages() -> None:
+    stages = ["check", "types", "docs", "size", "test"]
+    assert missing_stages(stages) == ("build",)
+    assert missing_stages(stages, application=True) == ()
+    assert missing_stages(stages[:-1], application=True) == ("test",)
+
+
+def test_colocated_discovery(tmp_path: Path) -> None:
+    for name in (
+        "a/unit_test/test_one.py",
+        "a/unit_test/test_two.py",
+        "b/integration_test/test_one.py",
+        ".venv-quality/unit_test/test_hidden.py",
+        "build/integration_test/test_hidden.py",
+        "other/test_unrelated.py",
+    ):
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("def test_example(): pass\n", encoding="utf-8")
+    assert discover(tmp_path) == ["a/unit_test", "b/integration_test"]
+
+
+def test_colocated_cli_runs_both_categories(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text("", encoding="utf-8")
+    (tmp_path / "forge-ci.toml").write_text(
+        'schema_version = 1\nlanguage = "python"\n'
+        '[testing]\ndiscovery = "colocated"\n',
+        encoding="utf-8",
+    )
+    for name in ("unit_test", "integration_test"):
+        suite = tmp_path / name
+        suite.mkdir()
+        (suite / f"test_{name}.py").write_text(
+            "def test_example():\n    assert True\n", encoding="utf-8"
+        )
+    command = ["forge-ci", "--repo", str(tmp_path), "test"]
+    result = subprocess.run(command, check=False, capture_output=True)
+    assert result.returncode == 0
+    assert b"2 passed" in result.stdout
+    (tmp_path / "integration_test" / "test_integration_test.py").write_text(
+        "def test_example():\n    assert False\n", encoding="utf-8"
+    )
+    assert subprocess.run(command, check=False).returncode == 1
