@@ -15,7 +15,7 @@ import time
 import tomllib
 from contextlib import ExitStack
 from pathlib import Path
-from typing import BinaryIO
+from typing import IO
 
 from forge_ci.python_adapter import commands
 
@@ -346,7 +346,7 @@ def main() -> int:
         else None
     )
     with ExitStack() as stack:
-        log: BinaryIO
+        log: IO[bytes]
         if diagnostics.get("persist_logs", False):
             directory = (
                 Path(
