@@ -251,7 +251,9 @@ def test_native_dependency_exception_is_narrow(monkeypatch: MonkeyPatch) -> None
         ("", 1),
     ):
         result = subprocess.CompletedProcess([], 1, output, "")
-        monkeypatch.setattr(dependencies.subprocess, "run", lambda *a, **kw: result)
+        monkeypatch.setattr(
+            dependencies.subprocess, "run", lambda *a, result=result, **kw: result
+        )
         assert dependencies.main() == expected
 
 
