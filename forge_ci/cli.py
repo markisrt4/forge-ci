@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import argparse
-import re
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -51,10 +51,20 @@ def main() -> int:
             "validate",
             "docs",
             "setup",
+            "init",
         ),
     )
     args = parser.parse_args()
     root = args.repo.resolve()
+    if args.action == "init":
+        if args.extra or not (root / "pyproject.toml").is_file():
+            parser.error("init requires a Python project and no dependency extras")
+        try:
+            with (root / "forge-ci.toml").open("x", encoding="utf-8") as stream:
+                stream.write('schema_version = 1\\nlanguage = "python"\\n')
+        except OSError as exc:
+            parser.error(str(exc))
+        return 0
     try:
         with (root / "forge-ci.toml").open("rb") as stream:
             config = tomllib.load(stream)
@@ -137,7 +147,9 @@ def main() -> int:
     if args.action == "setup":
         if sys.prefix == sys.base_prefix:
             parser.error("Activate a dedicated quality virtual environment first")
-        if any(not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", extra) for extra in args.extra):
+        if any(
+            not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", extra) for extra in args.extra
+        ):
             parser.error("Invalid dependency extra")
         extras = ",".join(args.extra)
         target = f".[{extras}]" if extras else "."
