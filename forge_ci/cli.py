@@ -36,6 +36,7 @@ def main() -> int:
             "docs-build",
             "setup",
             "init",
+            "size",
         ),
     )
     arguments = sys.argv[1:]
@@ -76,9 +77,56 @@ def main() -> int:
                 "environment",
                 "testing",
                 "diagnostics",
+                "quality",
             }
         ):
             parser.error("Invalid Python configuration schema")
+        quality = config.get("quality", {})
+        if not isinstance(quality, dict) or quality.keys() - {
+            "module_root",
+            "max_module_lines",
+            "stages",
+        }:
+            parser.error("Invalid quality configuration")
+        stages = quality.get("stages", ["check", "types", "test", "docs", "size"])
+        if (
+            not isinstance(stages, list)
+            or not stages
+            or any(
+                not isinstance(stage, str)
+                or stage not in {"check", "types", "test", "docs", "size", "build"}
+                for stage in stages
+            )
+            or len(set(stages)) != len(stages)
+        ):
+            parser.error("Invalid quality stages")
+        size: list[list[str]] = []
+        module_root = quality.get("module_root")
+        limit = quality.get("max_module_lines", 500)
+        if type(limit) is not int or limit < 1:
+            parser.error("max_module_lines must be a positive integer")
+        if module_root is not None:
+            if not isinstance(module_root, str) or not module_root:
+                parser.error("module_root must be a relative directory")
+            source_root = (root / module_root).resolve()
+            if (
+                Path(module_root).is_absolute()
+                or not source_root.is_relative_to(root)
+                or not source_root.is_dir()
+            ):
+                parser.error("module_root must be inside the repository")
+            size = [
+                [
+                    sys.executable,
+                    "-I",
+                    "-m",
+                    "forge_ci.module_size",
+                    "--root",
+                    str(source_root),
+                    "--max-lines",
+                    str(limit),
+                ]
+            ]
         diagnostics = config.get("diagnostics", {})
         if not isinstance(diagnostics, dict) or diagnostics.keys() - {
             "persist_logs",
@@ -225,14 +273,25 @@ def main() -> int:
         if android and provisioning.get("termux_no_deps"):
             install.append("--no-deps")
         plan = [[*install, "-e", target], [sys.executable, "-m", "pip", "check"]]
+    elif args.action == "size":
+        if not size:
+            parser.error("Configure quality.module_root first")
+        plan = size
+    elif args.action == "validate":
+        plan = []
+        for stage in stages:
+            if stage == "docs":
+                plan.extend(docs)
+            elif stage == "size":
+                plan.extend(size)
+            else:
+                plan.extend(commands(stage, android=android))
     else:
         plan = (
             docs
             if args.action in {"docs", "docs-build"}
             else commands(args.action, android=android)
         )
-    if args.action == "validate":
-        plan.extend(docs)
     if forwarded:
         if args.action == "test":
             plan[0].extend(forwarded)
