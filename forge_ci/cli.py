@@ -23,6 +23,8 @@ from forge_ci.policy import (
     DEFAULT_MODULE_LIMIT,
     DEFAULT_TEST_TIMEOUT,
     MANDATORY_STAGES,
+    POLICY_VERSION,
+    TOOL_VERSIONS,
     missing_stages,
 )
 from forge_ci.python_adapter import commands
@@ -94,9 +96,9 @@ def main() -> int:
         ):
             parser.error("Invalid Python configuration schema")
         policy_version = config.get("policy_version", 0)
-        if type(policy_version) is not int or policy_version not in (0, 1):
+        if type(policy_version) is not int or policy_version not in (0, POLICY_VERSION):
             parser.error("Unsupported policy_version")
-        strict = policy_version == 1
+        strict = policy_version == POLICY_VERSION
         quality = config.get("quality", {})
         if not isinstance(quality, dict) or quality.keys() - {
             "module_root",
@@ -180,6 +182,7 @@ def main() -> int:
             if (
                 testing["timeout"] != DEFAULT_TEST_TIMEOUT
                 or testing["faulthandler_timeout"] != DEFAULT_FAULTHANDLER_TIMEOUT
+                or testing["verbose"] is not True
                 or diagnostics["persist_logs"] is not True
                 or diagnostics.get("clipboard_on_failure", True) is not True
                 or retention != DEFAULT_LOG_RETENTION
@@ -282,6 +285,8 @@ def main() -> int:
                 r"[0-9]+\.[0-9]+\.[0-9]+", version
             ):
                 parser.error("Configure an exact Doxygen version")
+            if strict and version != TOOL_VERSIONS["doxygen"]:
+                parser.error("Policy requires the pinned Doxygen version")
             if not isinstance(filename, str):
                 parser.error("Invalid Doxygen configuration path")
             doxyfile = (root / filename).resolve()
@@ -361,6 +366,10 @@ def main() -> int:
             if args.action in {"docs", "docs-build"}
             else commands(args.action, android=android)
         )
+    if strict:
+        for command in plan:
+            if command[:3] == [sys.executable, "-m", "mypy"]:
+                command.append("--strict")
     if forwarded:
         if args.action == "test":
             plan[0].extend(forwarded)
@@ -381,6 +390,8 @@ def main() -> int:
     environment.pop("PYTHONHOME", None)
     environment["PYTHONNOUSERSITE"] = "1"
     environment["PYTHONUNBUFFERED"] = "1"
+    if strict and args.action not in {"setup", "init"}:
+        plan.insert(0, [sys.executable, "-I", "-m", "forge_ci.verify_tools"])
     status = 0
     clipboard = (
         shutil.which("termux-clipboard-set")
@@ -475,14 +486,14 @@ def main() -> int:
                         log.write(message.encode())
                     if result or expired.is_set():
                         status = 1
-                        if args.action in {"docs-build", "setup"}:
+                        if args.action in {"docs-build", "setup"} or command[-1] == "forge_ci.verify_tools":
                             break
             except OSError as exc:
                 message = str(exc)
                 print(message, file=sys.stderr)
                 log.write((message + "\n").encode())
                 status = 1
-                if args.action in {"docs-build", "setup"}:
+                if args.action in {"docs-build", "setup"} or command[-1] == "forge_ci.verify_tools":
                     break
         if status and clipboard:
             log.seek(0)
