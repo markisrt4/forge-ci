@@ -13,6 +13,7 @@ import tempfile
 import threading
 import time
 import tomllib
+from contextlib import ExitStack
 from pathlib import Path
 
 from forge_ci.python_adapter import commands
@@ -343,30 +344,32 @@ def main() -> int:
         if android and diagnostics.get("clipboard_on_failure", True)
         else None
     )
-    if diagnostics.get("persist_logs", False):
-        directory = Path(
-            os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state"
-        ) / "forge-ci"
-        directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-        if retention:
-            cutoff = time.time() - retention * 86400
-            for previous in directory.glob("quality-*.log"):
-                try:
-                    if (
-                        not previous.is_symlink()
-                        and previous.is_file()
-                        and previous.stat().st_mtime < cutoff
-                    ):
-                        previous.unlink()
-                except OSError as exc:
-                    print(f"Log retention warning: {exc}", file=sys.stderr)
-        log_file = tempfile.NamedTemporaryFile(
-            dir=directory, prefix="quality-", suffix=".log", delete=False
-        )
-        print(f"Diagnostic log: {log_file.name}", flush=True)
-    else:
-        log_file = tempfile.TemporaryFile()
-    with log_file as log:
+    with ExitStack() as stack:
+        if diagnostics.get("persist_logs", False):
+            directory = Path(
+                os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state"
+            ) / "forge-ci"
+            directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+            if retention:
+                cutoff = time.time() - retention * 86400
+                for previous in directory.glob("quality-*.log"):
+                    try:
+                        if (
+                            not previous.is_symlink()
+                            and previous.is_file()
+                            and previous.stat().st_mtime < cutoff
+                        ):
+                            previous.unlink()
+                    except OSError as exc:
+                        print(f"Log retention warning: {exc}", file=sys.stderr)
+            log = stack.enter_context(
+                tempfile.NamedTemporaryFile(
+                    dir=directory, prefix="quality-", suffix=".log", delete=False
+                )
+            )
+            print(f"Diagnostic log: {log.name}", flush=True)
+        else:
+            log = stack.enter_context(tempfile.TemporaryFile())
         for command in plan:
             heading = "+ " + " ".join(command)
             print(heading, flush=True)
