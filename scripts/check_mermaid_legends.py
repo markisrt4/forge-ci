@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Require a configured diagram legend in Markdown documents that use Mermaid."""
 
 from __future__ import annotations
