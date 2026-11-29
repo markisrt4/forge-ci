@@ -1,0 +1,59 @@
+name: Consumer migration preview
+on:
+  workflow_dispatch:
+    inputs:
+      repository:
+        type: choice
+        options:
+          - libMusicForge
+          - libNetworkForge
+        required: true
+      revision:
+        description: Exact migration branch commit SHA
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  preview:
+    if: github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          path: engine
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Build trusted engine
+        run: |
+          python -m pip install build
+          python -m build --wheel engine
+          python -m venv "$RUNNER_TEMP/quality"
+          "$RUNNER_TEMP/quality/bin/python" -m pip install engine/dist/*.whl build
+      - name: Fetch exact public consumer revision
+        env:
+          TARGET: ${{ inputs.repository }}
+          REVISION: ${{ inputs.revision }}
+        run: |
+          set -euo pipefail
+          case "$TARGET" in libMusicForge|libNetworkForge) ;; *) exit 2 ;; esac
+          [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
+          git clone --depth 1 --branch feature/forge-ci-integration "https://github.com/markisrt4/$TARGET.git" consumer
+          test "$(git -C consumer rev-parse HEAD)" = "$REVISION"
+      - name: Validate consumer without write credentials
+        working-directory: consumer
+        env:
+          TARGET: ${{ inputs.repository }}
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/quality/bin/activate"
+          forge-ci setup-tools
+          case "$TARGET" in
+            libMusicForge) python -m pip install -e '.[dev,quality]' ;;
+            libNetworkForge) python -m pip install -e '.[dev]' ;;
+          esac
+          python -I -m forge_ci.verify_tools
+          forge-ci validate
