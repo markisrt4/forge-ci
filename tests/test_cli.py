@@ -310,8 +310,7 @@ def test_colocated_discovery(tmp_path: Path) -> None:
 def test_colocated_cli_runs_both_categories(tmp_path: Path) -> None:
     (tmp_path / "pyproject.toml").write_text("", encoding="utf-8")
     (tmp_path / "forge-ci.toml").write_text(
-        'schema_version = 1\nlanguage = "python"\n'
-        '[testing]\ndiscovery = "colocated"\n',
+        'schema_version = 1\nlanguage = "python"\n[testing]\ndiscovery = "colocated"\n',
         encoding="utf-8",
     )
     for name in ("unit_test", "integration_test"):
@@ -374,13 +373,13 @@ def test_interface_contracts(tmp_path: Path) -> None:
     )
     interface = tmp_path / "example_if.py"
     interface.write_text(
-        'class ExampleIf:\n'
-        '    def read(self, value: int) -> int:\n'
+        "class ExampleIf:\n"
+        "    def read(self, value: int) -> int:\n"
         '        """Read a value.\n\n'
-        '        @param value Input value.\n'
-        '        @return Output value.\n'
+        "        @param value Input value.\n"
+        "        @return Output value.\n"
         '        """\n'
-        '        return value\n',
+        "        return value\n",
         encoding="utf-8",
     )
     command = ["forge-ci", "--repo", str(tmp_path), "docs"]
