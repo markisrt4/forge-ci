@@ -157,10 +157,23 @@ def main() -> int:
         provisioning = config.get("environment", {})
         if not isinstance(provisioning, dict) or provisioning.keys() - {
             "termux_no_deps",
+            "constraints",
         }:
             parser.error("Invalid environment configuration")
         if type(provisioning.get("termux_no_deps", False)) is not bool:
             parser.error("termux_no_deps must be a boolean")
+        constraints = provisioning.get("constraints")
+        constraint_path: Path | None = None
+        if constraints is not None:
+            if not isinstance(constraints, str) or not constraints:
+                parser.error("constraints must be a relative file path")
+            constraint_path = (root / constraints).resolve()
+            if (
+                Path(constraints).is_absolute()
+                or not constraint_path.is_relative_to(root)
+                or not constraint_path.is_file()
+            ):
+                parser.error("constraints must be a file inside the repository")
         docs_root = config.get("doxygen_root")
         docs: list[list[str]] = []
         if docs_root is not None:
@@ -277,6 +290,8 @@ def main() -> int:
         install = [sys.executable, "-m", "pip", "install"]
         if android and provisioning.get("termux_no_deps"):
             install.append("--no-deps")
+        if constraint_path is not None:
+            install.extend(["-c", str(constraint_path)])
         plan = [[*install, "-e", target], [sys.executable, "-m", "pip", "check"]]
     elif args.action == "size":
         if not size:
