@@ -6,6 +6,7 @@ import argparse
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -246,6 +247,11 @@ def main() -> int:
     with tempfile.TemporaryFile() as log:
         for command in plan:
             print("+ " + " ".join(command), flush=True)
+            deadline = (
+                testing.get("timeout", 0)
+                if command[:3] == [sys.executable, "-m", "pytest"]
+                else 0
+            )
             try:
                 with subprocess.Popen(
                     command,
@@ -253,19 +259,22 @@ def main() -> int:
                     env=environment,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.STDOUT,
+                    start_new_session=bool(deadline) and os.name == "posix",
                 ) as process:
                     assert process.stdout is not None
-                    deadline = (
-                        testing.get("timeout", 0)
-                        if command[:3] == [sys.executable, "-m", "pytest"]
-                        else 0
-                    )
                     expired = threading.Event()
 
                     def terminate_test(child: subprocess.Popen[bytes]) -> None:
-                        if child.poll() is None:
+                        try:
+                            if os.name == "posix":
+                                os.killpg(child.pid, signal.SIGKILL)
+                            elif child.poll() is None:
+                                child.kill()
+                            else:
+                                return
                             expired.set()
-                            child.kill()
+                        except ProcessLookupError:
+                            pass
 
                     timer = threading.Timer(deadline, terminate_test, args=(process,))
                     if deadline:
