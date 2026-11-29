@@ -326,6 +326,8 @@ def main() -> int:
                 "mermaid_legends"
             ):
                 parser.error("Policy requires Markdown and Mermaid validation")
+            if documentation.get("mermaid_legend_class") != "forge-diagram-legend":
+                parser.error("Policy requires the forge-diagram-legend class")
         if args.action == "validate" and "stages" in quality:
             if "docs" in stages and not docs:
                 parser.error("Explicit docs stage requires a documentation validator")
