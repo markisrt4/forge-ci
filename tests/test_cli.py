@@ -264,7 +264,7 @@ def test_native_dependency_rejects_non_android(monkeypatch: MonkeyPatch) -> None
 
 def test_read_only_check_with_fix_config(tmp_path: Path) -> None:
     (tmp_path / "pyproject.toml").write_text(
-        '[tool.ruff]\nfix = true\nfix-only = true\n', encoding="utf-8"
+        "[tool.ruff]\nfix = true\nfix-only = true\n", encoding="utf-8"
     )
     (tmp_path / "forge-ci.toml").write_text(
         'schema_version = 1\nlanguage = "python"\npolicy_version = 1\n',
