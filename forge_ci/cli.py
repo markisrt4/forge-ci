@@ -118,7 +118,11 @@ def main() -> int:
             parser.error("Invalid quality configuration")
         stages = quality.get(
             "stages",
-            [stage for stage in MANDATORY_STAGES if not (application and stage == "build")]
+            [
+                stage
+                for stage in MANDATORY_STAGES
+                if not (application and stage == "build")
+            ]
             if strict
             else ["check", "types", "test", "docs", "size"],
         )
@@ -300,7 +304,14 @@ def main() -> int:
             parser.error("interface_contracts must be a boolean")
         if documentation.get("interface_contracts"):
             docs.append(
-                [sys.executable, "-I", "-m", "forge_ci.interface_docs", "--root", str(root)]
+                [
+                    sys.executable,
+                    "-I",
+                    "-m",
+                    "forge_ci.interface_docs",
+                    "--root",
+                    str(root),
+                ]
             )
         if documentation.get("markdown_links"):
             docs.append(
