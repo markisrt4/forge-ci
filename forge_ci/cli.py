@@ -41,8 +41,10 @@ def main() -> int:
     forwarded = arguments[separator + 1 :]
     if forwarded and args.action not in {"check", "format", "fix", "test"}:
         parser.error("Forwarded arguments require check, format, fix or test")
-    if forwarded and args.action != "test" and any(
-        item.startswith("-") for item in forwarded
+    if (
+        forwarded
+        and args.action != "test"
+        and any(item.startswith("-") for item in forwarded)
     ):
         parser.error("Ruff forwarding accepts paths only")
     root = args.repo.resolve()
