@@ -191,9 +191,9 @@ def test_restore_missing_parameter_before_return(tmp_path, newline):
         '    """\n'
         "    return 1\n"
     ).replace("\n", newline)
-    damaged = original.replace(
-        "    @param args Extra inputs." + newline, ""
-    ).replace("    @param kwargs Extra options." + newline, "")
+    damaged = original.replace("    @param args Extra inputs." + newline, "").replace(
+        "    @param kwargs Extra options." + newline, ""
+    )
     path.write_bytes(damaged.encode())
     vocabulary = {
         "example.py::process::args": "Extra inputs.",
