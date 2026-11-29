@@ -1,6 +1,8 @@
 """Regression tests for the shared Python command adapter."""
 
+import subprocess
 import sys
+from pathlib import Path
 
 from forge_ci.cli import commands
 
@@ -23,3 +25,19 @@ def test_safe_fixes() -> None:
 
 def test_android_typing() -> None:
     assert commands("types", android=True)[0][-1] == "--no-native-parser"
+
+
+def test_installed_documentation_engine(tmp_path: Path) -> None:
+    source = tmp_path / "src"
+    source.mkdir()
+    module = source / "example.py"
+    module.write_text('"""! @brief Example module."""\n', encoding="utf-8")
+    (tmp_path / "pyproject.toml").write_text("", encoding="utf-8")
+    (tmp_path / "forge-ci.toml").write_text(
+        'schema_version = 1\nlanguage = "python"\ndoxygen_root = "src"\n',
+        encoding="utf-8",
+    )
+    command = ["forge-ci", "--repo", str(tmp_path), "docs"]
+    assert subprocess.run(command, check=False).returncode == 0
+    module.write_text("def undocumented() -> None:\n    pass\n", encoding="utf-8")
+    assert subprocess.run(command, check=False).returncode == 1
