@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 from forge_ci.cli import commands
+from forge_ci.registry import permits
 
 
 def test_validation_is_read_only() -> None:
@@ -52,3 +53,18 @@ def test_init_preserves_existing_configuration(tmp_path: Path) -> None:
     assert original == b'schema_version = 1\nlanguage = "python"\n'
     assert subprocess.run(command, check=False).returncode != 0
     assert config.read_bytes() == original
+
+
+def test_registry_activation_is_exact(tmp_path: Path) -> None:
+    registry = tmp_path / "repositories.toml"
+    registry.write_text(
+        'schema_version = 1\n'
+        '[repositories.pilot]\nenabled = true\nbranches = ["feature/pilot"]\n'
+        '[repositories.other]\nenabled = false\n',
+        encoding="utf-8",
+    )
+    assert permits(registry, "pilot", "feature/pilot")
+    assert not permits(registry, "pilot", "main")
+    assert not permits(registry, "pilot", "feature/pilot-extra")
+    assert not permits(registry, "other", "feature/pilot")
+    assert not permits(registry, "unknown", "feature/pilot")
