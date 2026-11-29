@@ -1,5 +1,7 @@
 name: Ruff quality
 on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
     inputs:
       repository:
@@ -20,18 +22,21 @@ on:
         type: boolean
         default: false
 permissions: {}
+concurrency:
+  group: ruff-${{ inputs.repository || 'libSDRForge' }}-${{ inputs.branch || 'feature/noaa-rf-weather-provider' }}
+  cancel-in-progress: false
 jobs:
   quality:
-    if: github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
+    if: github.ref == 'refs/heads/main' && (github.actor == 'markisrt4' || github.event_name == 'schedule')
     runs-on: [self-hosted, linux, x64, forge-quality]
     timeout-minutes: 10
     outputs:
       original: ${{ steps.ruff.outputs.original }}
       changed: ${{ steps.ruff.outputs.changed }}
     env:
-      APPLY_FIXES: ${{ inputs.apply }}
-      TARGET_REPO: ${{ inputs.repository }}
-      TARGET_BRANCH: ${{ inputs.branch }}
+      APPLY_FIXES: ${{ inputs.apply || github.event_name == 'schedule' }}
+      TARGET_REPO: ${{ inputs.repository || 'libSDRForge' }}
+      TARGET_BRANCH: ${{ inputs.branch || 'feature/noaa-rf-weather-provider' }}
     steps:
       - name: Validate safe Ruff corrections
         shell: bash
@@ -95,7 +100,7 @@ jobs:
         run: rm -f -- "$RUNNER_TEMP/forge-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.patch"
   publish:
     needs: quality
-    if: inputs.apply && needs.quality.outputs.changed == 'true' && github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
+    if: (inputs.apply || github.event_name == 'schedule') && needs.quality.outputs.changed == 'true' && github.ref == 'refs/heads/main' && (github.actor == 'markisrt4' || github.event_name == 'schedule')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -107,8 +112,8 @@ jobs:
         shell: bash
         env:
           ORIGINAL: ${{ needs.quality.outputs.original }}
-          TARGET_REPO: ${{ inputs.repository }}
-          TARGET_BRANCH: ${{ inputs.branch }}
+          TARGET_REPO: ${{ inputs.repository || 'libSDRForge' }}
+          TARGET_BRANCH: ${{ inputs.branch || 'feature/noaa-rf-weather-provider' }}
         run: |
           set -euo pipefail
           test "$TARGET_REPO/$TARGET_BRANCH" = libSDRForge/feature/noaa-rf-weather-provider
@@ -133,7 +138,7 @@ jobs:
         env:
           QUALITY_TOKEN: ${{ secrets.FORGE_QUALITY_TOKEN }}
           ORIGINAL: ${{ needs.quality.outputs.original }}
-          TARGET_BRANCH: ${{ inputs.branch }}
+          TARGET_BRANCH: ${{ inputs.branch || 'feature/noaa-rf-weather-provider' }}
         run: |
           set -euo pipefail
           cd source
