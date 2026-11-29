@@ -424,8 +424,7 @@ def test_android_thread_defaults_preserve_overrides(tmp_path: Path) -> None:
 def test_android_logs_use_temporary_directory(tmp_path: Path) -> None:
     (tmp_path / "pyproject.toml").write_text("", encoding="utf-8")
     (tmp_path / "forge-ci.toml").write_text(
-        'schema_version = 1\nlanguage = "python"\n'
-        "[diagnostics]\npersist_logs = true\n",
+        'schema_version = 1\nlanguage = "python"\n[diagnostics]\npersist_logs = true\n',
         encoding="utf-8",
     )
     (tmp_path / "test_probe.py").write_text(
