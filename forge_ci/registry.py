@@ -12,7 +12,7 @@ def permits(path: Path, repository: str, branch: str) -> bool:
         raise ValueError("Unsupported repository registry schema")
     repositories = config.get("repositories")
     if not isinstance(repositories, dict):
-        raise ValueError("Invalid repository registry")
+        raise TypeError("Invalid repository registry")
     entry = repositories.get(repository)
     if not isinstance(entry, dict) or entry.get("enabled") is not True:
         return False
