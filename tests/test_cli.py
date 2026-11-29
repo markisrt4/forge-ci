@@ -41,3 +41,14 @@ def test_installed_documentation_engine(tmp_path: Path) -> None:
     assert subprocess.run(command, check=False).returncode == 0
     module.write_text("def undocumented() -> None:\n    pass\n", encoding="utf-8")
     assert subprocess.run(command, check=False).returncode == 1
+
+
+def test_init_preserves_existing_configuration(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text("", encoding="utf-8")
+    command = ["forge-ci", "--repo", str(tmp_path), "init"]
+    assert subprocess.run(command, check=False).returncode == 0
+    config = tmp_path / "forge-ci.toml"
+    original = config.read_bytes()
+    assert original == b'schema_version = 1\nlanguage = "python"\n'
+    assert subprocess.run(command, check=False).returncode != 0
+    assert config.read_bytes() == original
