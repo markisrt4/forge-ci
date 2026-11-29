@@ -17,6 +17,14 @@ from contextlib import ExitStack
 from pathlib import Path
 from typing import IO
 
+from forge_ci.policy import (
+    DEFAULT_FAULTHANDLER_TIMEOUT,
+    DEFAULT_LOG_RETENTION,
+    DEFAULT_MODULE_LIMIT,
+    DEFAULT_TEST_TIMEOUT,
+    MANDATORY_STAGES,
+    missing_stages,
+)
 from forge_ci.python_adapter import commands
 
 
@@ -81,9 +89,14 @@ def main() -> int:
                 "testing",
                 "diagnostics",
                 "quality",
+                "policy_version",
             }
         ):
             parser.error("Invalid Python configuration schema")
+        policy_version = config.get("policy_version", 0)
+        if type(policy_version) is not int or policy_version not in (0, 1):
+            parser.error("Unsupported policy_version")
+        strict = policy_version == 1
         quality = config.get("quality", {})
         if not isinstance(quality, dict) or quality.keys() - {
             "module_root",
@@ -91,7 +104,12 @@ def main() -> int:
             "stages",
         }:
             parser.error("Invalid quality configuration")
-        stages = quality.get("stages", ["check", "types", "test", "docs", "size"])
+        stages = quality.get(
+            "stages",
+            list(MANDATORY_STAGES)
+            if strict
+            else ["check", "types", "test", "docs", "size"],
+        )
         if (
             not isinstance(stages, list)
             or not stages
@@ -103,11 +121,15 @@ def main() -> int:
             or len(set(stages)) != len(stages)
         ):
             parser.error("Invalid quality stages")
+        if strict and missing_stages(stages):
+            parser.error("Policy requires all mandatory validation stages")
         size: list[list[str]] = []
         module_root = quality.get("module_root")
-        limit = quality.get("max_module_lines", 500)
+        limit = quality.get("max_module_lines", DEFAULT_MODULE_LIMIT)
         if type(limit) is not int or limit < 1:
             parser.error("max_module_lines must be a positive integer")
+        if strict and limit != DEFAULT_MODULE_LIMIT:
+            parser.error("Policy requires the standard module limit")
         if module_root is not None:
             if not isinstance(module_root, str) or not module_root:
                 parser.error("module_root must be a relative directory")
@@ -140,7 +162,7 @@ def main() -> int:
         for key in ("persist_logs", "clipboard_on_failure"):
             if type(diagnostics.get(key, True)) is not bool:
                 parser.error(f"{key} must be a boolean")
-        retention = diagnostics.get("retention_days", 30)
+        retention = diagnostics.get("retention_days", DEFAULT_LOG_RETENTION)
         if type(retention) is not int or retention < 0:
             parser.error("retention_days must be a nonnegative integer")
         testing = config.get("testing", {})
@@ -150,6 +172,19 @@ def main() -> int:
             "verbose",
         }:
             parser.error("Invalid testing configuration")
+        if strict:
+            testing.setdefault("faulthandler_timeout", DEFAULT_FAULTHANDLER_TIMEOUT)
+            testing.setdefault("timeout", DEFAULT_TEST_TIMEOUT)
+            testing.setdefault("verbose", True)
+            diagnostics.setdefault("persist_logs", True)
+            if (
+                testing["timeout"] != DEFAULT_TEST_TIMEOUT
+                or testing["faulthandler_timeout"] != DEFAULT_FAULTHANDLER_TIMEOUT
+                or diagnostics["persist_logs"] is not True
+                or diagnostics.get("clipboard_on_failure", True) is not True
+                or retention != DEFAULT_LOG_RETENTION
+            ):
+                parser.error("Policy requires standard testing and diagnostics")
         for key in ("faulthandler_timeout", "timeout"):
             value = testing.get(key, 0)
             if type(value) is not int or value < 0:
@@ -266,6 +301,13 @@ def main() -> int:
                     str(doxyfile),
                 ]
             )
+        if strict and args.action == "validate":
+            if not docs_root or not size:
+                parser.error("Policy requires doxygen_root and quality.module_root")
+            if not documentation.get("markdown_links") or not documentation.get(
+                "mermaid_legends"
+            ):
+                parser.error("Policy requires Markdown and Mermaid validation")
         if args.action == "validate" and "stages" in quality:
             if "docs" in stages and not docs:
                 parser.error("Explicit docs stage requires a documentation validator")
@@ -305,7 +347,7 @@ def main() -> int:
             parser.error("Configure quality.module_root first")
         plan = size
     elif args.action == "validate":
-        plan = []
+        plan = [[sys.executable, "-m", "pip", "check"]] if strict else []
         for stage in stages:
             if stage == "docs":
                 plan.extend(docs)
