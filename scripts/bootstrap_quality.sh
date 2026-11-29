@@ -19,7 +19,7 @@ gh release download "v$version" --repo markisrt4/forge-ci \
     --pattern "forge_ci-$version-*.whl" --pattern SHA256SUMS --dir "$artifact_dir"
 (
     cd "$artifact_dir"
-    sha256sum -c SHA256SUMS
+    grep -E "^[0-9a-f]{64}  forge_ci-${version//./[.]}-.*[.]whl$" SHA256SUMS | sha256sum -c -
 )
 shopt -s nullglob
 wheels=("$artifact_dir"/forge_ci-"$version"-*.whl)
