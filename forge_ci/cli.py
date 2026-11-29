@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 import os
 import shutil
 import subprocess
@@ -37,9 +38,20 @@ def main() -> int:
     """Execute a configured repository's quality gates."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=Path, default=Path.cwd())
+    parser.add_argument("--extra", action="append", default=[])
     parser.add_argument(
         "action",
-        choices=("check", "format", "fix", "types", "test", "build", "validate", "docs"),
+        choices=(
+            "check",
+            "format",
+            "fix",
+            "types",
+            "test",
+            "build",
+            "validate",
+            "docs",
+            "setup",
+        ),
     )
     args = parser.parse_args()
     root = args.repo.resolve()
@@ -120,7 +132,18 @@ def main() -> int:
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
     android = sys.platform == "android" or bool(os.environ.get("TERMUX_VERSION"))
-    plan = docs if args.action == "docs" else commands(args.action, android=android)
+    if args.extra and args.action != "setup":
+        parser.error("--extra is only supported by setup")
+    if args.action == "setup":
+        if sys.prefix == sys.base_prefix:
+            parser.error("Activate a dedicated quality virtual environment first")
+        if any(not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", extra) for extra in args.extra):
+            parser.error("Invalid dependency extra")
+        extras = ",".join(args.extra)
+        target = f".[{extras}]" if extras else "."
+        plan = [[sys.executable, "-m", "pip", "install", "-e", target]]
+    else:
+        plan = docs if args.action == "docs" else commands(args.action, android=android)
     if args.action == "validate":
         plan.extend(docs)
     status = 0
