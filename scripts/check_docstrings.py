@@ -78,9 +78,7 @@ def _public_symbols(
 def _parameters(node: ast.FunctionDef | ast.AsyncFunctionDef) -> list[str]:
     """Return every declared parameter name for a function or method."""
     args = node.args
-    names = [
-        argument.arg for argument in (*args.posonlyargs, *args.args)
-    ]
+    names = [argument.arg for argument in (*args.posonlyargs, *args.args)]
     if args.vararg is not None:
         names.append(args.vararg.arg)
     names.extend(argument.arg for argument in args.kwonlyargs)
