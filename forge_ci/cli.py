@@ -66,9 +66,22 @@ def main() -> int:
             or config["schema_version"] != 1
             or config.get("language") != "python"
             or config.keys()
-            - {"schema_version", "language", "doxygen_root", "documentation"}
+            - {
+                "schema_version",
+                "language",
+                "doxygen_root",
+                "documentation",
+                "environment",
+            }
         ):
             parser.error("Invalid Python configuration schema")
+        provisioning = config.get("environment", {})
+        if not isinstance(provisioning, dict) or provisioning.keys() - {
+            "termux_no_deps",
+        }:
+            parser.error("Invalid environment configuration")
+        if type(provisioning.get("termux_no_deps", False)) is not bool:
+            parser.error("termux_no_deps must be a boolean")
         docs_root = config.get("doxygen_root")
         docs: list[list[str]] = []
         if docs_root is not None:
@@ -182,7 +195,10 @@ def main() -> int:
             parser.error("Invalid dependency extra")
         extras = ",".join(args.extra)
         target = f".[{extras}]" if extras else "."
-        plan = [[sys.executable, "-m", "pip", "install", "-e", target]]
+        install = [sys.executable, "-m", "pip", "install"]
+        if android and provisioning.get("termux_no_deps"):
+            install.append("--no-deps")
+        plan = [[*install, "-e", target], [sys.executable, "-m", "pip", "check"]]
     else:
         plan = (
             docs
@@ -221,14 +237,14 @@ def main() -> int:
                         log.write(line)
                     if process.wait():
                         status = 1
-                        if args.action == "docs-build":
+                        if args.action in {"docs-build", "setup"}:
                             break
             except OSError as exc:
                 message = str(exc)
                 print(message, file=sys.stderr)
                 log.write((message + "\n").encode())
                 status = 1
-                if args.action == "docs-build":
+                if args.action in {"docs-build", "setup"}:
                     break
         if status and clipboard:
             log.seek(0)
