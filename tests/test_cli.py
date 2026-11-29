@@ -163,6 +163,7 @@ def test_timeout_and_persistent_log(tmp_path: Path) -> None:
     content = logs[0].read_text(encoding="utf-8")
     assert "Pytest exceeded 5 seconds" in content
     assert "-vv" in content
+    assert "Stage completed: signal 9" in content
 
 
 def test_configured_size_stage(tmp_path: Path) -> None:
@@ -389,3 +390,32 @@ def test_interface_contracts(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     assert subprocess.run(command, check=False).returncode == 1
+
+
+def test_android_thread_defaults_preserve_overrides(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text("", encoding="utf-8")
+    (tmp_path / "forge-ci.toml").write_text(
+        'schema_version = 1\nlanguage = "python"\n', encoding="utf-8"
+    )
+    (tmp_path / "test_probe.py").write_text(
+        "import os\n"
+        "def test_threads():\n"
+        "    assert os.environ['OPENBLAS_NUM_THREADS'] == '1'\n"
+        "    assert os.environ['OMP_NUM_THREADS'] == '2'\n"
+        "    assert os.environ['MKL_NUM_THREADS'] == '1'\n"
+        "    assert os.environ['NUMEXPR_NUM_THREADS'] == '1'\n",
+        encoding="utf-8",
+    )
+    environment = os.environ.copy()
+    for variable in ("OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
+        environment.pop(variable, None)
+    environment["TERMUX_VERSION"] = "test"
+    environment["OMP_NUM_THREADS"] = "2"
+    result = subprocess.run(
+        ["forge-ci", "--repo", str(tmp_path), "test"],
+        env=environment,
+        check=False,
+        capture_output=True,
+    )
+    assert result.returncode == 0
+    assert b"Stage completed: exit 0" in result.stdout
