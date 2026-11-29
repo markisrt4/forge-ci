@@ -1,4 +1,5 @@
 """Dispatch quality checks for signed pushes to the approved pilot branch."""
+
 import hashlib
 import hmac
 import json
@@ -36,7 +37,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(413)
             body = self.rfile.read(size)
             expected = "sha256=" + hmac.new(secret, body, hashlib.sha256).hexdigest()
-            if not hmac.compare_digest(expected, self.headers.get("X-Hub-Signature-256", "")):
+            if not hmac.compare_digest(
+                expected, self.headers.get("X-Hub-Signature-256", "")
+            ):
                 return self.reply(401)
             event = self.headers.get("X-GitHub-Event")
             if event == "ping":
@@ -44,25 +47,49 @@ class Handler(BaseHTTPRequestHandler):
             if event != "push":
                 return self.reply(204)
             data = json.loads(body)
-            if (data["repository"]["full_name"] != "markisrt4/libSDRForge"
+            if (
+                data["repository"]["full_name"] != "markisrt4/libSDRForge"
                 or data["ref"] != "refs/heads/feature/noaa-rf-weather-provider"
-                or data.get("deleted") or data.get("sender", {}).get("login") != "markisrt4"):
+                or data.get("deleted")
+                or data.get("sender", {}).get("login") != "markisrt4"
+            ):
                 return self.reply(204)
             sha = data["after"]
             if not re.fullmatch(r"[0-9a-f]{40}", sha):
                 return self.reply(400)
             head = data.get("head_commit") or {}
-            if head.get("message") == "style: apply safe Ruff corrections" and head.get("author", {}).get("email") == "forge-ci@users.noreply.github.com":
+            if (
+                head.get("message") == "style: apply safe Ruff corrections"
+                and head.get("author", {}).get("email")
+                == "forge-ci@users.noreply.github.com"
+            ):
                 return self.reply(204)
             delivery = self.headers.get("X-GitHub-Delivery", "")
             if not re.fullmatch(r"[0-9a-fA-F-]{36}", delivery):
                 return self.reply(400)
-            if db.execute("SELECT 1 FROM deliveries WHERE id=?", (delivery,)).fetchone():
+            if db.execute(
+                "SELECT 1 FROM deliveries WHERE id=?", (delivery,)
+            ).fetchone():
                 return self.reply(204)
             request = urllib.request.Request(
                 "https://api.github.com/repos/markisrt4/forge-ci/actions/workflows/ruff-quality.yml/dispatches",
-                data=json.dumps({"ref": "main", "inputs": {"repository": "libSDRForge", "branch": "feature/noaa-rf-weather-provider", "apply": "true", "expected_sha": sha}}).encode(),
-                headers={"Authorization": "Bearer " + token, "Accept": "application/vnd.github+json", "Content-Type": "application/json", "User-Agent": "forge-ci-webhook"},
+                data=json.dumps(
+                    {
+                        "ref": "main",
+                        "inputs": {
+                            "repository": "libSDRForge",
+                            "branch": "feature/noaa-rf-weather-provider",
+                            "apply": "true",
+                            "expected_sha": sha,
+                        },
+                    }
+                ).encode(),
+                headers={
+                    "Authorization": "Bearer " + token,
+                    "Accept": "application/vnd.github+json",
+                    "Content-Type": "application/json",
+                    "User-Agent": "forge-ci-webhook",
+                },
                 method="POST",
             )
             with urllib.request.urlopen(request, timeout=5) as response:
@@ -70,7 +97,9 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply(502)
             with db:
                 db.execute("DELETE FROM deliveries WHERE stamp < unixepoch()-604800")
-                db.execute("INSERT INTO deliveries VALUES (?, unixepoch())", (delivery,))
+                db.execute(
+                    "INSERT INTO deliveries VALUES (?, unixepoch())", (delivery,)
+                )
             return self.reply(204)
         except (ValueError, KeyError, TypeError):
             return self.reply(400)
