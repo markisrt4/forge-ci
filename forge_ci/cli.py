@@ -31,6 +31,7 @@ def main() -> int:
             "build",
             "validate",
             "docs",
+            "docs-build",
             "setup",
             "init",
         ),
@@ -95,9 +96,12 @@ def main() -> int:
             "markdown_links",
             "mermaid_legends",
             "mermaid_legend_class",
+            "doxygen_generate",
+            "doxygen_version",
+            "doxygen_config",
         }:
             parser.error("Invalid documentation configuration")
-        for key in ("markdown_links", "mermaid_legends"):
+        for key in ("markdown_links", "mermaid_legends", "doxygen_generate"):
             if type(documentation.get(key, False)) is not bool:
                 parser.error(f"{key} must be a boolean")
         if documentation.get("markdown_links"):
@@ -127,6 +131,34 @@ def main() -> int:
                     legend,
                 ]
             )
+        if args.action == "docs-build":
+            if not documentation.get("doxygen_generate"):
+                parser.error("Doxygen generation is not enabled")
+            version = documentation.get("doxygen_version")
+            filename = documentation.get("doxygen_config", "Doxyfile")
+            if not isinstance(version, str) or not re.fullmatch(
+                r"[0-9]+\.[0-9]+\.[0-9]+", version
+            ):
+                parser.error("Configure an exact Doxygen version")
+            if not isinstance(filename, str):
+                parser.error("Invalid Doxygen configuration path")
+            doxyfile = (root / filename).resolve()
+            if (
+                Path(filename).is_absolute()
+                or not doxyfile.is_relative_to(root)
+                or not doxyfile.is_file()
+            ):
+                parser.error("Doxygen configuration must be inside the repository")
+            docs.append(
+                [
+                    sys.executable,
+                    "-I",
+                    "-m",
+                    "forge_ci.doxygen",
+                    version,
+                    str(doxyfile),
+                ]
+            )
         if args.action == "docs" and not docs:
             parser.error("Configure at least one documentation validator")
         if not (root / "pyproject.toml").is_file():
@@ -152,7 +184,11 @@ def main() -> int:
         target = f".[{extras}]" if extras else "."
         plan = [[sys.executable, "-m", "pip", "install", "-e", target]]
     else:
-        plan = docs if args.action == "docs" else commands(args.action, android=android)
+        plan = (
+            docs
+            if args.action in {"docs", "docs-build"}
+            else commands(args.action, android=android)
+        )
     if args.action == "validate":
         plan.extend(docs)
     if forwarded:
@@ -185,11 +221,15 @@ def main() -> int:
                         log.write(line)
                     if process.wait():
                         status = 1
+                        if args.action == "docs-build":
+                            break
             except OSError as exc:
                 message = str(exc)
                 print(message, file=sys.stderr)
                 log.write((message + "\n").encode())
                 status = 1
+                if args.action == "docs-build":
+                    break
         if status and clipboard:
             log.seek(0)
             try:
