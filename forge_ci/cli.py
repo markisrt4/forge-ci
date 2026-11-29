@@ -148,7 +148,8 @@ def main() -> int:
         if sys.prefix == sys.base_prefix:
             parser.error("Activate a dedicated quality virtual environment first")
         if any(
-            not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", extra) for extra in args.extra
+            not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", extra)
+            for extra in args.extra
         ):
             parser.error("Invalid dependency extra")
         extras = ",".join(args.extra)
