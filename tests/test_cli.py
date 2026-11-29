@@ -5,6 +5,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+from pytest import MonkeyPatch
+
+from forge_ci import dependencies
 from forge_ci.cli import commands
 from forge_ci.registry import permits
 
@@ -237,3 +240,42 @@ def test_documented_module_exception(tmp_path: Path) -> None:
         '["example.py"]\nmax_lines = 3\nreason = ""\n', encoding="utf-8"
     )
     assert subprocess.run(command, check=False).returncode == 2
+
+
+def test_native_dependency_exception_is_narrow(monkeypatch: MonkeyPatch) -> None:
+    monkeypatch.setattr(dependencies, "native_compatible", lambda name, version: True)
+    for output, expected in (
+        ("numpy 2.5.5 is not supported on this platform\n", 0),
+        ("numpy 2.5.5 is not supported on this platform\nmissing dependency\n", 1),
+        ("package requires another package\n", 1),
+        ("", 1),
+    ):
+        result = subprocess.CompletedProcess([], 1, output, "")
+        monkeypatch.setattr(dependencies.subprocess, "run", lambda *a, **kw: result)
+        assert dependencies.main() == expected
+
+
+def test_native_dependency_rejects_non_android(monkeypatch: MonkeyPatch) -> None:
+    monkeypatch.setattr(dependencies.sys, "platform", "linux")
+    assert not dependencies.native_compatible("numpy", "2.5.5")
+
+
+def test_read_only_check_with_fix_config(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        '[tool.ruff]\nfix = true\nfix-only = true\n', encoding="utf-8"
+    )
+    (tmp_path / "forge-ci.toml").write_text(
+        'schema_version = 1\nlanguage = "python"\npolicy_version = 1\n',
+        encoding="utf-8",
+    )
+    module = tmp_path / "example.py"
+    original = b"import os\n"
+    module.write_bytes(original)
+    result = subprocess.run(
+        ["forge-ci", "--repo", str(tmp_path), "check"],
+        check=False,
+        capture_output=True,
+    )
+    assert result.returncode == 1
+    assert b"F401" in result.stdout
+    assert module.read_bytes() == original
