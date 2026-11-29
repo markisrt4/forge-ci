@@ -52,6 +52,7 @@ def main() -> int:
             "init",
             "size",
             "architecture",
+            "setup-tools",
         ),
     )
     arguments = sys.argv[1:]
@@ -385,7 +386,19 @@ def main() -> int:
     )
     if args.extra and args.action != "setup":
         parser.error("--extra is only supported by setup")
-    if args.action == "setup":
+    if args.action == "setup-tools":
+        if sys.prefix == sys.base_prefix:
+            parser.error("Activate a dedicated quality virtual environment first")
+        pins = [
+            f"{tool}=={TOOL_VERSIONS[tool]}"
+            for tool in ("ruff", "mypy", "pytest")
+            if not (android and tool == "ruff")
+        ]
+        plan = [
+            [sys.executable, "-m", "pip", "install", *pins],
+            [sys.executable, "-I", "-m", "forge_ci.verify_tools"],
+        ]
+    elif args.action == "setup":
         if application:
             parser.error("Application dependencies require the existing project setup")
         if sys.prefix == sys.base_prefix:
@@ -571,7 +584,7 @@ def main() -> int:
                     if result or expired.is_set():
                         status = 1
                         if (
-                            args.action in {"docs-build", "setup"}
+                            args.action in {"docs-build", "setup", "setup-tools"}
                             or command[-1] == "forge_ci.verify_tools"
                         ):
                             break
@@ -581,7 +594,7 @@ def main() -> int:
                 log.write((message + "\n").encode())
                 status = 1
                 if (
-                    args.action in {"docs-build", "setup"}
+                    args.action in {"docs-build", "setup", "setup-tools"}
                     or command[-1] == "forge_ci.verify_tools"
                 ):
                     break
