@@ -41,7 +41,25 @@ jobs:
             echo 'Superseded revision; skipping'
             exit 0
           fi
-          # Fail closed until the administrator provisions the rootless image.
-          command -v podman
-          podman image exists localhost/forge-static:1
-          podman run --rm --pull=never --network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges --pids-limit=64 --memory=192m --cpus=0.5 --userns=keep-id --volume "$work/source:/source:ro" --workdir /source localhost/forge-static:1 python3 -I -B scripts/check_docstrings.py
+          # Keep the container below the system service's delegated cgroup.
+          image=1027b00b5e347f838a953a6788820eaa24d51a61a13570020011bb85b86ae598
+          parent=/system.slice/actions.runner.markisrt4-forge-ci.mrtechforge-vps.service
+          current=$(cut -d: -f3 /proc/self/cgroup)
+          [[ "$current" == "$parent/"* ]]
+          test "$(cat "/sys/fs/cgroup$parent/memory.max")" = 536870912
+          test "$(cat "/sys/fs/cgroup$parent/cpu.max")" = "100000 100000"
+          podman --cgroup-manager=cgroupfs image exists "$image"
+          name="forge-static-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          trap 'podman --cgroup-manager=cgroupfs rm -f "$name" >/dev/null 2>&1 || true; rm -rf -- "$work"' EXIT
+          podman --cgroup-manager=cgroupfs run --detach --name "$name" --pull=never --network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges --pids-limit=64 --memory=192m --cpus=0.5 --cgroup-parent="$parent" --userns=keep-id --volume "$work/source:/source:ro" --workdir /source "$image" python3 -I -B -c 'import time; time.sleep(30)'
+          pid=$(podman --cgroup-manager=cgroupfs inspect --format '{{.State.Pid}}' "$name")
+          actual=$(cut -d: -f3 "/proc/$pid/cgroup")
+          echo "Container cgroup: $actual"
+          [[ "$actual" == "$parent/"* ]]
+          podman --cgroup-manager=cgroupfs rm -f "$name"
+          token=$(cat /proc/sys/kernel/random/uuid)
+          echo "::stop-commands::$token"
+          status=0
+          podman --cgroup-manager=cgroupfs run --rm --name "$name" --pull=never --network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges --pids-limit=64 --memory=192m --cpus=0.5 --cgroup-parent="$parent" --userns=keep-id --volume "$work/source:/source:ro" --workdir /source "$image" python3 -I -B scripts/check_docstrings.py || status=$?
+          echo "::$token::"
+          exit "$status"
