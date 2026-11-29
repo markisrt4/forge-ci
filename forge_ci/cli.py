@@ -505,6 +505,14 @@ def main() -> int:
     environment.pop("PYTHONHOME", None)
     environment["PYTHONNOUSERSITE"] = "1"
     environment["PYTHONUNBUFFERED"] = "1"
+    if android:
+        for variable in (
+            "OPENBLAS_NUM_THREADS",
+            "OMP_NUM_THREADS",
+            "MKL_NUM_THREADS",
+            "NUMEXPR_NUM_THREADS",
+        ):
+            environment.setdefault(variable, "1")
     if strict and args.action == "validate":
         plan.insert(0, [sys.executable, "-I", "-m", "forge_ci.verify_tools"])
     status = 0
@@ -548,6 +556,8 @@ def main() -> int:
             heading = "+ " + " ".join(command)
             print(heading, flush=True)
             log.write((heading + "\n").encode())
+            log.flush()
+            started = time.monotonic()
             deadline = (
                 testing.get("timeout", 0)
                 if command[:3] == [sys.executable, "-m", "pytest"]
@@ -595,6 +605,12 @@ def main() -> int:
                         timer.cancel()
                         if deadline:
                             timer.join()
+                    elapsed = time.monotonic() - started
+                    outcome = f"signal {-result}" if result < 0 else f"exit {result}"
+                    message = f"Stage completed: {outcome} ({elapsed:.2f}s)"
+                    print(message, flush=True)
+                    log.write((message + "\n").encode())
+                    log.flush()
                     if expired.is_set():
                         message = f"Pytest exceeded {deadline} seconds\n"
                         print(message, end="", file=sys.stderr)
@@ -610,6 +626,7 @@ def main() -> int:
                 message = str(exc)
                 print(message, file=sys.stderr)
                 log.write((message + "\n").encode())
+                log.flush()
                 status = 1
                 if (
                     args.action in {"docs-build", "setup", "setup-tools"}
