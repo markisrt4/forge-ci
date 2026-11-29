@@ -12,4 +12,7 @@ description = "Shared Forge development quality tools"
 forge-ci = "forge_ci.cli:main"
 
 [tool.setuptools]
-packages = ["forge_ci"]
+packages = ["forge_ci", "forge_ci_engine"]
+
+[tool.setuptools.package-dir]
+forge_ci_engine = "scripts"
