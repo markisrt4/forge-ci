@@ -22,9 +22,11 @@ def test_repository(origin: str, tmp_path: Path) -> None:
 
 
 def test_reject_non_github_origin(tmp_path: Path) -> None:
-    with patch.object(github_tools, "capture", return_value="https://example.org/repo"):
-        with pytest.raises(ValueError, match="origin"):
-            github_tools.repository(tmp_path)
+    with (
+        patch.object(github_tools, "capture", return_value="https://example.org/repo"),
+        pytest.raises(ValueError, match="origin"),
+    ):
+        github_tools.repository(tmp_path)
 
 
 def test_existing_pr(tmp_path: Path) -> None:
