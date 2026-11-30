@@ -6,7 +6,8 @@ from __future__ import annotations
 def prerequisite(command: list[str], action: str) -> bool:
     """Identify environment setup commands that block dependent execution."""
     return action in {"setup", "setup-tools"} or any(
-        module in command for module in ("forge_ci.verify_tools", "forge_ci.dependencies")
+        module in command
+        for module in ("forge_ci.verify_tools", "forge_ci.dependencies")
     )
 
 
@@ -36,7 +37,9 @@ def stage_name(command: list[str]) -> str:
     return " ".join(command)
 
 
-def validation_summary(results: list[tuple[str, str, float, int | None]], status: int) -> str:
+def validation_summary(
+    results: list[tuple[str, str, float, int | None]], status: int
+) -> str:
     """Render stage outcomes and the aggregate exit status."""
     lines = ["Forge CI Validation Summary", "=" * 40]
     for name, outcome, elapsed, code in results:
