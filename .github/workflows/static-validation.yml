@@ -15,7 +15,7 @@ on:
     inputs:
       repository:
         type: choice
-        options: [libSDRForge]
+        options: [libSDRForge, libMusicForge, libNetworkForge, OpenRoadCode]
         required: true
       branch:
         type: string
@@ -23,7 +23,8 @@ on:
       revision:
         type: string
         required: true
-permissions: {}
+permissions:
+  contents: read
 concurrency:
   group: static-${{ inputs.repository }}-${{ inputs.branch }}
   cancel-in-progress: true
@@ -37,11 +38,21 @@ jobs:
       TARGET_BRANCH: ${{ inputs.branch }}
       REVISION: ${{ inputs.revision }}
     steps:
-      - name: Validate documentation in isolated container
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Validate documentation and module size in isolated container
         shell: bash
         run: |
           set -euo pipefail
-          test "$TARGET_REPO/$TARGET_BRANCH" = libSDRForge/feature/noaa-rf-weather-provider
+          case "$TARGET_REPO/$TARGET_BRANCH" in
+            libSDRForge/feature/noaa-rf-weather-provider|libSDRForge/main)
+              module_root=src/sdrforge ;;
+            libMusicForge/main) module_root=src/musicforge ;;
+            libNetworkForge/main) module_root=src/networkforge ;;
+            OpenRoadCode/master) module_root=apps/orcUi ;;
+            *) exit 1 ;;
+          esac
           [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
           base=/mnt/HC_Volume_102785261/forge-ci
           mountpoint -q /mnt/HC_Volume_102785261
@@ -50,7 +61,7 @@ jobs:
           git -c core.hooksPath=/dev/null clone --depth 1 --single-branch --branch "$TARGET_BRANCH" -- "https://github.com/markisrt4/$TARGET_REPO.git" "$work/source"
           if [[ "$(git -C "$work/source" rev-parse HEAD)" != "$REVISION" ]]; then
             echo 'Superseded revision; skipping'
-            exit 0
+            exit 1
           fi
           # Keep the container below the system service's delegated cgroup.
           image=1027b00b5e347f838a953a6788820eaa24d51a61a13570020011bb85b86ae598
@@ -71,6 +82,23 @@ jobs:
           token=$(cat /proc/sys/kernel/random/uuid)
           echo "::stop-commands::$token"
           status=0
-          podman --cgroup-manager=cgroupfs run --rm --name "$name" --pull=never --network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges --pids-limit=64 --memory=192m --cpus=0.5 --cgroup-parent="$parent" --userns=keep-id --volume "$work/source:/source:ro" --workdir /source "$image" python3 -I -B scripts/check_docstrings.py || status=$?
+          run_validator() {
+            podman --cgroup-manager=cgroupfs run --rm --name "$name" --pull=never --network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges --pids-limit=64 --memory=192m --cpus=0.5 --cgroup-parent="$parent" --userns=keep-id --volume "$work/source:/source:ro" --volume "$GITHUB_WORKSPACE:/engine:ro" --workdir /source "$image" python3 -I -B "$@" || status=1
+          }
+          case "$TARGET_REPO" in
+            libSDRForge|libMusicForge)
+              run_validator /engine/scripts/check_docstrings.py --root "$module_root" ;;
+            *)
+              run_validator /engine/forge_ci/interface_docs.py --root /source ;;
+          esac
+          if [[ "$TARGET_BRANCH" != feature/noaa-rf-weather-provider ]]; then
+            run_validator /engine/scripts/check_markdown_links.py --root /source
+            run_validator /engine/scripts/check_mermaid_legends.py --root /source --legend-class forge-diagram-legend
+            size_args=(--root "$module_root" --max-lines 500)
+            case "$TARGET_REPO" in
+              libSDRForge|OpenRoadCode) size_args+=(--exceptions forge-ci-exceptions.toml) ;;
+            esac
+            run_validator /engine/forge_ci/module_size.py "${size_args[@]}"
+          fi
           echo "::$token::"
           exit "$status"
