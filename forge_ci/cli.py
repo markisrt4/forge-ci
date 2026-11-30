@@ -231,7 +231,8 @@ def main() -> int:
             ):
                 parser.error("module_root must be inside the repository")
             if any(
-                source_root.is_relative_to(previous) or previous.is_relative_to(source_root)
+                source_root.is_relative_to(previous)
+                or previous.is_relative_to(source_root)
                 for previous in source_roots
             ):
                 parser.error("Module roots must not overlap")
@@ -516,7 +517,9 @@ def main() -> int:
             plan.insert(0, [sys.executable, "-m", "pip", "install", *pins])
             plan.append(verify_command)
     elif args.action == "types-report":
-        plan = [[sys.executable, "-I", "-m", "forge_ci.typing_report", "--root", str(root)]]
+        plan = [
+            [sys.executable, "-I", "-m", "forge_ci.typing_report", "--root", str(root)]
+        ]
     elif args.action == "architecture":
         if not architecture:
             parser.error("Configure quality.architecture_checks first")
