@@ -91,18 +91,20 @@ jobs:
       - name: Provision shared Forge CI
         id: provision
         uses: ./.github/actions/provision-quality
-      - name: Isolate documentation checkout from orchestration repository
-        shell: bash
-        run: |
-          set -euo pipefail
-          # Doxygen resolves Markdown references relative to its project root.
-          # Preserve the checkout path used by editable installs, but remove
-          # the enclosing orchestration Git root from the lookup hierarchy.
-          mv .git "$RUNNER_TEMP/forge-ci-orchestration.git"
       - name: Generate library documentation
         if: inputs.repository == 'libSDRForge' || inputs.repository == 'libMusicForge'
         working-directory: source
-        run: bash scripts/dev_check.sh --docs
+        run: |
+          set -euo pipefail
+          # Match the legacy standalone checkout layout for Doxygen.
+          # Copy the verified candidate, not a fresh checkout of its branch.
+          isolated=$(mktemp -d "$RUNNER_TEMP/forge-docs.XXXXXXXX")
+          trap 'rm -rf -- "$isolated"' EXIT
+          git ls-files -z | tar --null -T - -cf - | tar -xf - -C "$isolated"
+          cd "$isolated"
+          export PATH="$GITHUB_WORKSPACE/source/.venv-quality/bin:$PATH"
+          test "$(doxygen --version | cut -d' ' -f1)" = 1.15.0
+          doxygen Doxyfile
       - name: OpenRoadCode documentation
         if: inputs.repository == 'OpenRoadCode'
         working-directory: source
