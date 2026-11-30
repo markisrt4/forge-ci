@@ -43,24 +43,56 @@ def open_pr(root: Path, args: argparse.Namespace) -> int:
     repo = repository(root)
     branch = capture(root, "git", "symbolic-ref", "--quiet", "--short", "HEAD")
     base = args.base or capture(
-        root, "gh", "repo", "view", repo, "--json", "defaultBranchRef",
-        "--jq", ".defaultBranchRef.name",
+        root,
+        "gh",
+        "repo",
+        "view",
+        repo,
+        "--json",
+        "defaultBranchRef",
+        "--jq",
+        ".defaultBranchRef.name",
     )
     if not base or branch == base:
         raise ValueError("Source and target branches must differ")
     owner = repo.split("/")[0]
     url = capture(
-        root, "gh", "pr", "list", "-R", repo, "--head", branch,
-        "--base", base, "--state", "open", "--json", "url,headRepositoryOwner,isCrossRepository",
+        root,
+        "gh",
+        "pr",
+        "list",
+        "-R",
+        repo,
+        "--head",
+        branch,
+        "--base",
+        base,
+        "--state",
+        "open",
+        "--json",
+        "url,headRepositoryOwner,isCrossRepository",
         "--jq",
-        '[.[] | select(.isCrossRepository == false and '
+        "[.[] | select(.isCrossRepository == false and "
         f'.headRepositoryOwner.login == "{owner}")] | .[0].url // empty',
     )
     if not url:
-        remote = capture(root, "git", "ls-remote", "--exit-code", "origin", f"refs/heads/{branch}")
+        remote = capture(
+            root, "git", "ls-remote", "--exit-code", "origin", f"refs/heads/{branch}"
+        )
         if remote.split()[0] != capture(root, "git", "rev-parse", "HEAD"):
             raise ValueError("Push the current branch to origin before creating a PR")
-        command = ["gh", "pr", "create", "-R", repo, "--base", base, "--head", branch, "--fill"]
+        command = [
+            "gh",
+            "pr",
+            "create",
+            "-R",
+            repo,
+            "--base",
+            base,
+            "--head",
+            branch,
+            "--fill",
+        ]
         if args.title:
             command.extend(["--title", args.title])
         if args.body:
@@ -108,7 +140,10 @@ def main(arguments: list[str] | None = None) -> int:
             )
         result = subprocess.run(
             ["gh", "run", "view", str(args.run_id), "-R", repo, "--log-failed"],
-            cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+            cwd=root,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
             check=False,
         )
         print(result.stdout, end="")
