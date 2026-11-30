@@ -179,9 +179,27 @@ def main(arguments: list[str] | None = None) -> int:
                 ],
                 check=False,
             )
-        run, errors = collect(args.target_repo, args.run)
         directory = args.output or Path(tempfile.mkdtemp(prefix="forge-ci-report-"))
-        report = write_report(directory, run, errors)
+        run = json.loads(
+            gh("run", "view", str(args.run), "-R", args.target_repo,
+               "--json", "status,conclusion")
+        )
+        with tempfile.TemporaryDirectory(prefix="forge-ci-download-") as staging:
+            try:
+                gh("run", "download", str(args.run), "-R", args.target_repo,
+                   "-n", "forge-ci-report", "-D", staging)
+                source = Path(staging)
+                names = ("summary.txt", "summary.md", "summary.json",
+                         "errors.txt", "errors.json")
+                files = {name: sanitize((source / name).read_text(encoding="utf-8"))
+                         for name in names}
+                directory.mkdir(parents=True, exist_ok=True)
+                for name, data in files.items():
+                    (directory / name).write_text(data, encoding="utf-8")
+                report = files["summary.txt"] + "\n" + files["errors.txt"]
+            except (OSError, subprocess.SubprocessError, ValueError):
+                run, errors = collect(args.target_repo, args.run)
+                report = write_report(directory, run, errors)
         print(report)
         print(f"Report directory: {directory}")
         if args.clipboard and not copy(report.encode()):
