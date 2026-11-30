@@ -9,9 +9,7 @@ from job_queue import claim, connect, finish, recover_interrupted
 from worker_lock import worker_lock
 
 
-def run_job(
-    executor: Path, logs: Path, job: tuple[int, str, str, str]
-) -> str:
+def run_job(executor: Path, logs: Path, job: tuple[int, str, str, str]) -> str:
     """Execute one exact-revision request and retain its output."""
     job_id, repository, branch, revision = job
     with (logs / f"{job_id}.log").open("xb") as output:
@@ -27,9 +25,7 @@ def run_job(
         except (OSError, subprocess.TimeoutExpired) as exc:
             output.write(f"Worker infrastructure error: {exc}\n".encode())
             return "error"
-    return {0: "success", 1: "failure", 3: "superseded"}.get(
-        result.returncode, "error"
-    )
+    return {0: "success", 1: "failure", 3: "superseded"}.get(result.returncode, "error")
 
 
 def main() -> None:
