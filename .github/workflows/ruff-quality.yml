@@ -12,7 +12,7 @@ on:
           - libMusicForge
         required: true
       branch:
-        description: Existing feature branch
+        description: Existing feature branch or default branch (preview only)
         type: string
         required: true
       expected_sha:
@@ -57,6 +57,13 @@ jobs:
           esac
           case "$TARGET_BRANCH" in
             feature/*) ;;
+            main|master)
+              test "$APPLY_FIXES" != true
+              case "$TARGET_REPO/$TARGET_BRANCH" in
+                OpenRoadCode/master|libSDRForge/main|libMusicForge/main|libNetworkForge/main) ;;
+                *) exit 1 ;;
+              esac
+              ;;
             *) echo "Only feature branches are supported"; exit 1 ;;
           esac
           if [[ "$APPLY_FIXES" == true && "$TARGET_REPO/$TARGET_BRANCH" != libSDRForge/feature/noaa-rf-weather-provider ]]; then
@@ -97,6 +104,15 @@ jobs:
           export RUFF_CACHE_DIR="$work/cache"
           test "$(ruff --version)" = 'ruff 0.17.6'
           ruff --version
+          if [[ "$APPLY_FIXES" != true ]]; then
+            token=$(cat /proc/sys/kernel/random/uuid)
+            echo "::stop-commands::$token"
+            status=0
+            ruff check --no-fix . || status=$?
+            ruff format --check . || status=$?
+            echo "::$token::"
+            exit "$status"
+          fi
           status=0
           ruff check --fix --no-unsafe-fixes . || status=$?
           ruff format .
