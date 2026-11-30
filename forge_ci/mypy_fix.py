@@ -11,7 +11,7 @@ import tokenize
 from pathlib import Path
 
 _DIAGNOSTIC = re.compile(
-    r"^(.+?\.py):(\d+)(?::\d+)?: error: .* \[no-untyped-def\]$"
+    r"^(.+?\.py):(\d+)(?::\d+)?: note: Use \"-> None\" if function does not return a value$"
 )
 
 
@@ -31,7 +31,7 @@ def preview(source: str, lines: set[int]) -> tuple[str, int]:
             or node.returns is not None
             or node.decorator_list
             or node.type_comment is not None
-            or node.name.startswith("__") and node.name != "__init__"
+            or (node.name.startswith("__") and node.name != "__init__")
         ):
             continue
         if any(
