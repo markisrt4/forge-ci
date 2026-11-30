@@ -47,10 +47,13 @@ jobs:
             *) echo "Unsupported repository/branch"; exit 1 ;;
           esac
           [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
-          git clone --depth 1 --single-branch --branch "$TARGET_BRANCH" -- "https://github.com/markisrt4/$TARGET_REPO.git" source
+          git init source
+          git -C source remote add origin "https://github.com/markisrt4/$TARGET_REPO.git"
+          git -C source -c core.hooksPath=/dev/null fetch --depth 1 --no-tags origin "$REVISION"
+          git -C source -c core.hooksPath=/dev/null checkout --detach FETCH_HEAD
           cd source
           if [[ "$(git rev-parse HEAD)" != "$REVISION" ]]; then
-            echo 'Superseded revision; refusing validation'
+            echo 'Exact revision checkout mismatch'
             exit 1
           fi
           echo "VALIDATE_REVISION=true" >> "$GITHUB_ENV"
