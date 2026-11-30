@@ -58,9 +58,12 @@ jobs:
           mountpoint -q /mnt/HC_Volume_102785261
           work=$(mktemp -d "$base/work/static.XXXXXX")
           trap 'rm -rf -- "$work"' EXIT
-          git -c core.hooksPath=/dev/null clone --depth 1 --single-branch --branch "$TARGET_BRANCH" -- "https://github.com/markisrt4/$TARGET_REPO.git" "$work/source"
+          git init "$work/source"
+          git -C "$work/source" remote add origin "https://github.com/markisrt4/$TARGET_REPO.git"
+          git -C "$work/source" -c core.hooksPath=/dev/null fetch --depth 1 --no-tags origin "$REVISION"
+          git -C "$work/source" -c core.hooksPath=/dev/null checkout --detach FETCH_HEAD
           if [[ "$(git -C "$work/source" rev-parse HEAD)" != "$REVISION" ]]; then
-            echo 'Superseded revision; skipping'
+            echo 'Exact revision checkout mismatch'
             exit 1
           fi
           # Keep the container below the system service's delegated cgroup.
