@@ -77,11 +77,13 @@ jobs:
           RUN --mount=type=bind,target=/source,rw cd /source && QUALITY_SKIP_DOXYGEN=1 bash "$SETUP" && mv .venv-quality /opt/quality && /opt/quality/bin/python -I -m mypy --version
           DOCKER
           docker run --rm --network none --entrypoint /opt/quality/bin/python "$image" -I -c 'import importlib.metadata as m; assert m.version("mypy") == "2.4.1"'
-          image_id=$(docker image inspect --format '{{.Id}}' "$image")
+          # Docker may report an OCI index ID; Podman loads the archive config ID.
+          docker save "$image" > types-image.tar
+          image_id=$(python3 -c 'import hashlib,json,tarfile; t=tarfile.open("types-image.tar"); m=json.load(t.extractfile("manifest.json")); assert len(m)==1; print("sha256:"+hashlib.sha256(t.extractfile(m[0]["Config"]).read()).hexdigest())')
           [[ "$image_id" =~ ^sha256:[0-9a-f]{64}$ ]]
           echo "image_id=$image_id" >> "$GITHUB_OUTPUT"
           echo "Prepared immutable image: $image_id"
-          docker save "$image" | gzip -1 > types-image.tar.gz
+          gzip -1 types-image.tar
           sha256sum types-image.tar.gz > SHA256SUMS
       - uses: actions/upload-artifact@v6
         with:
@@ -109,7 +111,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$IMAGE_ID" =~ ^sha256:[0-9a-f]{64}$ ]]
-          if podman --cgroup-manager=cgroupfs image exists "$IMAGE_ID"; then
+          if podman --cgroup-manager=cgroupfs image exists "${IMAGE_ID#sha256:}"; then
             echo 'hit=true' >> "$GITHUB_OUTPUT"
             echo "VPS image cache hit: $IMAGE_ID"
           else
@@ -136,7 +138,7 @@ jobs:
           mountpoint -q /mnt/HC_Volume_102785261
           work=$(mktemp -d "$base/work/types.XXXXXX")
           [[ "$IMAGE_ID" =~ ^sha256:[0-9a-f]{64}$ ]]
-          image="$IMAGE_ID"
+          image="${IMAGE_ID#sha256:}"
           cache_tag="localhost/forge-types-cache:$TARGET_REPO"
           cache_tag=${cache_tag,,}
           trap 'rm -rf -- "$work" types-image' EXIT
