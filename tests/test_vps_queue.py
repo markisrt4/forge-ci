@@ -42,3 +42,29 @@ def test_queue_rejects_invalid_requests(tmp_path: Path) -> None:
     with pytest.raises(ValueError):
         queue.finish(db, 1, "success")
     db.close()
+
+
+def test_interrupted_job_recovery(tmp_path: Path) -> None:
+    db = queue.connect(tmp_path / "jobs.sqlite3")
+    job = queue.enqueue(db, "OpenRoadCode", "master", "a" * 40)
+    next_job = queue.enqueue(db, "OpenRoadCode", "master", "b" * 40)
+    assert queue.claim(db) == (job, "OpenRoadCode", "master", "a" * 40)
+    assert queue.recover_interrupted(db) == 1
+    assert queue.recover_interrupted(db) == 0
+    assert queue.claim(db) == (next_job, "OpenRoadCode", "master", "b" * 40)
+    db.close()
+
+
+def test_worker_lock_excludes_second_owner(tmp_path: Path) -> None:
+    lock_spec = importlib.util.spec_from_file_location(
+        "worker_lock", Path(__file__).resolve().parents[1] / "webhook/worker_lock.py"
+    )
+    assert lock_spec is not None and lock_spec.loader is not None
+    module = importlib.util.module_from_spec(lock_spec)
+    lock_spec.loader.exec_module(module)
+    path = tmp_path / "worker.lock"
+    with module.worker_lock(path):
+        with pytest.raises(BlockingIOError), module.worker_lock(path):
+            pytest.fail("Second worker acquired the lock")
+    with module.worker_lock(path):
+        assert path.is_file()
