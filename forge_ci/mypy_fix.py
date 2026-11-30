@@ -74,10 +74,11 @@ def preview(source: str, lines: set[int]) -> tuple[str, int]:
 
 
 def main() -> int:
-    """Show a read-only diff for diagnostics from a fresh mypy log."""
+    """Preview or explicitly apply corrections from a fresh mypy log."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path.cwd())
     parser.add_argument("--log", type=Path, required=True)
+    parser.add_argument("--apply", action="store_true")
     args = parser.parse_args()
     root = args.root.resolve()
     targets: dict[Path, set[int]] = {}
@@ -90,6 +91,7 @@ def main() -> int:
         if path.is_relative_to(root) and path.is_file():
             targets.setdefault(path, set()).add(int(number))
     total = 0
+    modified = 0
     for path, lines in sorted(targets.items()):
         with tokenize.open(path) as stream:
             source = stream.read()
@@ -108,8 +110,15 @@ def main() -> int:
                 end="",
             )
             total += count
+            if args.apply:
+                raw = path.read_bytes()
+                encoding, _ = tokenize.detect_encoding(io.BytesIO(raw).readline)
+                if b"\r" in raw or raw.decode(encoding) != source:
+                    raise ValueError(f"Unsupported source encoding or newline layout: {path}")
+                path.write_bytes(updated.encode(encoding))
+                modified += 1
     print(f"Proposed return annotations: {total}")
-    print("Source modifications: 0")
+    print(f"Source modifications: {modified}")
     return 0
 
 
