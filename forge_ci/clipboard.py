@@ -18,7 +18,9 @@ def clipboard_command() -> list[str] | None:
     if os.environ.get("WAYLAND_DISPLAY"):
         candidates.append(["wl-copy"])
     if os.environ.get("DISPLAY"):
-        candidates.extend([["xclip", "-selection", "clipboard"], ["xsel", "--clipboard", "--input"]])
+        candidates.extend(
+            [["xclip", "-selection", "clipboard"], ["xsel", "--clipboard", "--input"]]
+        )
     if sys.platform == "darwin":
         candidates.append(["pbcopy"])
     if sys.platform == "win32" or os.environ.get("WSL_DISTRO_NAME"):
@@ -35,14 +37,17 @@ def copy(data: bytes) -> bool:
     if command is None:
         return False
     try:
-        return subprocess.run(
-            command,
-            input=data,
-            timeout=5,
-            check=False,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        ).returncode == 0
+        return (
+            subprocess.run(
+                command,
+                input=data,
+                timeout=5,
+                check=False,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            ).returncode
+            == 0
+        )
     except (OSError, subprocess.TimeoutExpired):
         return False
 
