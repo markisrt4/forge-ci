@@ -76,7 +76,9 @@ def main() -> int:
         if not native_site.is_relative_to(prefix) or not site.is_relative_to(
             Path(sys.prefix)
         ):
-            raise ValueError("Unexpected native or virtual environment package directory")
+            raise ValueError(
+                "Unexpected native or virtual environment package directory"
+            )
         link_packages(native_site, site, args.packages)
         pins = []
         for name in args.packages:
