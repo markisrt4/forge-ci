@@ -49,6 +49,10 @@ def main() -> int:
     parser.add_argument("--extra", action="append", default=[])
     parser.add_argument("--push", action="store_true", help="Validate and publish corrections")
     parser.add_argument(
+        "--include-existing", action="store_true",
+        help="Include existing unstaged tracked changes in validated publication",
+    )
+    parser.add_argument(
         "action",
         choices=(
             "check",
@@ -81,10 +85,12 @@ def main() -> int:
     ):
         parser.error("Ruff forwarding accepts paths only")
     root = args.repo.resolve()
+    if args.include_existing and not args.push:
+        parser.error("--include-existing requires fix --push")
     if args.push:
         if args.action != "fix" or forwarded or args.extra:
             parser.error("--push requires fix without extra or forwarded arguments")
-        return publish(root)
+        return publish(root, include_existing=args.include_existing)
     if args.action == "init":
         if args.extra or not (root / "pyproject.toml").is_file():
             parser.error("init requires a Python project and no dependency extras")
