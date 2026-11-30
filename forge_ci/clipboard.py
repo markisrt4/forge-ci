@@ -8,15 +8,19 @@ import sys
 
 def clipboard_command() -> list[str] | None:
     """Return the available clipboard command for the current session."""
-    candidates = []
-    if sys.platform == "android" or os.environ.get("TERMUX_VERSION") or os.environ.get(
-        "PREFIX", ""
-    ).endswith("/com.termux/files/usr"):
+    candidates: list[list[str]] = []
+    if (
+        sys.platform == "android"
+        or os.environ.get("TERMUX_VERSION")
+        or os.environ.get("PREFIX", "").endswith("/com.termux/files/usr")
+    ):
         candidates.append(["termux-clipboard-set"])
     if os.environ.get("WAYLAND_DISPLAY"):
         candidates.append(["wl-copy"])
     if os.environ.get("DISPLAY"):
-        candidates.extend([["xclip", "-selection", "clipboard"], ["xsel", "--clipboard", "--input"]])
+        candidates.extend(
+            [["xclip", "-selection", "clipboard"], ["xsel", "--clipboard", "--input"]]
+        )
     if sys.platform == "darwin":
         candidates.append(["pbcopy"])
     if sys.platform == "win32" or os.environ.get("WSL_DISTRO_NAME"):
@@ -33,10 +37,17 @@ def copy(data: bytes) -> bool:
     if command is None:
         return False
     try:
-        return subprocess.run(
-            command, input=data, timeout=5, check=False,
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        ).returncode == 0
+        return (
+            subprocess.run(
+                command,
+                input=data,
+                timeout=5,
+                check=False,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            ).returncode
+            == 0
+        )
     except (OSError, subprocess.TimeoutExpired):
         return False
 

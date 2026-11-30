@@ -31,9 +31,14 @@ def main() -> int:
             status = 1
     if args.require_build:
         try:
-            subprocess.check_output([sys.executable, "-m", "build", "--version"], text=True)
+            subprocess.check_output(
+                [sys.executable, "-m", "build", "--version"], text=True
+            )
         except (OSError, subprocess.CalledProcessError):
-            print("build: required for library packaging; run forge-ci setup-tools", file=sys.stderr)
+            print(
+                "build: required for library packaging; run forge-ci setup-tools",
+                file=sys.stderr,
+            )
             status = 1
     return status
 

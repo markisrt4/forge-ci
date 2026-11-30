@@ -30,7 +30,9 @@ def snapshot(root: Path) -> tuple[bytes, bytes]:
     changes = status(root)
     for entry in changes.split(b"\0"):
         if entry and not entry.startswith(b" M "):
-            raise ValueError("Only unstaged modifications to tracked files may be published")
+            raise ValueError(
+                "Only unstaged modifications to tracked files may be published"
+            )
     return changes, git(root, "diff", "--binary", "HEAD", "--")
 
 
@@ -45,8 +47,12 @@ def publish(root: Path, *, include_existing: bool = False) -> int:
         if original[1] != git(root, "rev-parse", "@{upstream}").strip():
             raise ValueError("Local branch must match its upstream")
         branch = os.fsdecode(original[0]).removeprefix("refs/heads/")
-        remote = os.fsdecode(git(root, "config", "--get", f"branch.{branch}.remote").strip())
-        target = os.fsdecode(git(root, "config", "--get", f"branch.{branch}.merge").strip())
+        remote = os.fsdecode(
+            git(root, "config", "--get", f"branch.{branch}.remote").strip()
+        )
+        target = os.fsdecode(
+            git(root, "config", "--get", f"branch.{branch}.merge").strip()
+        )
         if remote == "." or not target.startswith("refs/heads/"):
             raise ValueError("A remote branch upstream is required")
         base = [sys.executable, "-m", "forge_ci", "--repo", str(root)]
@@ -79,8 +85,13 @@ def publish(root: Path, *, include_existing: bool = False) -> int:
             raise ValueError("Unexpected changes after commit; refusing push")
         if git(root, "diff", "--binary", "HEAD^", "HEAD", "--") != corrected[1]:
             raise ValueError("Commit differs from validated corrections")
-        subprocess.run(["git", "push", "--", remote, f"HEAD:{target}"], cwd=root, check=True)
+        subprocess.run(
+            ["git", "push", "--", remote, f"HEAD:{target}"], cwd=root, check=True
+        )
         return 0
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
-        print(f"Publication stopped: {exc}. Inspect git status before retrying.", file=sys.stderr)
+        print(
+            f"Publication stopped: {exc}. Inspect git status before retrying.",
+            file=sys.stderr,
+        )
         return 1
