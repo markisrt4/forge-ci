@@ -34,11 +34,13 @@ def snapshot(root: Path) -> tuple[bytes, bytes]:
     return changes, git(root, "diff", "--binary", "HEAD", "--")
 
 
-def publish(root: Path) -> int:
+def publish(root: Path, *, include_existing: bool = False) -> int:
     """Correct, validate and publish to the configured upstream."""
     try:
         original = identity(root)
-        if status(root):
+        if include_existing:
+            snapshot(root)
+        elif status(root):
             raise ValueError("fix --push requires a clean working tree")
         if original[1] != git(root, "rev-parse", "@{upstream}").strip():
             raise ValueError("Local branch must match its upstream")
@@ -67,7 +69,12 @@ def publish(root: Path) -> int:
             raise ValueError("Staged corrections differ from validated changes")
         if git(root, "diff", "--binary", "--"):
             raise ValueError("Unstaged changes appeared before commit")
-        git(root, "commit", "-m", "style: apply deterministic quality corrections")
+        message = (
+            "chore: publish validated working tree changes"
+            if include_existing
+            else "style: apply deterministic quality corrections"
+        )
+        git(root, "commit", "-m", message)
         if status(root) or git(root, "rev-parse", "HEAD^").strip() != original[1]:
             raise ValueError("Unexpected changes after commit; refusing push")
         if git(root, "diff", "--binary", "HEAD^", "HEAD", "--") != corrected[1]:
