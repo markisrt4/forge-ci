@@ -268,8 +268,54 @@ jobs:
       repository: ${{ inputs.repository }}
       branch: ${{ inputs.branch }}
       revision: ${{ needs.publish.outputs.revision || needs.quality.outputs.original }}
+  build:
+    needs: [quality, publish]
+    if: >-
+      always() && !cancelled() && inputs.repository != 'OpenRoadCode' && (inputs.apply || inputs.full_gate) &&
+      needs.quality.result == 'success' && needs.quality.outputs.original != '' &&
+      ((needs.quality.outputs.changed == 'false' && needs.publish.result == 'skipped') ||
+       (needs.quality.outputs.changed == 'true' && needs.publish.result == 'success'))
+    uses: ./.github/workflows/build-validation.yml
+    with:
+      repository: ${{ inputs.repository }}
+      branch: ${{ inputs.branch }}
+      revision: ${{ needs.publish.outputs.revision || needs.quality.outputs.original }}
+  gate:
+    needs: [quality, publish, static, types, unit, build]
+    if: always() && !cancelled() && (inputs.apply || inputs.full_gate)
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    env:
+      TARGET_REPO: ${{ inputs.repository }}
+      QUALITY: ${{ needs.quality.result }}
+      CHANGED: ${{ needs.quality.outputs.changed }}
+      PUBLISH: ${{ needs.publish.result }}
+      STATIC: ${{ needs.static.result }}
+      TYPES: ${{ needs.types.result }}
+      UNIT: ${{ needs.unit.result }}
+      BUILD: ${{ needs.build.result }}
+    steps:
+      - name: Require all applicable validation jobs
+        run: |
+          set -euo pipefail
+          test "$QUALITY" = success
+          test "$STATIC" = success
+          test "$TYPES" = success
+          test "$UNIT" = success
+          if [[ "$CHANGED" == true ]]; then
+            test "$PUBLISH" = success
+          else
+            test "$CHANGED" = false
+            test "$PUBLISH" = skipped
+          fi
+          if [[ "$TARGET_REPO" == OpenRoadCode ]]; then
+            test "$BUILD" = skipped
+          else
+            test "$BUILD" = success
+          fi
   report:
-    needs: [quality, publish, static, types, unit]
+    needs: [quality, publish, static, types, unit, build, gate]
     if: >-
       always() && !cancelled() && inputs.apply &&
       github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
@@ -287,6 +333,7 @@ jobs:
       STATIC_RESULT: ${{ needs.static.result }}
       TYPES_RESULT: ${{ needs.types.result }}
       UNIT_RESULT: ${{ needs.unit.result }}
+      GATE_RESULT: ${{ needs.gate.result }}
     steps:
       - name: Report exact revision status
         shell: bash
@@ -301,7 +348,7 @@ jobs:
           current=$(gh api "repos/markisrt4/$TARGET_REPO/git/ref/heads/$TARGET_BRANCH" --jq .object.sha) || { echo "Cannot report: branch missing or inaccessible"; exit 1; }
           test "$current" = "$REVISION"
           state=failure
-          if [[ "$QUALITY_RESULT" == success && "$STATIC_RESULT" == success &&
+          if [[ "$GATE_RESULT" == success && "$QUALITY_RESULT" == success && "$STATIC_RESULT" == success &&
                 "$TYPES_RESULT" == success && "$UNIT_RESULT" == success ]]; then
             if [[ "$CHANGED" == false && "$PUBLISH_RESULT" == skipped ||
                   "$CHANGED" == true && "$PUBLISH_RESULT" == success ]]; then
