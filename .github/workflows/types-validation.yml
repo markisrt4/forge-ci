@@ -44,7 +44,7 @@ jobs:
         run: |
           set -euo pipefail
           case "$TARGET_REPO/$TARGET_BRANCH" in
-            libSDRForge/feature/noaa-rf-weather-provider|libSDRForge/main|libMusicForge/main|libNetworkForge/main|OpenRoadCode/master|OpenRoadCode/feature/navigation-upgrades) ;;
+            libSDRForge/feature/*|libSDRForge/main|libMusicForge/main|libMusicForge/feature/*|libNetworkForge/main|libNetworkForge/feature/*|OpenRoadCode/master|OpenRoadCode/feature/*) ;;
             *) exit 1 ;;
           esac
           [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
