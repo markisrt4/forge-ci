@@ -665,12 +665,12 @@ def main() -> int:
                         print(message, end="", file=sys.stderr)
                         log.write(message.encode())
                     failed = bool(result or expired.is_set())
-                    results.append((name, "FAIL" if failed else "PASS", elapsed, result))
+                    results.append(
+                        (name, "FAIL" if failed else "PASS", elapsed, result)
+                    )
                     if failed:
                         status = 1
-                        blocked = args.fail_fast or prerequisite(
-                            command, args.action
-                        )
+                        blocked = args.fail_fast or prerequisite(command, args.action)
             except OSError as exc:
                 message = str(exc)
                 print(message, file=sys.stderr)
