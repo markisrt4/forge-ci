@@ -668,7 +668,9 @@ def main() -> int:
                     results.append((name, "FAIL" if failed else "PASS", elapsed, result))
                     if failed:
                         status = 1
-                        blocked = args.fail_fast or prerequisite(command, args.action)
+                        blocked = args.fail_fast or prerequisite(
+                            command, args.action
+                        )
             except OSError as exc:
                 message = str(exc)
                 print(message, file=sys.stderr)
