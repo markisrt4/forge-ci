@@ -33,7 +33,7 @@ def test_authorization(tmp_path, branch, default, protected, requested, allowed)
         '#!/bin/sh\ncase "$*" in\n'
         '*default_branch*) echo "$MOCK_DEFAULT";;\n'
         '*protected*) echo "$MOCK_PROTECTED";;\n'
-        '*) exit 1;;\nesac\n'
+        "*) exit 1;;\nesac\n"
     )
     gh.chmod(0o700)
     output = tmp_path / "output"
@@ -59,7 +59,10 @@ def test_publish_requires_all_validation_jobs():
     for job in ("authorize", "quality", "static", "types", "unit"):
         assert f"needs.{job}.result == 'success'" in publish
     assert "needs.build.result == 'success'" in publish
-    assert "inputs.repository == 'OpenRoadCode' && needs.build.result == 'skipped'" in publish
+    assert (
+        "inputs.repository == 'OpenRoadCode' && needs.build.result == 'skipped'"
+        in publish
+    )
     assert "needs.authorize.outputs.apply == 'true'" in publish
     assert "needs.quality.outputs.changed == 'true'" in publish
     assert "!cancelled()" in publish
