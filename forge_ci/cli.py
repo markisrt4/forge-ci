@@ -151,6 +151,7 @@ def main() -> int:
         quality = config.get("quality", {})
         if not isinstance(quality, dict) or quality.keys() - {
             "module_root",
+            "module_roots",
             "max_module_lines",
             "module_exceptions",
             "stages",
@@ -204,12 +205,21 @@ def main() -> int:
             architecture.append([sys.executable, str(script), *check[1:]])
         size: list[list[str]] = []
         module_root = quality.get("module_root")
+        module_roots = quality.get("module_roots")
+        if module_roots is not None:
+            if module_root is not None:
+                parser.error("Configure module_root or module_roots, not both")
+            if not isinstance(module_roots, list) or not module_roots:
+                parser.error("module_roots must be a nonempty list")
+        else:
+            module_roots = [] if module_root is None else [module_root]
         limit = quality.get("max_module_lines", DEFAULT_MODULE_LIMIT)
         if type(limit) is not int or limit < 1:
             parser.error("max_module_lines must be a positive integer")
         if strict and limit != DEFAULT_MODULE_LIMIT:
             parser.error("Policy requires the standard module limit")
-        if module_root is not None:
+        source_roots: list[Path] = []
+        for module_root in module_roots:
             if not isinstance(module_root, str) or not module_root:
                 parser.error("module_root must be a relative directory")
             source_root = (root / module_root).resolve()
@@ -219,7 +229,13 @@ def main() -> int:
                 or not source_root.is_dir()
             ):
                 parser.error("module_root must be inside the repository")
-            size = [
+            if any(
+                source_root.is_relative_to(previous) or previous.is_relative_to(source_root)
+                for previous in source_roots
+            ):
+                parser.error("Module roots must not overlap")
+            source_roots.append(source_root)
+            size.append(
                 [
                     sys.executable,
                     "-I",
@@ -230,7 +246,7 @@ def main() -> int:
                     "--max-lines",
                     str(limit),
                 ]
-            ]
+            )
         exception_file = quality.get("module_exceptions")
         if exception_file is not None:
             if not isinstance(exception_file, str) or not size:
@@ -242,6 +258,10 @@ def main() -> int:
                 or not exception_path.is_file()
             ):
                 parser.error("Module exceptions must be a file inside the repository")
+            if len(size) > 1:
+                parser.error(
+                    "Multiple roots with exceptions require repository-relative exception support"
+                )
             size[0].extend(["--exceptions", str(exception_path)])
         diagnostics = config.get("diagnostics", {})
         if not isinstance(diagnostics, dict) or diagnostics.keys() - {
