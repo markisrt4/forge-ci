@@ -10,6 +10,7 @@ description = "Shared Forge development quality tools"
 
 [project.scripts]
 forge-ci = "forge_ci.cli:main"
+forge-clipboard = "forge_ci.clipboard:main"
 
 [tool.setuptools]
 packages = ["forge_ci", "forge_ci_engine"]
