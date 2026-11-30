@@ -36,7 +36,11 @@ jobs:
   validate:
     if: github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ${{ fromJSON(inputs.repository == 'OpenRoadCode' && '["3.12"]' || '["3.11","3.12","3.13"]') }}
     env:
       TARGET_REPO: ${{ inputs.repository }}
       TARGET_BRANCH: ${{ inputs.branch }}
@@ -70,7 +74,7 @@ jobs:
       - uses: actions/setup-python@v7
         if: env.VALIDATE_REVISION == 'true'
         with:
-          python-version: ${{ inputs.repository == 'OpenRoadCode' && '3.12' || '3.13' }}
+          python-version: ${{ matrix.python-version }}
       - name: Reproduce verified correction candidate
         if: inputs.patch_sha256 != ''
         shell: bash
@@ -89,10 +93,22 @@ jobs:
             bash scripts/setup_quality_env.sh
           fi
       - name: Provision shared Forge CI
+        id: provision
         uses: ./.github/actions/provision-quality
       - name: Unit tests
         if: env.VALIDATE_REVISION == 'true'
         working-directory: source
         shell: bash
         run: |
-          .venv-quality/bin/python -I -c 'from forge_ci.cli import main; raise SystemExit(main())' test -- -q
+          .venv-quality/bin/python -I -c 'from forge_ci.cli import main; raise SystemExit(main())' test -- -q --junitxml=unit-test-results.xml
+      - name: Upload unit test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: unit-${{ inputs.repository }}-${{ matrix.python-version }}
+          path: source/unit-test-results.xml
+          if-no-files-found: ignore
+      - name: OpenRoadCode X11 layout tests
+        if: inputs.repository == 'OpenRoadCode' && !cancelled() && steps.provision.outcome == 'success'
+        working-directory: source
+        run: xvfb-run -a .venv-quality/bin/python -m pytest -q -rs frontends/tk/games/unit_test/test_games_panel_layout.py
