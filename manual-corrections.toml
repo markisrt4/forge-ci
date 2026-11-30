@@ -1,0 +1,11 @@
+schema_version = 1
+
+[repositories.libSDRForge]
+adapter = "python"
+enabled = true
+branches = ["feature/noaa-rf-weather-provider"]
+
+[repositories.OpenRoadCode]
+adapter = "python"
+enabled = true
+branches = ["feature/navigation-upgrades"]
