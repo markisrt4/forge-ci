@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import os
 import re
-import shutil
 import signal
 import subprocess
 import sys
@@ -17,6 +16,7 @@ from contextlib import ExitStack
 from pathlib import Path
 from typing import IO
 
+from forge_ci.clipboard import copy
 from forge_ci.environment import provision
 from forge_ci.github_tools import main as github_main
 from forge_ci.policy import (
@@ -419,6 +419,9 @@ def main() -> int:
             parser.error(str(exc))
         print(f"Quality interpreter: {interpreter}")
         return 0
+    verify_command = [sys.executable, "-I", "-m", "forge_ci.verify_tools"]
+    if not application or "build" in stages:
+        verify_command.append("--require-build")
     if args.action == "setup-tools":
         if sys.prefix == sys.base_prefix:
             parser.error("Activate a dedicated quality virtual environment first")
@@ -427,11 +430,11 @@ def main() -> int:
             for tool in ("ruff", "mypy", "pytest")
             if not (android and tool == "ruff")
         ]
-        if not application:
+        if not application or "build" in stages:
             pins.append("build>=1.2")
         plan = [
             [sys.executable, "-m", "pip", "install", *pins],
-            [sys.executable, "-I", "-m", "forge_ci.verify_tools"],
+            verify_command,
         ]
     elif args.action == "setup":
         if application:
@@ -462,7 +465,7 @@ def main() -> int:
             ]
             pins.append("build>=1.2")
             plan.insert(0, [sys.executable, "-m", "pip", "install", *pins])
-            plan.append([sys.executable, "-I", "-m", "forge_ci.verify_tools"])
+            plan.append(verify_command)
     elif args.action == "architecture":
         if not architecture:
             parser.error("Configure quality.architecture_checks first")
@@ -532,13 +535,9 @@ def main() -> int:
         ):
             environment.setdefault(variable, "1")
     if strict and args.action == "validate":
-        plan.insert(0, [sys.executable, "-I", "-m", "forge_ci.verify_tools"])
+        plan.insert(0, verify_command)
     status = 0
-    clipboard = (
-        shutil.which("termux-clipboard-set")
-        if android and diagnostics.get("clipboard_on_failure", True)
-        else None
-    )
+    clipboard = diagnostics.get("clipboard_on_failure", True)
     with ExitStack() as stack:
         log: IO[bytes]
         if diagnostics.get("persist_logs", False):
@@ -638,7 +637,7 @@ def main() -> int:
                         status = 1
                         if (
                             args.action in {"docs-build", "setup", "setup-tools"}
-                            or command[-1] == "forge_ci.verify_tools"
+                            or "forge_ci.verify_tools" in command
                         ):
                             break
             except OSError as exc:
@@ -649,14 +648,12 @@ def main() -> int:
                 status = 1
                 if (
                     args.action in {"docs-build", "setup", "setup-tools"}
-                    or command[-1] == "forge_ci.verify_tools"
+                    or "forge_ci.verify_tools" in command
                 ):
                     break
         if status and clipboard:
             log.seek(0)
             summary = b"".join(line for line in log if b" PASSED " not in line)
-            try:
-                subprocess.run([clipboard], input=summary, timeout=5, check=False)
-            except (OSError, subprocess.TimeoutExpired):
-                pass
+            if not copy(summary):
+                print("Clipboard unavailable; diagnostic output remains available.", file=sys.stderr)
     return status
