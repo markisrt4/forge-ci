@@ -91,6 +91,14 @@ jobs:
       - name: Provision shared Forge CI
         id: provision
         uses: ./.github/actions/provision-quality
+      - name: Isolate documentation checkout from orchestration repository
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Doxygen resolves Markdown references relative to its project root.
+          # Preserve the checkout path used by editable installs, but remove
+          # the enclosing orchestration Git root from the lookup hierarchy.
+          mv .git "$RUNNER_TEMP/forge-ci-orchestration.git"
       - name: Generate library documentation
         if: inputs.repository == 'libSDRForge' || inputs.repository == 'libMusicForge'
         working-directory: source
