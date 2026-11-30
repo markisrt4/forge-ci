@@ -1,0 +1,27 @@
+[Unit]
+Description=Forge CI independent validation worker
+After=network-online.target
+Wants=network-online.target
+RequiresMountsFor=/mnt/HC_Volume_102785261/forge-ci
+Conflicts=actions.runner.markisrt4-forge-ci.mrtechforge-vps.service
+
+[Service]
+Type=simple
+User=forge-ci
+Group=forge-ci
+WorkingDirectory=/opt/forge-ci-independent
+Environment=HOME=/mnt/HC_Volume_102785261/forge-ci/home
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+ExecStart=/mnt/HC_Volume_102785261/forge-ci/venvs/quality/bin/python /opt/forge-ci-independent/webhook/worker.py --state /mnt/HC_Volume_102785261/forge-ci/independent --executor /opt/forge-ci-independent/scripts/vps_validate.sh
+Delegate=yes
+MemoryMax=1G
+CPUQuota=100%
+TasksMax=256
+UMask=0077
+KillMode=control-group
+TimeoutStopSec=45
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
