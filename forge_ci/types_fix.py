@@ -178,7 +178,14 @@ def fix_types(root: Path, paths: list[str], *, push: bool, android: bool) -> int
                 ):
                     raise ValueError("Checkout changed during validation")
                 print(f"Restoring {len(rejected)} files with introduced diagnostics")
-                git(root, "--literal-pathspecs", "restore", "--worktree", "--", *rejected)
+                git(
+                    root,
+                    "--literal-pathspecs",
+                    "restore",
+                    "--worktree",
+                    "--",
+                    *rejected,
+                )
                 after = run(typing, (0, 1))
                 if not improved(before, after):
                     raise ValueError("Remaining corrections did not improve safely")
