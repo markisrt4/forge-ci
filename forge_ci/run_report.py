@@ -75,6 +75,11 @@ def collect(repo: str, run_id: int) -> tuple[dict[str, Any], list[dict[str, Any]
         try:
             raw = gh("api", f"repos/{repo}/actions/jobs/{job['databaseId']}/logs")
             lines = [sanitize(TIMESTAMP.sub("", line)) for line in raw.splitlines()]
+            lifecycle = [
+                line
+                for line in lines
+                if line.startswith(("##[notice]Lifecycle:", "##[error]Lifecycle:"))
+            ]
             selected = [
                 line
                 for line in lines
@@ -84,7 +89,9 @@ def collect(repo: str, run_id: int) -> tuple[dict[str, Any], list[dict[str, Any]
                     line,
                 )
             ]
-            if not selected:
+            if lifecycle:
+                selected = lifecycle
+            elif not selected:
                 selected = lines[-40:]
         except (OSError, subprocess.SubprocessError):
             selected = ["Failed-job logs unavailable"]
@@ -220,7 +227,11 @@ def main(arguments: list[str] | None = None) -> int:
                 directory.mkdir(parents=True, exist_ok=True)
                 for name, data in files.items():
                     (directory / name).write_text(data, encoding="utf-8")
-                report = files["summary.txt"] + "\n" + files["errors.txt"]
+                if "Failed-job logs unavailable" in files["errors.txt"]:
+                    run, errors = collect(args.target_repo, args.run)
+                    report = write_report(directory, run, errors)
+                else:
+                    report = files["summary.txt"] + "\n" + files["errors.txt"]
             except (OSError, subprocess.SubprocessError, ValueError):
                 run, errors = collect(args.target_repo, args.run)
                 report = write_report(directory, run, errors)
