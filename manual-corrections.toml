@@ -3,19 +3,19 @@ schema_version = 1
 [repositories.libSDRForge]
 adapter = "python"
 enabled = true
-branches = ["feature/*"]
+branches = ["*"]
 
 [repositories.OpenRoadCode]
 adapter = "python"
 enabled = true
-branches = ["feature/*"]
+branches = ["*"]
 
 [repositories.libNetworkForge]
 adapter = "python"
 enabled = true
-branches = ["feature/*"]
+branches = ["*"]
 
 [repositories.libMusicForge]
 adapter = "python"
 enabled = true
-branches = ["feature/*"]
+branches = ["*"]
