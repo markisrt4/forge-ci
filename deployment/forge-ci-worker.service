@@ -13,7 +13,8 @@ WorkingDirectory=/opt/forge-ci-independent
 Environment=HOME=/mnt/HC_Volume_102785261/forge-ci/home
 Environment=PATH=/usr/local/bin:/usr/bin:/bin
 ExecStart=/mnt/HC_Volume_102785261/forge-ci/venvs/quality/bin/python /opt/forge-ci-independent/webhook/worker.py --state /mnt/HC_Volume_102785261/forge-ci/independent --executor /opt/forge-ci-independent/scripts/vps_validate.sh
-Delegate=yes
+Delegate=cpu cpuset io memory pids
+DelegateSubgroup=supervisor
 MemoryMax=1G
 CPUQuota=100%
 TasksMax=256
