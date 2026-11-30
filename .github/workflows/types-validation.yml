@@ -2,6 +2,10 @@ name: Hosted strict mypy
 on:
   workflow_call:
     inputs:
+      patch_sha256:
+        type: string
+        required: false
+        default: ''
       repository:
         type: string
         required: true
@@ -37,6 +41,7 @@ jobs:
       TARGET_REPO: ${{ inputs.repository }}
       TARGET_BRANCH: ${{ inputs.branch }}
       REVISION: ${{ inputs.revision }}
+      PATCH_SHA256: ${{ inputs.patch_sha256 }}
       QUALITY_SKIP_DOXYGEN: '1'
     steps:
       - uses: actions/checkout@v6
@@ -60,6 +65,13 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ inputs.repository == 'OpenRoadCode' && '3.12' || '3.13' }}
+      - name: Reproduce verified correction candidate
+        if: inputs.patch_sha256 != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install ruff==0.17.6
+          bash scripts/apply_candidate.sh source "$PATCH_SHA256"
       - name: Install pinned quality environment
         working-directory: source
         shell: bash
