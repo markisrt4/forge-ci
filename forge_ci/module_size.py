@@ -8,11 +8,22 @@ from pathlib import Path
 def main() -> int:
     """Report modules exceeding the configured physical line limit."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", type=Path, required=True)
+    parser.add_argument("--root", type=Path, action="append", required=True)
+    parser.add_argument("--repository-root", type=Path)
     parser.add_argument("--max-lines", type=int, default=500)
     parser.add_argument("--exceptions", type=Path)
     args = parser.parse_args()
-    if not args.root.is_dir() or args.max_lines < 1:
+    roots = [path.resolve() for path in args.root]
+    base = args.repository_root.resolve() if args.repository_root else roots[0]
+    if (
+        args.max_lines < 1
+        or any(not path.is_dir() or not path.is_relative_to(base) for path in roots)
+        or any(
+            path.is_relative_to(other) or other.is_relative_to(path)
+            for index, path in enumerate(roots)
+            for other in roots[:index]
+        )
+    ):
         parser.error("Require an existing source directory and positive line limit")
     exceptions: dict[str, int] = {}
     if args.exceptions is not None:
@@ -28,27 +39,30 @@ def main() -> int:
                     or not isinstance(entry["reason"], str)
                     or not entry["reason"].strip()
                     or Path(name).is_absolute()
-                    or not (args.root / name)
-                    .resolve()
-                    .is_relative_to(args.root.resolve())
-                    or not (args.root / name).is_file()
+                    or not any((base / name).resolve().is_relative_to(root) for root in roots)
+                    or not (base / name).is_file()
+                    or (base / name).is_symlink()
+                    or (base / name).suffix != ".py"
+                    or Path(name).as_posix() != name
+                    or ".." in Path(name).parts
                 ):
                     parser.error(f"Invalid module exception: {name}")
                 exceptions[name] = entry["max_lines"]
         except (OSError, ValueError) as exc:
             parser.error(str(exc))
     failed = False
-    for path in sorted(args.root.rglob("*.py")):
-        if {"__pycache__", "unit_test"}.intersection(path.relative_to(args.root).parts):
-            continue
-        if path.is_symlink():
-            continue
-        with path.open(encoding="utf-8") as source:
-            count = sum(1 for _ in source)
-        limit = exceptions.get(path.relative_to(args.root).as_posix(), args.max_lines)
-        if count > limit:
-            print(f"{path}: {count} lines (limit {limit})")
-            failed = True
+    for root in roots:
+        for path in sorted(root.rglob("*.py")):
+            if {"__pycache__", "unit_test"}.intersection(path.relative_to(root).parts):
+                continue
+            if path.is_symlink():
+                continue
+            with path.open(encoding="utf-8") as source:
+                count = sum(1 for _ in source)
+            limit = exceptions.get(path.relative_to(base).as_posix(), args.max_lines)
+            if count > limit:
+                print(f"{path}: {count} lines (limit {limit})")
+                failed = True
     return int(failed)
 
 
