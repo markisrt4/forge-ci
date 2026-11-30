@@ -37,7 +37,38 @@ concurrency:
   group: ruff-${{ inputs.repository || 'libSDRForge' }}-${{ inputs.branch || 'feature/noaa-rf-weather-provider' }}
   cancel-in-progress: false
 jobs:
+  authorize:
+    if: github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
+    runs-on: ubuntu-latest
+    permissions: {}
+    outputs:
+      apply: ${{ steps.policy.outputs.apply }}
+    steps:
+      - id: policy
+        env:
+          GH_TOKEN: ${{ secrets.FORGE_QUALITY_TOKEN }}
+          TARGET_REPO: ${{ inputs.repository }}
+          TARGET_BRANCH: ${{ inputs.branch }}
+          REQUESTED: ${{ inputs.apply }}
+        run: |
+          set -euo pipefail
+          case "$TARGET_REPO" in
+            OpenRoadCode|libSDRForge|libNetworkForge|libMusicForge) ;;
+            *) exit 1 ;;
+          esac
+          git check-ref-format "refs/heads/$TARGET_BRANCH"
+          echo "apply=false" >> "$GITHUB_OUTPUT"
+          [[ "$REQUESTED" == true ]] || exit 0
+          case "$TARGET_BRANCH" in
+            main|master|release/*) exit 0 ;;
+          esac
+          encoded=$(jq -rn --arg branch "$TARGET_BRANCH" '$branch|@uri')
+          default=$(gh api "repos/markisrt4/$TARGET_REPO" --jq .default_branch)
+          protected=$(gh api "repos/markisrt4/$TARGET_REPO/branches/$encoded" --jq .protected)
+          [[ -n "$default" && "$protected" == false && "$TARGET_BRANCH" != "$default" ]] || exit 0
+          echo "apply=true" >> "$GITHUB_OUTPUT"
   quality:
+    needs: authorize
     if: github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
     runs-on: [self-hosted, linux, x64, forge-quality]
     timeout-minutes: 10
@@ -47,7 +78,7 @@ jobs:
       patch_sha256: ${{ steps.ruff.outputs.patch_sha256 }}
     env:
       EXPECTED_SHA: ${{ inputs.expected_sha }}
-      APPLY_FIXES: ${{ inputs.apply }}
+      APPLY_FIXES: ${{ needs.authorize.outputs.apply }}
       TARGET_REPO: ${{ inputs.repository || 'libSDRForge' }}
       TARGET_BRANCH: ${{ inputs.branch || 'feature/noaa-rf-weather-provider' }}
     steps:
@@ -63,20 +94,15 @@ jobs:
             libSDRForge|OpenRoadCode|libNetworkForge|libMusicForge) ;;
             *) exit 1 ;;
           esac
-          case "$TARGET_BRANCH" in
-            feature/*) ;;
-            main|master)
-              test "$APPLY_FIXES" != true
-              case "$TARGET_REPO/$TARGET_BRANCH" in
-                OpenRoadCode/master|libSDRForge/main|libMusicForge/main|libNetworkForge/main) ;;
-                *) exit 1 ;;
-              esac
-              ;;
-            *) echo "Only feature branches are supported"; exit 1 ;;
-          esac
+          git check-ref-format "refs/heads/$TARGET_BRANCH"
+          if [[ "$APPLY_FIXES" == true ]]; then
+            case "$TARGET_BRANCH" in
+              main|master|release/*) exit 1 ;;
+            esac
+          fi
           if [[ "$APPLY_FIXES" == true ]]; then
             case "$TARGET_REPO/$TARGET_BRANCH" in
-              libSDRForge/feature/*|OpenRoadCode/feature/*|libNetworkForge/feature/*|libMusicForge/feature/*) ;;
+              libSDRForge/*|OpenRoadCode/*|libNetworkForge/*|libMusicForge/*) ;;
               *) echo "Write mode requires an authorized feature branch"; exit 1 ;;
             esac
             [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
@@ -152,8 +178,8 @@ jobs:
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
   publish:
-    needs: quality
-    if: (inputs.apply) && needs.quality.outputs.changed == 'true' && github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
+    needs: [authorize, quality]
+    if: needs.authorize.outputs.apply == 'true' && needs.quality.outputs.changed == 'true' && github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -172,7 +198,7 @@ jobs:
         run: |
           set -euo pipefail
           case "$TARGET_REPO/$TARGET_BRANCH" in
-            libSDRForge/feature/*|OpenRoadCode/feature/*|libNetworkForge/feature/*|libMusicForge/feature/*) ;;
+            libSDRForge/*|OpenRoadCode/*|libNetworkForge/*|libMusicForge/*) ;;
             *) exit 1 ;;
           esac
           python3 -I -B - "$GITHUB_WORKSPACE" "$TARGET_REPO" "$TARGET_BRANCH" <<'PY'
@@ -210,12 +236,20 @@ jobs:
         shell: bash
         env:
           QUALITY_TOKEN: ${{ secrets.FORGE_QUALITY_TOKEN }}
+          TARGET_REPO: ${{ inputs.repository }}
           ORIGINAL: ${{ needs.quality.outputs.original }}
           TARGET_BRANCH: ${{ inputs.branch || 'feature/noaa-rf-weather-provider' }}
         run: |
           set -euo pipefail
           cd source
           test -n "$QUALITY_TOKEN"
+          case "$TARGET_BRANCH" in
+            main|master|release/*) exit 1 ;;
+          esac
+          encoded=$(jq -rn --arg branch "$TARGET_BRANCH" '$branch|@uri')
+          default=$(GH_TOKEN="$QUALITY_TOKEN" gh api "repos/markisrt4/$TARGET_REPO" --jq .default_branch)
+          protected=$(GH_TOKEN="$QUALITY_TOKEN" gh api "repos/markisrt4/$TARGET_REPO/branches/$encoded" --jq .protected)
+          [[ -n "$default" && "$protected" == false && "$TARGET_BRANCH" != "$default" ]]
           test "$(git ls-remote --heads origin "refs/heads/$TARGET_BRANCH" | cut -f1)" = "$ORIGINAL"
           auth=$(printf 'x-access-token:%s' "$QUALITY_TOKEN" | base64 -w0)
           echo "::add-mask::$auth"
@@ -352,7 +386,7 @@ jobs:
         run: |
           set -euo pipefail
           case "$TARGET_REPO/$TARGET_BRANCH" in
-            libSDRForge/feature/*|OpenRoadCode/feature/*|libMusicForge/feature/*|libNetworkForge/feature/*) ;;
+            libSDRForge/*|OpenRoadCode/*|libMusicForge/*|libNetworkForge/*) ;;
             *) exit 1 ;;
           esac
           [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
