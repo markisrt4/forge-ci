@@ -179,8 +179,14 @@ jobs:
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
   publish:
-    needs: [authorize, quality]
-    if: needs.authorize.outputs.apply == 'true' && needs.quality.outputs.changed == 'true' && github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
+    needs: [authorize, quality, static, types, unit, build]
+    if: >-
+      always() && !cancelled() && needs.authorize.result == 'success' &&
+      needs.quality.result == 'success' && needs.static.result == 'success' &&
+      needs.types.result == 'success' && needs.unit.result == 'success' &&
+      ((inputs.repository == 'OpenRoadCode' && needs.build.result == 'skipped') ||
+       (inputs.repository != 'OpenRoadCode' && needs.build.result == 'success')) &&
+      needs.authorize.outputs.apply == 'true' && needs.quality.outputs.changed == 'true' && github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -258,7 +264,7 @@ jobs:
           GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth" git -c core.hooksPath=/dev/null push origin "HEAD:refs/heads/$TARGET_BRANCH"
           echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
   static:
-    needs: [quality, publish]
+    needs: quality
     if: >-
       always() && !cancelled() && (inputs.apply || inputs.full_gate) &&
       needs.quality.outputs.original != ''
@@ -266,9 +272,10 @@ jobs:
     with:
       repository: ${{ inputs.repository }}
       branch: ${{ inputs.branch }}
-      revision: ${{ needs.publish.outputs.revision || needs.quality.outputs.original }}
+      revision: ${{ needs.quality.outputs.original }}
+      patch_sha256: ${{ needs.quality.outputs.patch_sha256 }}
   types:
-    needs: [quality, publish]
+    needs: quality
     if: >-
       always() && !cancelled() && (inputs.apply || inputs.full_gate) &&
       needs.quality.outputs.original != ''
@@ -276,9 +283,10 @@ jobs:
     with:
       repository: ${{ inputs.repository }}
       branch: ${{ inputs.branch }}
-      revision: ${{ needs.publish.outputs.revision || needs.quality.outputs.original }}
+      revision: ${{ needs.quality.outputs.original }}
+      patch_sha256: ${{ needs.quality.outputs.patch_sha256 }}
   unit:
-    needs: [quality, publish]
+    needs: quality
     if: >-
       always() && !cancelled() && (inputs.apply || inputs.full_gate) &&
       needs.quality.outputs.original != ''
@@ -286,9 +294,10 @@ jobs:
     with:
       repository: ${{ inputs.repository }}
       branch: ${{ inputs.branch }}
-      revision: ${{ needs.publish.outputs.revision || needs.quality.outputs.original }}
+      revision: ${{ needs.quality.outputs.original }}
+      patch_sha256: ${{ needs.quality.outputs.patch_sha256 }}
   build:
-    needs: [quality, publish]
+    needs: quality
     if: >-
       always() && !cancelled() && inputs.repository != 'OpenRoadCode' && (inputs.apply || inputs.full_gate) &&
       needs.quality.outputs.original != ''
@@ -296,7 +305,8 @@ jobs:
     with:
       repository: ${{ inputs.repository }}
       branch: ${{ inputs.branch }}
-      revision: ${{ needs.publish.outputs.revision || needs.quality.outputs.original }}
+      revision: ${{ needs.quality.outputs.original }}
+      patch_sha256: ${{ needs.quality.outputs.patch_sha256 }}
   gate:
     needs: [quality, publish, static, types, unit, build]
     if: always() && !cancelled() && (inputs.apply || inputs.full_gate)
