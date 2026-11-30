@@ -15,7 +15,7 @@ on:
     inputs:
       repository:
         type: choice
-        options: [libSDRForge]
+        options: [libSDRForge, OpenRoadCode]
         required: true
       branch:
         type: string
@@ -38,11 +38,14 @@ jobs:
       REVISION: ${{ inputs.revision }}
       QUALITY_SKIP_DOXYGEN: '1'
     steps:
-      - name: Checkout exact pilot revision
+      - name: Checkout exact supported revision
         shell: bash
         run: |
           set -euo pipefail
-          test "$TARGET_REPO/$TARGET_BRANCH" = libSDRForge/feature/noaa-rf-weather-provider
+          case "$TARGET_REPO/$TARGET_BRANCH" in
+            libSDRForge/feature/noaa-rf-weather-provider|OpenRoadCode/feature/navigation-upgrades) ;;
+            *) echo "Unsupported repository/branch"; exit 1 ;;
+          esac
           [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
           git clone --depth 1 --single-branch --branch "$TARGET_BRANCH" -- "https://github.com/markisrt4/$TARGET_REPO.git" source
           cd source
@@ -54,16 +57,28 @@ jobs:
       - uses: actions/setup-python@v7
         if: env.VALIDATE_REVISION == 'true'
         with:
-          python-version: '3.13'
+          python-version: ${{ inputs.repository == 'OpenRoadCode' && '3.12' || '3.13' }}
       - name: Install existing pinned quality environment
         if: env.VALIDATE_REVISION == 'true'
         working-directory: source
-        run: bash scripts/setup_quality_env.sh
+        shell: bash
+        run: |
+          if [[ "$TARGET_REPO" == OpenRoadCode ]]; then
+            bash ci/setup_quality_env.sh
+          else
+            bash scripts/setup_quality_env.sh
+          fi
       - name: Unit tests
         if: env.VALIDATE_REVISION == 'true'
         working-directory: source
-        run: bash scripts/dev_check.sh --test
+        shell: bash
+        run: |
+          if [[ "$TARGET_REPO" == OpenRoadCode ]]; then
+            .venv-quality/bin/python -I -c 'from forge_ci.cli import main; raise SystemExit(main())' test -- -q -x
+          else
+            bash scripts/dev_check.sh --test
+          fi
       - name: Type checking
-        if: "!cancelled() && env.VALIDATE_REVISION == 'true'"
+        if: "!cancelled() && env.VALIDATE_REVISION == 'true' && inputs.repository == 'libSDRForge'"
         working-directory: source
         run: bash scripts/dev_check.sh --types
