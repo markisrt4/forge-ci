@@ -52,7 +52,11 @@ def collect(repo: str, run_id: int) -> tuple[dict[str, Any], list[dict[str, Any]
         )
     )
     errors: dict[str, set[str]] = {}
-    for job in sorted(run["jobs"], key=lambda item: item["name"]):
+    ordered = sorted(
+        run["jobs"],
+        key=lambda item: (item["name"] in {"gate", "report"}, item["name"]),
+    )
+    for job in ordered:
         if job["conclusion"] not in {
             "failure",
             "timed_out",
