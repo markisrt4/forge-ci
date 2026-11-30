@@ -19,6 +19,10 @@ on:
         description: Expected pushed revision (optional for manual runs)
         type: string
         required: false
+      report_status:
+        description: Publish validation status for a current feature branch
+        type: boolean
+        default: false
       full_gate:
         description: Run downstream static, typing and unit validation in read-only mode
         type: boolean
@@ -338,7 +342,7 @@ jobs:
   report:
     needs: [quality, publish, static, types, unit, build, gate]
     if: >-
-      always() && !cancelled() && inputs.apply &&
+      always() && !cancelled() && (inputs.apply || (inputs.report_status && inputs.full_gate)) &&
       github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -347,7 +351,7 @@ jobs:
       GH_TOKEN: ${{ secrets.FORGE_QUALITY_TOKEN }}
       TARGET_REPO: ${{ inputs.repository }}
       TARGET_BRANCH: ${{ inputs.branch }}
-      REVISION: ${{ needs.publish.outputs.revision || inputs.expected_sha }}
+      REVISION: ${{ needs.publish.outputs.revision || needs.quality.outputs.original || inputs.expected_sha }}
       QUALITY_RESULT: ${{ needs.quality.result }}
       PUBLISH_RESULT: ${{ needs.publish.result }}
       CHANGED: ${{ needs.quality.outputs.changed }}
@@ -361,10 +365,11 @@ jobs:
         run: |
           set -euo pipefail
           case "$TARGET_REPO/$TARGET_BRANCH" in
-            libSDRForge/feature/noaa-rf-weather-provider|OpenRoadCode/feature/navigation-upgrades) ;;
+            libSDRForge/feature/*|OpenRoadCode/feature/*|libMusicForge/feature/*|libNetworkForge/feature/*) ;;
             *) exit 1 ;;
           esac
           [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
+          git check-ref-format "refs/heads/$TARGET_BRANCH"
           test -n "$GH_TOKEN"
           current=$(gh api "repos/markisrt4/$TARGET_REPO/git/ref/heads/$TARGET_BRANCH" --jq .object.sha) || { echo "Cannot report: branch missing or inaccessible"; exit 1; }
           if [[ "$current" != "$REVISION" ]]; then
