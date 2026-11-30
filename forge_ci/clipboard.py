@@ -1,5 +1,6 @@
 """Copy diagnostic text using the available platform clipboard."""
 
+import base64
 import os
 import shutil
 import subprocess
@@ -35,7 +36,14 @@ def copy(data: bytes) -> bool:
     """Copy bytes without turning clipboard failure into a quality failure."""
     command = clipboard_command()
     if command is None:
-        return False
+        if not os.environ.get("SSH_CONNECTION") or len(data) > 75000:
+            return False
+        try:
+            with open("/dev/tty", "wb") as terminal:
+                terminal.write(b"\x1b]52;c;" + base64.b64encode(data) + b"\x07")
+            return True
+        except OSError:
+            return False
     try:
         return (
             subprocess.run(
