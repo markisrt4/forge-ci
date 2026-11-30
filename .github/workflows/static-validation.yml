@@ -2,6 +2,10 @@ name: Static validation
 on:
   workflow_call:
     inputs:
+      patch_sha256:
+        type: string
+        required: false
+        default: ''
       repository:
         type: string
         required: true
@@ -37,6 +41,7 @@ jobs:
       TARGET_REPO: ${{ inputs.repository }}
       TARGET_BRANCH: ${{ inputs.branch }}
       REVISION: ${{ inputs.revision }}
+      PATCH_SHA256: ${{ inputs.patch_sha256 }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -66,6 +71,10 @@ jobs:
           if [[ "$(git -C "$work/source" rev-parse HEAD)" != "$REVISION" ]]; then
             echo 'Exact revision checkout mismatch'
             exit 1
+          fi
+          if [[ -n "$PATCH_SHA256" ]]; then
+            export PATH="$base/venvs/quality/bin:$PATH"
+            bash "$GITHUB_WORKSPACE/scripts/apply_candidate.sh" "$work/source" "$PATCH_SHA256"
           fi
           # Keep the container below the system service's delegated cgroup.
           image=1027b00b5e347f838a953a6788820eaa24d51a61a13570020011bb85b86ae598
