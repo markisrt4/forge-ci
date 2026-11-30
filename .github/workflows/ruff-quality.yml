@@ -96,13 +96,19 @@ jobs:
           export GIT_TERMINAL_PROMPT=0
           export GIT_CONFIG_NOSYSTEM=1
           export GIT_CONFIG_GLOBAL=/dev/null
-          git ls-remote --exit-code --heads "https://github.com/markisrt4/$TARGET_REPO.git" "refs/heads/$TARGET_BRANCH" >/dev/null || { echo "Branch missing or remote unavailable; dispatch against an existing branch"; exit 1; }
+          remote_status=0
+          git ls-remote --exit-code --heads "https://github.com/markisrt4/$TARGET_REPO.git" "refs/heads/$TARGET_BRANCH" >/dev/null || remote_status=$?
+          case "$remote_status" in
+            0) ;;
+            2) echo "::notice::Lifecycle: obsolete (branch missing)"; exit 1 ;;
+            *) echo "::error::Lifecycle: infrastructure failure (remote lookup failed)"; exit 1 ;;
+          esac
           git -c core.hooksPath=/dev/null clone --depth 1 --single-branch --branch "$TARGET_BRANCH" -- "https://github.com/markisrt4/$TARGET_REPO.git" "$work/source"
           cd "$work/source"
           original=$(git rev-parse HEAD)
           echo "$original"
           if [[ -n "$EXPECTED_SHA" && "$original" != "$EXPECTED_SHA" ]]; then
-            echo "Superseded revision; refusing validation"
+            echo "::notice::Lifecycle: superseded (branch advanced before validation)"
             exit 1
           fi
           if [[ "$APPLY_FIXES" == true ]]; then
@@ -288,6 +294,8 @@ jobs:
     permissions: {}
     env:
       TARGET_REPO: ${{ inputs.repository }}
+      TARGET_BRANCH: ${{ inputs.branch }}
+      REVISION: ${{ needs.publish.outputs.revision || needs.quality.outputs.original }}
       QUALITY: ${{ needs.quality.result }}
       CHANGED: ${{ needs.quality.outputs.changed }}
       PUBLISH: ${{ needs.publish.result }}
@@ -299,6 +307,25 @@ jobs:
       - name: Require all applicable validation jobs
         run: |
           set -euo pipefail
+          case "$TARGET_REPO" in
+            OpenRoadCode|libSDRForge|libMusicForge|libNetworkForge) ;;
+            *) exit 1 ;;
+          esac
+          git check-ref-format "refs/heads/$TARGET_BRANCH"
+          if [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]; then
+            remote_status=0
+            current=$(git ls-remote --exit-code --heads "https://github.com/markisrt4/$TARGET_REPO.git" "refs/heads/$TARGET_BRANCH") || remote_status=$?
+            case "$remote_status" in
+              0) ;;
+              2) echo "::notice::Lifecycle: obsolete (branch deleted)"; exit 1 ;;
+              *) echo "::error::Lifecycle: infrastructure failure (remote lookup failed)"; exit 1 ;;
+            esac
+            current_sha=$(printf '%s\n' "$current" | cut -f1)
+            if [[ "$current_sha" != "$REVISION" ]]; then
+              echo "::notice::Lifecycle: superseded (branch advanced during validation)"
+              exit 1
+            fi
+          fi
           test "$QUALITY" = success
           test "$STATIC" = success
           test "$TYPES" = success
@@ -346,7 +373,10 @@ jobs:
           [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
           test -n "$GH_TOKEN"
           current=$(gh api "repos/markisrt4/$TARGET_REPO/git/ref/heads/$TARGET_BRANCH" --jq .object.sha) || { echo "Cannot report: branch missing or inaccessible"; exit 1; }
-          test "$current" = "$REVISION"
+          if [[ "$current" != "$REVISION" ]]; then
+            echo "::notice::Lifecycle: superseded; no status published"
+            exit 1
+          fi
           state=failure
           if [[ "$GATE_RESULT" == success && "$QUALITY_RESULT" == success && "$STATIC_RESULT" == success &&
                 "$TYPES_RESULT" == success && "$UNIT_RESULT" == success ]]; then
