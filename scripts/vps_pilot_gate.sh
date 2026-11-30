@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+repo=$1
+export HOME=/tmp
+export XDG_CACHE_HOME=/tmp/cache
+export XDG_STATE_HOME=/tmp/state
+export PYTHONNOUSERSITE=1
+unset PYTHONPATH PYTHONHOME
+ruff check --extend-select E4,E7,E9,F,B,I --line-length 100 --no-fix --no-fix-only .
+ruff format --line-length 100 --check .
+python -I -c 'import importlib.metadata as m; assert m.version("mypy") == "2.4.1"'
+python -I -m mypy --strict --cache-dir=/dev/null
+python -I -c 'from forge_ci.cli import main; raise SystemExit(main())' test -- -q
+case "$repo" in
+    OpenRoadCode) ;;
+    *) python -I -c 'from forge_ci.cli import main; raise SystemExit(main())' build ;;
+esac
