@@ -1,5 +1,16 @@
 name: Hosted strict mypy
 on:
+  workflow_call:
+    inputs:
+      repository:
+        type: string
+        required: true
+      branch:
+        type: string
+        required: true
+      revision:
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       repository:
@@ -33,7 +44,7 @@ jobs:
         run: |
           set -euo pipefail
           case "$TARGET_REPO/$TARGET_BRANCH" in
-            libSDRForge/main|libMusicForge/main|libNetworkForge/main|OpenRoadCode/master|OpenRoadCode/feature/navigation-upgrades) ;;
+            libSDRForge/feature/noaa-rf-weather-provider|libSDRForge/main|libMusicForge/main|libNetworkForge/main|OpenRoadCode/master|OpenRoadCode/feature/navigation-upgrades) ;;
             *) exit 1 ;;
           esac
           [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
