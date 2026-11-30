@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "forge-ci"
-version = "0.6.2"
+version = "0.7.0"
 requires-python = ">=3.11"
 description = "Shared Forge development quality tools"
 
@@ -16,3 +16,6 @@ packages = ["forge_ci", "forge_ci_engine"]
 
 [tool.setuptools.package-dir]
 forge_ci_engine = "scripts"
+
+[tool.setuptools.package-data]
+forge_ci_engine = ["install_quality_doxygen.sh"]
