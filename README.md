@@ -51,3 +51,37 @@ builds and dependency installation execute repository-controlled code.
 The private release-candidate artifact is not a permanent package registry.
 Consumer workflows must not expose private access credentials to untrusted
 pull requests.
+
+## Central validation and rollout
+
+The Forge CI validation workflow (`.github/workflows/ruff-quality.yml`) runs
+Ruff and static validators on the VPS, and strict mypy, unit tests and library
+package builds on GitHub-hosted Ubuntu. Full validation requires the aggregate
+gate to succeed. OpenRoadCode is an application and does not require a wheel.
+
+Dispatch read-only validation with an exact current branch revision:
+
+```sh
+repo=OpenRoadCode
+branch=master
+revision=$(gh api "repos/markisrt4/$repo/commits/$branch" --jq .sha)
+gh workflow run ruff-quality.yml -R markisrt4/forge-ci --ref main \
+  -f repository="$repo" -f branch="$branch" -f expected_sha="$revision" \
+  -f apply=false -f full_gate=true
+gh run list -R markisrt4/forge-ci --workflow ruff-quality.yml --limit 5
+# Watch the dispatch run ID returned by the list.
+gh run watch RUN_ID -R markisrt4/forge-ci --exit-status
+```
+
+The three library default branches are main. Default branches never receive
+automatic corrections. Manual correction authorization is separate from
+webhook activation. Do not authorize a deleted branch or a fork.
+
+Before retiring consumer workflows, verify an active same-repository PR:
+safe correction reproduction, exact patch digest, non-force push, all applicable
+validation jobs, and the Forge CI / validation status on the final PR head.
+The hosted reporting token needs commit-status write access; the VPS must
+not receive it. Keep existing required checks until this verification succeeds.
+
+Routine tests and builds belong on hosted Ubuntu, not developer devices.
+Reserve local testing for hardware and targeted platform compatibility.
