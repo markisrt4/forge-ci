@@ -32,6 +32,7 @@ from forge_ci.policy import (
 from forge_ci.publish import publish
 from forge_ci.python_adapter import commands
 from forge_ci.test_discovery import discover
+from forge_ci.types_fix import fix_types
 
 
 def main() -> int:
@@ -63,6 +64,7 @@ def main() -> int:
             "fix",
             "types",
             "types-report",
+            "types-fix",
             "test",
             "build",
             "validate",
@@ -80,7 +82,7 @@ def main() -> int:
     separator = arguments.index("--") if "--" in arguments else len(arguments)
     args = parser.parse_args(arguments[:separator])
     forwarded = arguments[separator + 1 :]
-    if forwarded and args.action not in {"check", "format", "fix", "types", "test"}:
+    if forwarded and args.action not in {"check", "format", "fix", "types", "types-fix", "test"}:
         parser.error("Forwarded arguments require check, format, fix, types or test")
     if (
         forwarded
@@ -89,11 +91,12 @@ def main() -> int:
     ):
         parser.error("Ruff and mypy forwarding accepts paths only")
     root = args.repo.resolve()
-    if forwarded and args.action == "types":
+    if forwarded and args.action in {"types", "types-fix"}:
         for item in forwarded:
             target = (root / item).resolve()
             if (
                 not item
+                or item.startswith("@")
                 or Path(item).is_absolute()
                 or not target.is_relative_to(root)
                 or not (
@@ -104,6 +107,15 @@ def main() -> int:
                 parser.error(
                     "Mypy targets must be Python files or directories inside the repository"
                 )
+    if args.action == "types-fix":
+        if not forwarded or args.extra or args.include_existing:
+            parser.error("types-fix requires explicit paths and no extras")
+        android = (
+            sys.platform == "android"
+            or bool(os.environ.get("TERMUX_VERSION"))
+            or os.environ.get("PREFIX", "").endswith("/com.termux/files/usr")
+        )
+        return fix_types(root, forwarded, push=args.push, android=android)
     if args.include_existing and not args.push:
         parser.error("--include-existing requires fix --push")
     if args.push:
