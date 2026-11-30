@@ -84,7 +84,11 @@ def main() -> int:
     args = parser.parse_args()
     source = str(args.filename) if args.filename is not None else redirected_file()
     try:
-        data = args.filename.read_bytes() if args.filename is not None else sys.stdin.buffer.read()
+        data = (
+            args.filename.read_bytes()
+            if args.filename is not None
+            else sys.stdin.buffer.read()
+        )
     except OSError as exc:
         print(f"Cannot read clipboard input: {exc}", file=sys.stderr)
         return 1
@@ -92,7 +96,10 @@ def main() -> int:
         lines = data.count(b"\n") + int(bool(data) and not data.endswith(b"\n"))
         print(f"{lines:,} lines captured to the clipboard.", file=sys.stderr)
         if source is not None:
-            print(f"To copy again: forge-clipboard < {shlex.quote(source)}", file=sys.stderr)
+            print(
+                f"To copy again: forge-clipboard < {shlex.quote(source)}",
+                file=sys.stderr,
+            )
         return 0
     print("Clipboard unavailable; original input is unchanged.", file=sys.stderr)
     return 1
