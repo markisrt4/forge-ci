@@ -30,7 +30,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: unit-${{ inputs.repository }}-${{ inputs.branch }}-${{ inputs.revision }}
+  group: specialized-${{ inputs.repository }}-${{ inputs.branch }}-${{ inputs.revision }}
   cancel-in-progress: false
 jobs:
   validate:
