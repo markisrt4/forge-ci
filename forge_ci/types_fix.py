@@ -123,6 +123,8 @@ def fix_types(root: Path, paths: list[str], *, push: bool, android: bool) -> int
             ):
                 raise ValueError("Correction outside requested scope")
             run(["ruff", "format", "--line-length", "100", "--", *changed])
+            run(["ruff", "check", "--select", "I", "--fix", "--", *changed])
+            run(["ruff", "format", "--line-length", "100", "--", *changed])
             corrected = git(root, "diff", "--binary", "HEAD", "--")
             run(
                 [
@@ -149,6 +151,7 @@ def fix_types(root: Path, paths: list[str], *, push: bool, android: bool) -> int
                 for line in (
                     "Proposed return annotations: 0",
                     "Proposed unused-ignore removals: 0",
+                    "Proposed fixture annotations: 0",
                 )
             ):
                 raise ValueError("Corrections are not idempotent")
@@ -161,6 +164,7 @@ def fix_types(root: Path, paths: list[str], *, push: bool, android: bool) -> int
             if any(name not in authorized for name in changed):
                 raise ValueError("Unexpected file in validated diff")
             git(root, "diff", "--check")
+            run([*commands("types", android=android)[0], "--strict"])
             if push:
                 git(root, "--literal-pathspecs", "add", "--", *changed)
                 if git(root, "diff", "--cached", "--binary", "HEAD", "--") != corrected:
