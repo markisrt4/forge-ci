@@ -85,3 +85,31 @@ not receive it. Keep existing required checks until this verification succeeds.
 
 Routine tests and builds belong on hosted Ubuntu, not developer devices.
 Reserve local testing for hardware and targeted platform compatibility.
+
+
+## Incremental validation
+
+Use `forge-ci types -- path/to/package` for focused mypy checks. Targets
+must exist inside the repository; forwarded options are not supported.
+The configured policy and platform-specific mypy flags remain active.
+Without targets, `forge-ci types` checks the configured default scope.
+Focused checks do not replace `forge-ci validate`.
+
+Use `forge-ci types-report` to count explicit TOML mypy file targets.
+This is an entry-point inventory, not proof of strict typing coverage.
+Imported modules and per-module overrides are not measured. Configurations
+with competing INI files or discovery exclusions are rejected.
+
+For multiple production directories, configure:
+
+```toml
+[quality]
+module_roots = ["src", "controllers"]
+max_module_lines = 500
+module_exceptions = "forge-ci-exceptions.toml"
+```
+
+Roots must exist, be repository-relative and not overlap. With
+`module_roots`, exception keys are repository-relative. Existing
+`module_root` configurations retain source-root-relative exception keys.
+Do not configure both root options.
