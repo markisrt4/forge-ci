@@ -1,7 +1,12 @@
 name: Forge CI validation
+run-name: Forge CI / ${{ inputs.repository }} / ${{ inputs.branch }} / ${{ inputs.expected_sha }} / ${{ inputs.request_id || github.run_id }}
 on:
   workflow_dispatch:
     inputs:
+      request_id:
+        description: Optional unique manual dispatch correlation identifier
+        type: string
+        required: false
       repository:
         description: Repository to inspect
         type: choice
