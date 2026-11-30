@@ -4,7 +4,9 @@ import re
 import sqlite3
 from pathlib import Path
 
-REPOSITORIES = frozenset({"OpenRoadCode", "libSDRForge", "libNetworkForge", "libMusicForge"})
+REPOSITORIES = frozenset(
+    {"OpenRoadCode", "libSDRForge", "libNetworkForge", "libMusicForge"}
+)
 
 
 def connect(path: Path) -> sqlite3.Connection:
