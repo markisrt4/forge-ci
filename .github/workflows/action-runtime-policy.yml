@@ -1,0 +1,56 @@
+name: Action runtime policy
+on:
+  push:
+    paths: ['.github/workflows/**']
+  pull_request:
+    paths: ['.github/workflows/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/github-script@v8
+        with:
+          script: |
+            const fs = require('node:fs');
+            const directory = '.github/workflows';
+            const references = new Set();
+            for (const file of fs.readdirSync(directory)) {
+              if (!/\.ya?ml$/.test(file)) continue;
+              const source = fs.readFileSync(directory + '/' + file, 'utf8');
+              for (const match of source.matchAll(/^\s*(?:-\s*)?uses:\s*['"]?([^\s'"#]+)['"]?/gm)) {
+                const ref = match[1];
+                if (!ref.startsWith('./') && !ref.startsWith('docker://')) references.add(ref);
+              }
+            }
+            for (const reference of [...references].sort()) {
+              const at = reference.lastIndexOf('@');
+              if (at < 0) { core.setFailed('Invalid action reference: ' + reference); continue; }
+              const [owner, repo, ...subpath] = reference.slice(0, at).split('/');
+              const ref = reference.slice(at + 1);
+              if (subpath[0] === '.github') continue; // Reusable workflow, not an action.
+              let metadata;
+              for (const filename of ['action.yml', 'action.yaml']) {
+                try {
+                  const result = await github.rest.repos.getContent({
+                    owner, repo, ref, path: [...subpath, filename].join('/')
+                  });
+                  metadata = Buffer.from(result.data.content, 'base64').toString('utf8');
+                  break;
+                } catch (error) {
+                  if (error.status !== 404) throw error;
+                }
+              }
+              const runtime = metadata?.match(/^\s*using:\s*['"]?([\w-]+)['"]?/m)?.[1];
+              if (!['node24', 'composite', 'docker'].includes(runtime)) {
+                core.setFailed(reference + ': unsupported or unknown runtime ' + runtime);
+              } else {
+                core.info(reference + ': ' + runtime);
+              }
+            }
