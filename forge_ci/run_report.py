@@ -8,6 +8,7 @@ import re
 import subprocess
 import tempfile
 from pathlib import Path
+from typing import Any
 
 from forge_ci.clipboard import copy
 
@@ -31,15 +32,17 @@ def gh(*args: str) -> str:
     return subprocess.check_output(["gh", *args], text=True, timeout=120)
 
 
-def collect(repo: str, run_id: int) -> tuple[dict, list[dict]]:
+def collect(repo: str, run_id: int) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Collect job conclusions and failed-step log excerpts."""
     run = json.loads(gh("run", "view", str(run_id), "-R", repo, "--json",
                         "status,conclusion,displayTitle,url,jobs"))
     errors: dict[str, set[str]] = {}
-    for job in run["jobs"]:
+    for job in sorted(run["jobs"], key=lambda item: item["name"]):
         if job["conclusion"] not in {"failure", "timed_out", "cancelled", "action_required"}:
             continue
         name = sanitize(job["name"])
+        if name in {"gate", "report", "summary"}:
+            continue
         failed = [s["name"] for s in job.get("steps", []) if s["conclusion"] == "failure"]
         try:
             raw = gh("api", f"repos/{repo}/actions/jobs/{job['databaseId']}/logs")
@@ -54,16 +57,16 @@ def collect(repo: str, run_id: int) -> tuple[dict, list[dict]]:
         except (OSError, subprocess.SubprocessError):
             selected = ["Failed-job logs unavailable"]
         for line in [f"Failed steps: {', '.join(failed) or 'unknown'}", *selected[-200:]]:
-            if line.strip():
+            if line.strip() and not line.startswith("##[error]Process completed with exit code"):
                 errors.setdefault(sanitize(line)[:2000], set()).add(name)
     return run, [{"message": line, "jobs": sorted(jobs)} for line, jobs in errors.items()]
 
 
-def write_report(directory: Path, run: dict, errors: list[dict]) -> str:
+def write_report(directory: Path, run: dict[str, Any], errors: list[dict[str, Any]]) -> str:
     """Write human-readable and machine-readable reports."""
     directory.mkdir(parents=True, exist_ok=True)
     jobs = [{"name": sanitize(j["name"]), "conclusion": j["conclusion"]}
-            for j in run["jobs"]]
+            for j in sorted(run["jobs"], key=lambda item: item["name"])]
     summary = "\n".join([
         "FORGE CI VALIDATION SUMMARY",
         sanitize(run["displayTitle"]),
@@ -75,6 +78,7 @@ def write_report(directory: Path, run: dict, errors: list[dict]) -> str:
     diagnostics = "\n".join(
         f"[{', '.join(e['jobs'])}] {e['message']}" for e in errors
     ) + "\n"
+    diagnostics = diagnostics if errors else "No errors detected.\n"
     (directory / "summary.txt").write_text(summary, encoding="utf-8")
     (directory / "summary.md").write_text(
         "## Forge CI validation\n\n````\n" + summary.replace("`", "'") + "````\n",
