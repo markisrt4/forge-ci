@@ -235,12 +235,6 @@ jobs:
     needs: [quality, publish]
     if: >-
       always() && !cancelled() && (inputs.apply || inputs.full_gate) &&
-      ((inputs.repository == 'OpenRoadCode' && inputs.branch == 'master') ||
-       (inputs.repository == 'libSDRForge' && inputs.branch == 'main') ||
-       (inputs.repository == 'libMusicForge' && inputs.branch == 'main') ||
-       (inputs.repository == 'libNetworkForge' && inputs.branch == 'main') ||
-       (inputs.repository == 'libSDRForge' && inputs.branch == 'feature/noaa-rf-weather-provider') ||
-       (inputs.repository == 'OpenRoadCode' && inputs.branch == 'feature/navigation-upgrades')) &&
       needs.quality.result == 'success' &&
       needs.quality.outputs.original != '' &&
       ((needs.quality.outputs.changed == 'false' && needs.publish.result == 'skipped') ||
