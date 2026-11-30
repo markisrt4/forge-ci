@@ -1,0 +1,52 @@
+name: Consumer package validation
+on:
+  workflow_call:
+    inputs:
+      repository:
+        type: string
+        required: true
+      branch:
+        type: string
+        required: true
+      revision:
+        type: string
+        required: true
+permissions: {}
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TARGET_REPO: ${{ inputs.repository }}
+      TARGET_BRANCH: ${{ inputs.branch }}
+      REVISION: ${{ inputs.revision }}
+      QUALITY_SKIP_DOXYGEN: '1'
+    steps:
+      - name: Checkout exact revision
+        run: |
+          set -euo pipefail
+          case "$TARGET_REPO/$TARGET_BRANCH" in
+            libSDRForge/main|libSDRForge/feature/noaa-rf-weather-provider|libMusicForge/main|libNetworkForge/main) ;;
+            *) exit 1 ;;
+          esac
+          [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
+          git -c core.hooksPath=/dev/null clone --depth 1 --single-branch --branch "$TARGET_BRANCH" -- "https://github.com/markisrt4/$TARGET_REPO.git" source
+          test "$(git -C source rev-parse HEAD)" = "$REVISION"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Install quality environment
+        working-directory: source
+        run: |
+          set -euo pipefail
+          case "$TARGET_REPO" in
+            libNetworkForge) bash ci/setup_quality_env.sh ;;
+            *) bash scripts/setup_quality_env.sh ;;
+          esac
+      - name: Build package
+        working-directory: source
+        run: |
+          set -euo pipefail
+          export PATH="$PWD/.venv-quality/bin:$PATH"
+          python -I -c 'from forge_ci.cli import main; raise SystemExit(main())' build
