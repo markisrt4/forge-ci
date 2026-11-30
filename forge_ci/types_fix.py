@@ -136,11 +136,20 @@ def fix_types(root: Path, paths: list[str], *, push: bool, android: bool) -> int
                 print("No eligible tracked corrections.")
                 return 0
             corrected = git(root, "diff", "--binary", "HEAD", "--")
-            run([
-                "ruff", "check", "--no-fix", "--no-fix-only",
-                "--extend-select", "E4,E7,E9,F,B,I", "--line-length", "100",
-                "--", *paths,
-            ])
+            run(
+                [
+                    "ruff",
+                    "check",
+                    "--no-fix",
+                    "--no-fix-only",
+                    "--extend-select",
+                    "E4,E7,E9,F,B,I",
+                    "--line-length",
+                    "100",
+                    "--",
+                    *paths,
+                ]
+            )
             run(["ruff", "format", "--check", "--line-length", "100", "--", *paths])
             old, new = diagnostics(before), diagnostics(after)
             for title, delta in (

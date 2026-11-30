@@ -146,7 +146,9 @@ def main() -> int:
     modified = 0
     ignored = 0
     fixture_count = 0
-    for path in sorted(targets.keys() | ignores.keys() | fixtures.keys() | test_returns.keys()):
+    for path in sorted(
+        targets.keys() | ignores.keys() | fixtures.keys() | test_returns.keys()
+    ):
         with tokenize.open(path) as stream:
             source = stream.read()
         return_lines = targets.get(path, set())
