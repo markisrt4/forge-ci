@@ -63,7 +63,11 @@ def test_worker_lock_excludes_second_owner(tmp_path: Path) -> None:
     module = importlib.util.module_from_spec(lock_spec)
     lock_spec.loader.exec_module(module)
     path = tmp_path / "worker.lock"
-    with module.worker_lock(path), pytest.raises(BlockingIOError), module.worker_lock(path):
+    with (
+        module.worker_lock(path),
+        pytest.raises(BlockingIOError),
+        module.worker_lock(path),
+    ):
         pytest.fail("Second worker acquired the lock")
     with module.worker_lock(path):
         assert path.is_file()
