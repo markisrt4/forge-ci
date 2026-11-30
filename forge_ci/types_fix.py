@@ -160,7 +160,44 @@ def fix_types(root: Path, paths: list[str], *, push: bool, android: bool) -> int
                 for (name, message), count in sorted(delta.items()):
                     print(f"  {count}: {name}: {message}")
             if not improved(before, after):
-                raise ValueError("Typing diagnostics did not improve safely")
+                # Keep only files with independently improved diagnostic multisets.
+                # Recheck the entire scope after restoring rejected candidates.
+                rejected = [
+                    name
+                    for name in tracked_changes(root)
+                    if any(
+                        path == name or path == str(root / name)
+                        for path, _ in new - old
+                    )
+                ]
+                if not rejected:
+                    raise ValueError("Typing diagnostics did not improve safely")
+                if (
+                    identity(root) != original
+                    or git(root, "diff", "--binary", "HEAD", "--") != corrected
+                ):
+                    raise ValueError("Checkout changed during validation")
+                print(f"Restoring {len(rejected)} files with introduced diagnostics")
+                git(root, "--literal-pathspecs", "restore", "--worktree", "--", *rejected)
+                after = run(typing, (0, 1))
+                if not improved(before, after):
+                    raise ValueError("Remaining corrections did not improve safely")
+                corrected = git(root, "diff", "--binary", "HEAD", "--")
+                run(
+                    [
+                        "ruff",
+                        "check",
+                        "--no-fix",
+                        "--no-fix-only",
+                        "--extend-select",
+                        "E4,E7,E9,F,B,I",
+                        "--line-length",
+                        "100",
+                        "--",
+                        *paths,
+                    ]
+                )
+                run(["ruff", "format", "--check", "--line-length", "100", "--", *paths])
             if (
                 identity(root) != original
                 or git(root, "diff", "--binary", "HEAD", "--") != corrected
@@ -171,6 +208,11 @@ def fix_types(root: Path, paths: list[str], *, push: bool, android: bool) -> int
                 raise ValueError("Unexpected file in validated diff")
             git(root, "diff", "--check")
             run([*commands("types", android=android)[0], "--strict"])
+            if (
+                identity(root) != original
+                or git(root, "diff", "--binary", "HEAD", "--") != corrected
+            ):
+                raise ValueError("Checkout changed during mandatory validation")
             if push:
                 git(root, "--literal-pathspecs", "add", "--", *changed)
                 if git(root, "diff", "--cached", "--binary", "HEAD", "--") != corrected:
