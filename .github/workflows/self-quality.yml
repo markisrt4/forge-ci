@@ -1,0 +1,86 @@
+name: Forge CI self-maintenance
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'forge_ci/**'
+      - 'tests/**'
+      - 'scripts/**'
+      - 'pyproject.toml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: forge-self-maintenance
+  cancel-in-progress: false
+jobs:
+  correct:
+    if: github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Install quality tools
+        run: python -m pip install -e . ruff==0.17.6 mypy==2.4.1 pytest==9.2.0 build
+      - name: Correct and validate
+        id: candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -z "$(git diff HEAD)"
+          ruff check --fix --no-unsafe-fixes forge_ci tests scripts
+          ruff format forge_ci tests scripts
+          ruff check forge_ci tests scripts
+          ruff format --check forge_ci tests scripts
+          git diff --binary > "$RUNNER_TEMP/correction.patch"
+          python -m pytest -q
+          python -m mypy --strict forge_ci scripts/check_docstrings.py scripts/check_markdown_links.py scripts/check_mermaid_legends.py
+          python -m build --wheel --outdir "$RUNNER_TEMP/wheels"
+          git diff --binary | cmp "$RUNNER_TEMP/correction.patch" -
+          python - <<'PY'
+          import subprocess
+          from pathlib import PurePosixPath
+          changes = subprocess.check_output(
+              ["git", "diff", "--raw", "--no-renames", "-z", "HEAD"]
+          ).split(b"\0")
+          for meta, name in zip(changes[0:-1:2], changes[1:-1:2], strict=True):
+              path = PurePosixPath(name.decode())
+              fields = meta.split()
+              if (
+                  fields[0] != b":100644"
+                  or fields[1] != b"100644"
+                  or fields[-1] != b"M"
+                  or path.parts[0] not in {"forge_ci", "tests", "scripts"}
+                  or path.suffix not in {".py", ".pyi"}
+              ):
+                  raise SystemExit(f"Unexpected correction: {path}")
+          PY
+          if git diff --quiet HEAD; then
+            echo 'changed=false' >> "$GITHUB_OUTPUT"
+            echo 'No corrections needed.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            git add -u
+            git diff --cached --binary | cmp "$RUNNER_TEMP/correction.patch" -
+            git -c user.name=forge-ci -c user.email=forge-ci@users.noreply.github.com -c core.hooksPath=/dev/null commit -m 'style: apply safe Forge CI corrections'
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Publish validated correction
+        if: steps.candidate.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "$GITHUB_SHA"
+          git diff --binary HEAD^ HEAD | cmp "$RUNNER_TEMP/correction.patch" -
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          gh auth setup-git
+          git -c core.hooksPath=/dev/null push origin HEAD:refs/heads/main
+          printf 'Published correction: %s\n' "$(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
