@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import IO
 
 from forge_ci.environment import provision
+from forge_ci.github_tools import main as github_main
 from forge_ci.policy import (
     DEFAULT_FAULTHANDLER_TIMEOUT,
     DEFAULT_LOG_RETENTION,
@@ -34,6 +35,12 @@ from forge_ci.test_discovery import discover
 
 def main() -> int:
     """Execute a configured repository's quality gates."""
+    arguments = sys.argv[1:]
+    action_index = 2 if arguments[:1] == ["--repo"] else 0
+    if arguments[action_index : action_index + 1] in (
+        ["open-pr"], ["watch-ci"], ["ci-logs"]
+    ):
+        return github_main(arguments)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     parser.add_argument("--extra", action="append", default=[])
