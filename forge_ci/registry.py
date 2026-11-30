@@ -5,7 +5,7 @@ from pathlib import Path
 
 
 def permits(path: Path, repository: str, branch: str) -> bool:
-    """Return whether an exact repository and branch are enabled."""
+    """Return whether a repository and explicitly enabled branch are enabled."""
     with path.open("rb") as stream:
         config = tomllib.load(stream)
     if type(config.get("schema_version")) is not int or config["schema_version"] != 1:
@@ -21,4 +21,6 @@ def permits(path: Path, repository: str, branch: str) -> bool:
         isinstance(item, str) for item in branches
     ):
         raise ValueError("Enabled repository requires explicit branches")
-    return branch in branches
+    return branch in branches or (
+        "feature/*" in branches and branch.startswith("feature/") and len(branch) > 8
+    )
