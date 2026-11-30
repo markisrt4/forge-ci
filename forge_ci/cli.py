@@ -39,6 +39,10 @@ def main() -> int:
     """Execute a configured repository's quality gates."""
     arguments = sys.argv[1:]
     action_index = 2 if arguments[:1] == ["--repo"] else 0
+    if arguments[action_index : action_index + 1] == ["report"]:
+        from forge_ci.run_report import main as report_main
+
+        return report_main(arguments[action_index + 1 :])
     if arguments[action_index : action_index + 1] in (
         ["open-pr"],
         ["watch-ci"],
