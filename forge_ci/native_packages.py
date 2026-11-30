@@ -28,7 +28,9 @@ def link_packages(native_site: Path, site: Path, names: list[str]) -> None:
             if target.resolve() != source.resolve():
                 raise ValueError(f"Unexpected symlink at {target}")
         elif target.exists():
-            raise ValueError(f"Existing package at {target}; recreate quality environment")
+            raise ValueError(
+                f"Existing package at {target}; recreate quality environment"
+            )
     for source in sources:
         target = site / source.name
         if not target.is_symlink():
@@ -62,11 +64,16 @@ def main() -> int:
                 text=True,
             )
         )
-        if native_info[:2] != [list(sys.version_info[:2]), sysconfig.get_config_var("SOABI")]:
+        if native_info[:2] != [
+            list(sys.version_info[:2]),
+            sysconfig.get_config_var("SOABI"),
+        ]:
             raise ValueError("Native Python ABI differs from quality environment")
         native_site = Path(native_info[2]).resolve()
         site = Path(sysconfig.get_path("purelib")).resolve()
-        if not native_site.is_relative_to(prefix) or not site.is_relative_to(Path(sys.prefix)):
+        if not native_site.is_relative_to(prefix) or not site.is_relative_to(
+            Path(sys.prefix)
+        ):
             raise ValueError("Unexpected native or virtual environment package directory")
         link_packages(native_site, site, args.packages)
         pins = []
