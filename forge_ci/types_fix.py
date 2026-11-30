@@ -1,0 +1,125 @@
+"""Validate conservative typing corrections before optional publication."""
+
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from forge_ci.clipboard import copy
+from forge_ci.mypy_compare import diagnostics
+from forge_ci.publish import git, identity
+from forge_ci.python_adapter import commands
+
+
+def improved(before: str, after: str) -> bool:
+    """Require unchanged checked-file count and strictly fewer diagnostics."""
+    pattern = r"(?:checked |issues found in )(\d+) source files?"
+    old, new = diagnostics(before), diagnostics(after)
+    counts = re.findall(pattern, before), re.findall(pattern, after)
+    return bool(
+        counts[0]
+        and counts[0] == counts[1]
+        and sum(new.values()) < sum(old.values())
+        and not new - old
+    )
+
+
+def tracked_changes(root: Path) -> list[str]:
+    """Allow only unstaged tracked modifications."""
+    if git(root, "diff", "--cached", "--name-only"):
+        raise ValueError("Staged changes are not supported")
+    entries = git(root, "status", "--porcelain=v1", "-z", "-uno").split(b"\0")
+    if any(entry and not entry.startswith(b" M ") for entry in entries):
+        raise ValueError("Unexpected tracked change")
+    return [os.fsdecode(entry[3:]) for entry in entries if entry]
+
+
+def fix_types(root: Path, paths: list[str], *, push: bool, android: bool) -> int:
+    """Apply existing fixers and validate the exact resulting tracked diff."""
+    output: list[str] = []
+
+    def run(command: list[str], allowed: tuple[int, ...] = (0,)) -> str:
+        result = subprocess.run(
+            command, cwd=root, stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, text=True, check=False,
+        )
+        print(result.stdout, end="", flush=True)
+        output.append(result.stdout)
+        if result.returncode not in allowed:
+            raise ValueError(f"Command failed ({result.returncode}): {command}")
+        return result.stdout
+
+    try:
+        if tracked_changes(root):
+            raise ValueError("Start with a clean tracked worktree")
+        original = identity(root)
+        branch = os.fsdecode(original[0]).removeprefix("refs/heads/")
+        remote = os.fsdecode(git(root, "config", "--get", f"branch.{branch}.remote").strip())
+        target = os.fsdecode(git(root, "config", "--get", f"branch.{branch}.merge").strip())
+        if push and (
+            remote == "." or not target.startswith("refs/heads/")
+            or original[1] != git(root, "rev-parse", "@{upstream}").strip()
+        ):
+            raise ValueError("Branch must match its remote upstream")
+        scopes = [(root / path).resolve() for path in paths]
+        typing = [
+            *commands("types", android=android)[0],
+            "--strict", "--show-error-codes", "--no-pretty", "--no-color-output",
+            *paths,
+        ]
+        with tempfile.TemporaryDirectory(prefix="forge-types-") as directory:
+            log = Path(directory) / "mypy.log"
+            before = run(typing, (0, 1))
+            diagnostics(before)
+            log.write_text(before, encoding="utf-8")
+            fixer = [sys.executable, "-m", "forge_ci.mypy_fix", "--root", str(root), "--log", str(log)]
+            run([*fixer, "--apply"])
+            changed = tracked_changes(root)
+            if not changed:
+                print("No eligible tracked corrections.")
+                return 0
+            if any(
+                not any((root / path).resolve().is_relative_to(scope) for scope in scopes)
+                for path in changed
+            ):
+                raise ValueError("Correction outside requested scope")
+            run(["ruff", "format", "--line-length", "100", "--", *changed])
+            corrected = git(root, "diff", "--binary", "HEAD", "--")
+            run(["ruff", "check", "--no-fix", "--no-fix-only", "--extend-select",
+                 "E4,E7,E9,F,B,I", "--line-length", "100", "--", *paths])
+            run(["ruff", "format", "--check", "--line-length", "100", "--", *paths])
+            after = run(typing, (0, 1))
+            if not improved(before, after):
+                raise ValueError("Typing diagnostics did not improve safely")
+            log.write_text(after, encoding="utf-8")
+            preview = run(fixer)
+            if not all(
+                line in preview.splitlines()
+                for line in ("Proposed return annotations: 0", "Proposed unused-ignore removals: 0")
+            ):
+                raise ValueError("Corrections are not idempotent")
+            if identity(root) != original or git(root, "diff", "--binary", "HEAD", "--") != corrected:
+                raise ValueError("Checkout changed during validation")
+            changed = tracked_changes(root)
+            git(root, "diff", "--check")
+            if push:
+                git(root, "--literal-pathspecs", "add", "--", *changed)
+                if git(root, "diff", "--cached", "--binary", "HEAD", "--") != corrected:
+                    raise ValueError("Staged diff differs from validated corrections")
+                git(root, "commit", "-m", "style: apply validated incremental typing corrections")
+                if (
+                    git(root, "rev-parse", "HEAD^").strip() != original[1]
+                    or git(root, "diff", "--binary", "HEAD^", "HEAD", "--") != corrected
+                    or tracked_changes(root)
+                ):
+                    raise ValueError("Unexpected commit contents; refusing push")
+                run(["git", "push", "--", remote, f"HEAD:{target}"])
+            print("Incremental typing corrections validated.")
+            return 0
+    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+        message = f"Typing correction stopped: {exc}. Inspect git status before retrying."
+        print(message, file=sys.stderr)
+        copy(("\n".join(output) + "\n" + message).encode())
+        return 1
