@@ -104,6 +104,7 @@ jobs:
           cd "$isolated"
           export PATH="$GITHUB_WORKSPACE/source/.venv-quality/bin:$PATH"
           test "$(doxygen --version | cut -d' ' -f1)" = 1.15.0
+          mkdir -p build/doxygen
           doxygen Doxyfile
       - name: OpenRoadCode documentation
         if: inputs.repository == 'OpenRoadCode'
