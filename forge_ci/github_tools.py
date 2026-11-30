@@ -52,7 +52,9 @@ def open_pr(root: Path, args: argparse.Namespace) -> int:
     url = capture(
         root, "gh", "pr", "list", "-R", repo, "--head", branch,
         "--base", base, "--state", "open", "--json", "url,headRepositoryOwner,isCrossRepository",
-        "--jq", f'[.[] | select(.isCrossRepository == false and .headRepositoryOwner.login == "{owner}")] | .[0].url // empty',
+        "--jq",
+        '[.[] | select(.isCrossRepository == false and '
+        f'.headRepositoryOwner.login == "{owner}")] | .[0].url // empty',
     )
     if not url:
         remote = capture(root, "git", "ls-remote", "--exit-code", "origin", f"refs/heads/{branch}")
