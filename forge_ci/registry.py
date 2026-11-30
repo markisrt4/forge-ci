@@ -21,6 +21,8 @@ def permits(path: Path, repository: str, branch: str) -> bool:
         isinstance(item, str) for item in branches
     ):
         raise ValueError("Enabled repository requires explicit branches")
+    if "*" in branches:
+        return branch not in {"main", "master"} and not branch.startswith("release/")
     return branch in branches or (
         "feature/*" in branches and branch.startswith("feature/") and len(branch) > 8
     )
