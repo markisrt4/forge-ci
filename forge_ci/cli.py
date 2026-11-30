@@ -82,7 +82,14 @@ def main() -> int:
     separator = arguments.index("--") if "--" in arguments else len(arguments)
     args = parser.parse_args(arguments[:separator])
     forwarded = arguments[separator + 1 :]
-    if forwarded and args.action not in {"check", "format", "fix", "types", "types-fix", "test"}:
+    if forwarded and args.action not in {
+        "check",
+        "format",
+        "fix",
+        "types",
+        "types-fix",
+        "test",
+    }:
         parser.error("Forwarded arguments require check, format, fix, types or test")
     if (
         forwarded

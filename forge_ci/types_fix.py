@@ -42,8 +42,12 @@ def fix_types(root: Path, paths: list[str], *, push: bool, android: bool) -> int
 
     def run(command: list[str], allowed: tuple[int, ...] = (0,)) -> str:
         result = subprocess.run(
-            command, cwd=root, stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT, text=True, check=False,
+            command,
+            cwd=root,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            check=False,
         )
         print(result.stdout, end="", flush=True)
         output.append(result.stdout)
@@ -56,10 +60,15 @@ def fix_types(root: Path, paths: list[str], *, push: bool, android: bool) -> int
             raise ValueError("Start with a clean tracked worktree")
         original = identity(root)
         branch = os.fsdecode(original[0]).removeprefix("refs/heads/")
-        remote = os.fsdecode(git(root, "config", "--get", f"branch.{branch}.remote").strip())
-        target = os.fsdecode(git(root, "config", "--get", f"branch.{branch}.merge").strip())
+        remote = os.fsdecode(
+            git(root, "config", "--get", f"branch.{branch}.remote").strip()
+        )
+        target = os.fsdecode(
+            git(root, "config", "--get", f"branch.{branch}.merge").strip()
+        )
         if push and (
-            remote == "." or not target.startswith("refs/heads/")
+            remote == "."
+            or not target.startswith("refs/heads/")
             or original[1] != git(root, "rev-parse", "@{upstream}").strip()
         ):
             raise ValueError("Branch must match its remote upstream")
@@ -71,13 +80,18 @@ def fix_types(root: Path, paths: list[str], *, push: bool, android: bool) -> int
             and (root / os.fsdecode(name)).suffix == ".py"
             and (root / os.fsdecode(name)).is_file()
             and (root / os.fsdecode(name)).resolve() == root / os.fsdecode(name)
-            and any((root / os.fsdecode(name)).is_relative_to(scope) for scope in scopes)
+            and any(
+                (root / os.fsdecode(name)).is_relative_to(scope) for scope in scopes
+            )
         ]
         if not authorized:
             raise ValueError("No tracked Python files in requested scope")
         typing = [
             *commands("types", android=android)[0],
-            "--strict", "--show-error-codes", "--no-pretty", "--no-color-output",
+            "--strict",
+            "--show-error-codes",
+            "--no-pretty",
+            "--no-color-output",
             *paths,
         ]
         with tempfile.TemporaryDirectory(prefix="forge-types-") as directory:
@@ -85,7 +99,15 @@ def fix_types(root: Path, paths: list[str], *, push: bool, android: bool) -> int
             before = run(typing, (0, 1))
             diagnostics(before)
             log.write_text(before, encoding="utf-8")
-            fixer = [sys.executable, "-m", "forge_ci.mypy_fix", "--root", str(root), "--log", str(log)]
+            fixer = [
+                sys.executable,
+                "-m",
+                "forge_ci.mypy_fix",
+                "--root",
+                str(root),
+                "--log",
+                str(log),
+            ]
             for name in authorized:
                 fixer.extend(["--allow-file", name])
             run([*fixer, "--apply"])
@@ -94,14 +116,28 @@ def fix_types(root: Path, paths: list[str], *, push: bool, android: bool) -> int
                 print("No eligible tracked corrections.")
                 return 0
             if any(
-                not any((root / path).resolve().is_relative_to(scope) for scope in scopes)
+                not any(
+                    (root / path).resolve().is_relative_to(scope) for scope in scopes
+                )
                 for path in changed
             ):
                 raise ValueError("Correction outside requested scope")
             run(["ruff", "format", "--line-length", "100", "--", *changed])
             corrected = git(root, "diff", "--binary", "HEAD", "--")
-            run(["ruff", "check", "--no-fix", "--no-fix-only", "--extend-select",
-                 "E4,E7,E9,F,B,I", "--line-length", "100", "--", *paths])
+            run(
+                [
+                    "ruff",
+                    "check",
+                    "--no-fix",
+                    "--no-fix-only",
+                    "--extend-select",
+                    "E4,E7,E9,F,B,I",
+                    "--line-length",
+                    "100",
+                    "--",
+                    *paths,
+                ]
+            )
             run(["ruff", "format", "--check", "--line-length", "100", "--", *paths])
             after = run(typing, (0, 1))
             if not improved(before, after):
@@ -110,10 +146,16 @@ def fix_types(root: Path, paths: list[str], *, push: bool, android: bool) -> int
             preview = run(fixer)
             if not all(
                 line in preview.splitlines()
-                for line in ("Proposed return annotations: 0", "Proposed unused-ignore removals: 0")
+                for line in (
+                    "Proposed return annotations: 0",
+                    "Proposed unused-ignore removals: 0",
+                )
             ):
                 raise ValueError("Corrections are not idempotent")
-            if identity(root) != original or git(root, "diff", "--binary", "HEAD", "--") != corrected:
+            if (
+                identity(root) != original
+                or git(root, "diff", "--binary", "HEAD", "--") != corrected
+            ):
                 raise ValueError("Checkout changed during validation")
             changed = tracked_changes(root)
             if any(name not in authorized for name in changed):
@@ -123,7 +165,12 @@ def fix_types(root: Path, paths: list[str], *, push: bool, android: bool) -> int
                 git(root, "--literal-pathspecs", "add", "--", *changed)
                 if git(root, "diff", "--cached", "--binary", "HEAD", "--") != corrected:
                     raise ValueError("Staged diff differs from validated corrections")
-                git(root, "commit", "-m", "style: apply validated incremental typing corrections")
+                git(
+                    root,
+                    "commit",
+                    "-m",
+                    "style: apply validated incremental typing corrections",
+                )
                 if (
                     git(root, "rev-parse", "HEAD^").strip() != original[1]
                     or git(root, "diff", "--binary", "HEAD^", "HEAD", "--") != corrected
@@ -134,7 +181,9 @@ def fix_types(root: Path, paths: list[str], *, push: bool, android: bool) -> int
             print("Incremental typing corrections validated.")
             return 0
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
-        message = f"Typing correction stopped: {exc}. Inspect git status before retrying."
+        message = (
+            f"Typing correction stopped: {exc}. Inspect git status before retrying."
+        )
         print(message, file=sys.stderr)
         copy(("\n".join(output) + "\n" + message).encode())
         return 1
