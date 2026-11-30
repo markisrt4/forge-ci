@@ -33,59 +33,101 @@ def gh(*args: str) -> str:
 
 def collect(repo: str, run_id: int) -> tuple[dict, list[dict]]:
     """Collect job conclusions and failed-step log excerpts."""
-    run = json.loads(gh("run", "view", str(run_id), "-R", repo, "--json",
-                        "status,conclusion,displayTitle,url,jobs"))
+    run = json.loads(
+        gh(
+            "run",
+            "view",
+            str(run_id),
+            "-R",
+            repo,
+            "--json",
+            "status,conclusion,displayTitle,url,jobs",
+        )
+    )
     errors: dict[str, set[str]] = {}
     for job in run["jobs"]:
-        if job["conclusion"] not in {"failure", "timed_out", "cancelled", "action_required"}:
+        if job["conclusion"] not in {
+            "failure",
+            "timed_out",
+            "cancelled",
+            "action_required",
+        }:
             continue
         name = sanitize(job["name"])
-        failed = [s["name"] for s in job.get("steps", []) if s["conclusion"] == "failure"]
+        failed = [
+            s["name"] for s in job.get("steps", []) if s["conclusion"] == "failure"
+        ]
         try:
             raw = gh("api", f"repos/{repo}/actions/jobs/{job['databaseId']}/logs")
             lines = [sanitize(TIMESTAMP.sub("", line)) for line in raw.splitlines()]
             selected = [
-                line for line in lines
-                if re.search(r"(?i)error:|warning:|^FAILED |^E\s+|invalid-syntax|"
-                             r"##\[error\]|traceback|assertionerror|would reformat", line)
+                line
+                for line in lines
+                if re.search(
+                    r"(?i)error:|warning:|^FAILED |^E\s+|invalid-syntax|"
+                    r"##\[error\]|traceback|assertionerror|would reformat",
+                    line,
+                )
             ]
             if not selected:
                 selected = lines[-40:]
         except (OSError, subprocess.SubprocessError):
             selected = ["Failed-job logs unavailable"]
-        for line in [f"Failed steps: {', '.join(failed) or 'unknown'}", *selected[-200:]]:
+        for line in [
+            f"Failed steps: {', '.join(failed) or 'unknown'}",
+            *selected[-200:],
+        ]:
             if line.strip():
                 errors.setdefault(sanitize(line)[:2000], set()).add(name)
-    return run, [{"message": line, "jobs": sorted(jobs)} for line, jobs in errors.items()]
+    return run, [
+        {"message": line, "jobs": sorted(jobs)} for line, jobs in errors.items()
+    ]
 
 
 def write_report(directory: Path, run: dict, errors: list[dict]) -> str:
     """Write human-readable and machine-readable reports."""
     directory.mkdir(parents=True, exist_ok=True)
-    jobs = [{"name": sanitize(j["name"]), "conclusion": j["conclusion"]}
-            for j in run["jobs"]]
-    summary = "\n".join([
-        "FORGE CI VALIDATION SUMMARY",
-        sanitize(run["displayTitle"]),
-        f"Result: {run['conclusion'] or run['status']}",
-        sanitize(run["url"]),
-        "",
-        *(f"{j['conclusion'] or 'pending':12} {j['name']}" for j in jobs),
-    ]) + "\n"
-    diagnostics = "\n".join(
-        f"[{', '.join(e['jobs'])}] {e['message']}" for e in errors
-    ) + "\n"
+    jobs = [
+        {"name": sanitize(j["name"]), "conclusion": j["conclusion"]}
+        for j in run["jobs"]
+    ]
+    summary = (
+        "\n".join(
+            [
+                "FORGE CI VALIDATION SUMMARY",
+                sanitize(run["displayTitle"]),
+                f"Result: {run['conclusion'] or run['status']}",
+                sanitize(run["url"]),
+                "",
+                *(f"{j['conclusion'] or 'pending':12} {j['name']}" for j in jobs),
+            ]
+        )
+        + "\n"
+    )
+    diagnostics = (
+        "\n".join(f"[{', '.join(e['jobs'])}] {e['message']}" for e in errors) + "\n"
+    )
     (directory / "summary.txt").write_text(summary, encoding="utf-8")
     (directory / "summary.md").write_text(
         "## Forge CI validation\n\n````\n" + summary.replace("`", "'") + "````\n",
         encoding="utf-8",
     )
-    (directory / "summary.json").write_text(json.dumps({
-        "title": sanitize(run["displayTitle"]), "status": run["status"],
-        "conclusion": run["conclusion"], "jobs": jobs,
-    }, indent=2), encoding="utf-8")
+    (directory / "summary.json").write_text(
+        json.dumps(
+            {
+                "title": sanitize(run["displayTitle"]),
+                "status": run["status"],
+                "conclusion": run["conclusion"],
+                "jobs": jobs,
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
     (directory / "errors.txt").write_text(diagnostics, encoding="utf-8")
-    (directory / "errors.json").write_text(json.dumps(errors, indent=2), encoding="utf-8")
+    (directory / "errors.json").write_text(
+        json.dumps(errors, indent=2), encoding="utf-8"
+    )
     return summary + "\n" + diagnostics
 
 
@@ -100,8 +142,18 @@ def main(arguments: list[str] | None = None) -> int:
     args = parser.parse_args(arguments)
     try:
         if args.watch:
-            subprocess.run(["gh", "run", "watch", str(args.run), "-R",
-                            args.target_repo, "--exit-status"], check=False)
+            subprocess.run(
+                [
+                    "gh",
+                    "run",
+                    "watch",
+                    str(args.run),
+                    "-R",
+                    args.target_repo,
+                    "--exit-status",
+                ],
+                check=False,
+            )
         run, errors = collect(args.target_repo, args.run)
         directory = args.output or Path(tempfile.mkdtemp(prefix="forge-ci-report-"))
         report = write_report(directory, run, errors)

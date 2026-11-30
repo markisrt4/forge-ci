@@ -50,7 +50,8 @@ class Handler(BaseHTTPRequestHandler):
             repository = data["repository"]["full_name"]
             ref = data["ref"]
             if (
-                repository not in {
+                repository
+                not in {
                     "markisrt4/OpenRoadCode",
                     "markisrt4/libSDRForge",
                     "markisrt4/libMusicForge",
