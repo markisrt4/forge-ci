@@ -9,6 +9,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+from forge_ci.clipboard import copy
+from forge_ci.run_report import main as report_main
+
 
 def capture(root: Path, *args: str) -> str:
     """Run a command and return its standard output."""
@@ -30,12 +33,7 @@ def repository(root: Path) -> str:
 
 def clipboard(text: str) -> None:
     """Copy diagnostics or URLs without blocking indefinitely."""
-    command = shutil.which("termux-clipboard-set")
-    if command:
-        try:
-            subprocess.run([command], input=text, text=True, timeout=10, check=True)
-        except (OSError, subprocess.SubprocessError) as exc:
-            print(f"Clipboard warning: {exc}", file=sys.stderr)
+    copy(text.encode())
 
 
 def open_pr(root: Path, args: argparse.Namespace) -> int:
@@ -134,9 +132,8 @@ def main(arguments: list[str] | None = None) -> int:
             return open_pr(root, args)
         repo = args.target_repo or repository(root)
         if args.action == "watch-ci":
-            return subprocess.call(
-                ["gh", "run", "watch", str(args.run_id), "-R", repo, "--exit-status"],
-                cwd=root,
+            return report_main(
+                ["--run", str(args.run_id), "--target-repo", repo, "--watch", "--clipboard"]
             )
         result = subprocess.run(
             ["gh", "run", "view", str(args.run_id), "-R", repo, "--log-failed"],
