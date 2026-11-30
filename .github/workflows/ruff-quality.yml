@@ -1,4 +1,4 @@
-name: Ruff quality
+name: Forge CI validation
 on:
   workflow_dispatch:
     inputs:
@@ -19,6 +19,10 @@ on:
         description: Expected pushed revision (optional for manual runs)
         type: string
         required: false
+      full_gate:
+        description: Run downstream static, typing and unit validation in read-only mode
+        type: boolean
+        default: true
       apply:
         description: Commit validated corrections on explicitly authorized feature branches
         type: boolean
@@ -92,6 +96,7 @@ jobs:
           export GIT_TERMINAL_PROMPT=0
           export GIT_CONFIG_NOSYSTEM=1
           export GIT_CONFIG_GLOBAL=/dev/null
+          git ls-remote --exit-code --heads "https://github.com/markisrt4/$TARGET_REPO.git" "refs/heads/$TARGET_BRANCH" >/dev/null || { echo "Branch missing or remote unavailable; dispatch against an existing branch"; exit 1; }
           git -c core.hooksPath=/dev/null clone --depth 1 --single-branch --branch "$TARGET_BRANCH" -- "https://github.com/markisrt4/$TARGET_REPO.git" "$work/source"
           cd "$work/source"
           original=$(git rev-parse HEAD)
@@ -114,6 +119,8 @@ jobs:
             ruff check --extend-select E4,E7,E9,F,B,I --line-length 100 --no-fix --no-fix-only . || status=$?
             ruff format --line-length 100 --check . || status=$?
             echo "::$token::"
+            echo "original=$original" >> "$GITHUB_OUTPUT"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
             exit "$status"
           fi
           status=0
@@ -221,8 +228,12 @@ jobs:
   static:
     needs: [quality, publish]
     if: >-
-      always() && !cancelled() && inputs.apply &&
-      ((inputs.repository == 'libSDRForge' && inputs.branch == 'feature/noaa-rf-weather-provider') ||
+      always() && !cancelled() && (inputs.apply || inputs.full_gate) &&
+      ((inputs.repository == 'OpenRoadCode' && inputs.branch == 'master') ||
+       (inputs.repository == 'libSDRForge' && inputs.branch == 'main') ||
+       (inputs.repository == 'libMusicForge' && inputs.branch == 'main') ||
+       (inputs.repository == 'libNetworkForge' && inputs.branch == 'main') ||
+       (inputs.repository == 'libSDRForge' && inputs.branch == 'feature/noaa-rf-weather-provider') ||
        (inputs.repository == 'OpenRoadCode' && inputs.branch == 'feature/navigation-upgrades')) &&
       needs.quality.result == 'success' &&
       needs.quality.outputs.original != '' &&
@@ -234,16 +245,24 @@ jobs:
       branch: ${{ inputs.branch }}
       revision: ${{ needs.publish.outputs.revision || needs.quality.outputs.original }}
   types:
-    needs: [quality, publish, static]
-    if: always() && !cancelled() && needs.static.result == 'success'
+    needs: [quality, publish]
+    if: >-
+      always() && !cancelled() && (inputs.apply || inputs.full_gate) &&
+      needs.quality.result == 'success' && needs.quality.outputs.original != '' &&
+      ((needs.quality.outputs.changed == 'false' && needs.publish.result == 'skipped') ||
+       (needs.quality.outputs.changed == 'true' && needs.publish.result == 'success'))
     uses: ./.github/workflows/types-validation.yml
     with:
       repository: ${{ inputs.repository }}
       branch: ${{ inputs.branch }}
       revision: ${{ needs.publish.outputs.revision || needs.quality.outputs.original }}
   unit:
-    needs: [quality, publish, static, types]
-    if: always() && !cancelled() && needs.static.result == 'success' && needs.types.result == 'success'
+    needs: [quality, publish]
+    if: >-
+      always() && !cancelled() && (inputs.apply || inputs.full_gate) &&
+      needs.quality.result == 'success' && needs.quality.outputs.original != '' &&
+      ((needs.quality.outputs.changed == 'false' && needs.publish.result == 'skipped') ||
+       (needs.quality.outputs.changed == 'true' && needs.publish.result == 'success'))
     uses: ./.github/workflows/unit-validation.yml
     with:
       repository: ${{ inputs.repository }}
@@ -279,7 +298,7 @@ jobs:
           esac
           [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
           test -n "$GH_TOKEN"
-          current=$(gh api "repos/markisrt4/$TARGET_REPO/commits/$TARGET_BRANCH" --jq .sha)
+          current=$(gh api "repos/markisrt4/$TARGET_REPO/git/ref/heads/$TARGET_BRANCH" --jq .object.sha) || { echo "Cannot report: branch missing or inaccessible"; exit 1; }
           test "$current" = "$REVISION"
           state=failure
           if [[ "$QUALITY_RESULT" == success && "$STATIC_RESULT" == success &&
