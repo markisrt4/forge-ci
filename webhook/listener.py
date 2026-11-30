@@ -1,4 +1,4 @@
-"""Dispatch quality checks for signed pushes to the trusted feature branches."""
+"""Dispatch quality checks for signed pushes to authorized repository branches."""
 
 import hashlib
 import hmac
@@ -56,7 +56,7 @@ class Handler(BaseHTTPRequestHandler):
                     "markisrt4/libMusicForge",
                     "markisrt4/libNetworkForge",
                 }
-                or not ref.startswith("refs/heads/feature/")
+                or not ref.startswith("refs/heads/")
                 or data.get("deleted")
                 or data.get("sender", {}).get("login") != "markisrt4"
             ):
