@@ -76,15 +76,30 @@ def main() -> int:
     separator = arguments.index("--") if "--" in arguments else len(arguments)
     args = parser.parse_args(arguments[:separator])
     forwarded = arguments[separator + 1 :]
-    if forwarded and args.action not in {"check", "format", "fix", "test"}:
-        parser.error("Forwarded arguments require check, format, fix or test")
+    if forwarded and args.action not in {"check", "format", "fix", "types", "test"}:
+        parser.error("Forwarded arguments require check, format, fix, types or test")
     if (
         forwarded
         and args.action != "test"
         and any(item.startswith("-") for item in forwarded)
     ):
-        parser.error("Ruff forwarding accepts paths only")
+        parser.error("Ruff and mypy forwarding accepts paths only")
     root = args.repo.resolve()
+    if forwarded and args.action == "types":
+        for item in forwarded:
+            target = (root / item).resolve()
+            if (
+                not item
+                or Path(item).is_absolute()
+                or not target.is_relative_to(root)
+                or not (
+                    target.is_dir()
+                    or (target.is_file() and target.suffix in {".py", ".pyi"})
+                )
+            ):
+                parser.error(
+                    "Mypy targets must be Python files or directories inside the repository"
+                )
     if args.include_existing and not args.push:
         parser.error("--include-existing requires fix --push")
     if args.push:
@@ -514,7 +529,7 @@ def main() -> int:
         if command[:2] == ["ruff", "check"] and args.action != "fix":
             command[2:2] = ["--no-fix", "--no-fix-only"]
     if forwarded:
-        if args.action == "test":
+        if args.action in {"test", "types"}:
             plan[0].extend(forwarded)
         else:
             for command in plan:
