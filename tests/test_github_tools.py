@@ -72,7 +72,7 @@ def test_remote_mismatch(tmp_path: Path) -> None:
 
 
 def test_watch_status(tmp_path: Path) -> None:
-    with patch.object(github_tools.subprocess, "call", return_value=1) as call:
+    with patch.object(github_tools, "report_main", return_value=1) as call:
         assert (
             github_tools.main(
                 [
@@ -87,6 +87,5 @@ def test_watch_status(tmp_path: Path) -> None:
             == 1
         )
         call.assert_called_once_with(
-            ["gh", "run", "watch", "123", "-R", "owner/repo", "--exit-status"],
-            cwd=tmp_path,
+            ["--run", "123", "--target-repo", "owner/repo", "--watch", "--clipboard"]
         )
