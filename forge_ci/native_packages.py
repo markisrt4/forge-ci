@@ -57,9 +57,11 @@ def main() -> int:
                     str(prefix / "bin/python"),
                     "-I",
                     "-c",
-                    "import json, sys, sysconfig; "
-                    "print(json.dumps([list(sys.version_info[:2]), "
-                    "sysconfig.get_config_var('SOABI'), sysconfig.get_path('purelib')]))",
+                    (
+                        "import json, sys, sysconfig; "
+                        "print(json.dumps([list(sys.version_info[:2]), "
+                        "sysconfig.get_config_var('SOABI'), sysconfig.get_path('purelib')]))"
+                    ),
                 ],
                 text=True,
             )
