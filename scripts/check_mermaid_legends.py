@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import sys
 from collections.abc import Iterator
+from html.parser import HTMLParser
 from pathlib import Path
 
 EXCLUDED_PARTS = {
@@ -29,18 +30,38 @@ def iter_markdown(root: Path) -> Iterator[Path]:
         yield path
 
 
+class LegendParser(HTMLParser):
+    def __init__(self, legend_class: str) -> None:
+        super().__init__()
+        self.legend_class = legend_class
+        self.found = False
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if any(
+            name == "class" and self.legend_class in (value or "").split()
+            for name, value in attrs
+        ):
+            self.found = True
+
+
+def has_legend(text: str, legend_class: str) -> bool:
+    parser = LegendParser(legend_class)
+    parser.feed(text)
+    parser.close()
+    return parser.found
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path.cwd())
     parser.add_argument("--legend-class", required=True)
     args = parser.parse_args()
     root = args.root.resolve()
-    marker = f'class="{args.legend_class}"'
     missing = []
 
     for path in iter_markdown(root):
         text = path.read_text(encoding="utf-8")
-        if MERMAID_FENCE in text and marker not in text:
+        if MERMAID_FENCE in text and not has_legend(text, args.legend_class):
             missing.append(path.relative_to(root))
 
     if missing:
