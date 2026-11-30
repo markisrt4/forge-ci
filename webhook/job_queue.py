@@ -64,3 +64,9 @@ def finish(db: sqlite3.Connection, job_id: int, state: str) -> None:
     )
     if result.rowcount != 1:
         raise ValueError("Job is not running")
+
+
+def recover_interrupted(db: sqlite3.Connection) -> int:
+    """! @brief Mark interrupted jobs as errors while holding the exclusive worker lock."""
+    result = db.execute("UPDATE jobs SET state='error' WHERE state='running'")
+    return result.rowcount
