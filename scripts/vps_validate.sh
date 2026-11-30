@@ -27,8 +27,11 @@ git -C "$work/source" remote add origin "https://github.com/markisrt4/$repo.git"
 git -C "$work/source" -c core.hooksPath=/dev/null fetch --depth 1 --no-tags origin "$revision" || exit 2
 git -C "$work/source" -c core.hooksPath=/dev/null checkout --detach FETCH_HEAD || exit 2
 test "$(git -C "$work/source" rev-parse HEAD)" = "$revision" || exit 2
-image="localhost/forge-types-cache:${repo,,}"
-podman --cgroup-manager=cgroupfs image exists "$image" || exit 2
+image="localhost/forge-validation:${repo,,}"
+podman --cgroup-manager=cgroupfs image exists "$image" || {
+    echo "Missing provisioned validation image: $image" >&2
+    exit 2
+}
 image=$(podman --cgroup-manager=cgroupfs image inspect --format '{{.Id}}' "$image") || exit 2
 parent=$(cut -d: -f3 /proc/self/cgroup)
 [[ "$parent" == /system.slice/forge-ci-worker.service* ]] || exit 2
