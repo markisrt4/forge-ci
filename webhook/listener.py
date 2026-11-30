@@ -86,7 +86,7 @@ class Handler(BaseHTTPRequestHandler):
                         "inputs": {
                             "repository": repository.split("/", 1)[1],
                             "branch": ref.removeprefix("refs/heads/"),
-                            "apply": "false",
+                            "apply": "true",
                             "full_gate": "true",
                             "report_status": "true",
                             "expected_sha": sha,
