@@ -50,7 +50,7 @@ jobs:
               module_root=src/sdrforge ;;
             libMusicForge/main) module_root=src/musicforge ;;
             libNetworkForge/main) module_root=src/networkforge ;;
-            OpenRoadCode/master) module_root=apps/orcUi ;;
+            OpenRoadCode/master|OpenRoadCode/feature/navigation-upgrades) module_root=apps/orcUi ;;
             *) exit 1 ;;
           esac
           [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
