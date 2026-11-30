@@ -11,7 +11,8 @@ on:
       revision:
         type: string
         required: true
-permissions: {}
+permissions:
+  contents: read
 jobs:
   build:
     if: github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
@@ -23,6 +24,9 @@ jobs:
       REVISION: ${{ inputs.revision }}
       QUALITY_SKIP_DOXYGEN: '1'
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - name: Checkout exact revision
         run: |
           set -euo pipefail
@@ -48,9 +52,11 @@ jobs:
             libNetworkForge) bash ci/setup_quality_env.sh ;;
             *) bash scripts/setup_quality_env.sh ;;
           esac
+      - name: Provision shared Forge CI
+        uses: ./.github/actions/provision-quality
       - name: Build package
         working-directory: source
         run: |
           set -euo pipefail
           export PATH="$PWD/.venv-quality/bin:$PATH"
-          python -I -c 'from forge_ci.cli import main; raise SystemExit(main())' build
+          .venv-quality/bin/python -I -c 'from forge_ci.cli import main; raise SystemExit(main())' build
