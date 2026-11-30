@@ -10,8 +10,14 @@ import re
 import tokenize
 from pathlib import Path
 
+from forge_ci.mypy_ignore import preview_unused_ignores
+
 _DIAGNOSTIC = re.compile(
     r"^(.+?\.py):(\d+)(?::\d+)?: note: Use \"-> None\" if function does not return a value$"
+)
+
+_IGNORE_DIAGNOSTIC = re.compile(
+    r"^(.+?\.py):(\d+)(?::\d+)?: error: Unused \"type: ignore\" comment  \[unused-ignore\]$"
 )
 
 
@@ -82,21 +88,29 @@ def main() -> int:
     args = parser.parse_args()
     root = args.root.resolve()
     targets: dict[Path, set[int]] = {}
+    ignores: dict[Path, set[int]] = {}
     for line in args.log.read_text(encoding="utf-8").splitlines():
         match = _DIAGNOSTIC.match(line)
+        destination = targets
+        if match is None:
+            match = _IGNORE_DIAGNOSTIC.match(line)
+            destination = ignores
         if match is None:
             continue
         filename, number = match.groups()
         path = (root / filename).resolve()
         if path.is_relative_to(root) and path.is_file():
-            targets.setdefault(path, set()).add(int(number))
+            destination.setdefault(path, set()).add(int(number))
     total = 0
     modified = 0
-    for path, lines in sorted(targets.items()):
+    ignored = 0
+    for path in sorted(targets.keys() | ignores.keys()):
         with tokenize.open(path) as stream:
             source = stream.read()
-        updated, count = preview(source, lines)
-        if count:
+        updated, count = preview(source, targets.get(path, set()))
+        updated, removed = preview_unused_ignores(updated, ignores.get(path, set()))
+        ast.parse(updated, type_comments=True)
+        if count or removed:
             name = path.relative_to(root).as_posix()
             print(
                 "".join(
@@ -110,6 +124,7 @@ def main() -> int:
                 end="",
             )
             total += count
+            ignored += removed
             if args.apply:
                 raw = path.read_bytes()
                 encoding, _ = tokenize.detect_encoding(io.BytesIO(raw).readline)
@@ -120,6 +135,7 @@ def main() -> int:
                 path.write_bytes(updated.encode(encoding))
                 modified += 1
     print(f"Proposed return annotations: {total}")
+    print(f"Proposed unused-ignore removals: {ignored}")
     print(f"Source modifications: {modified}")
     return 0
 
