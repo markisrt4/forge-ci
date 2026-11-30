@@ -55,6 +55,8 @@ def main() -> int:
         "--fail-fast", action="store_true", help="Stop after the first failed stage"
     )
     parser.add_argument("--extra", action="append", default=[])
+    parser.add_argument("--static-only", action="store_true")
+    parser.add_argument("--suite", choices=("unit", "integration", "all"))
     parser.add_argument(
         "--push", action="store_true", help="Validate and publish corrections"
     )
@@ -87,6 +89,10 @@ def main() -> int:
     separator = arguments.index("--") if "--" in arguments else len(arguments)
     args = parser.parse_args(arguments[:separator])
     forwarded = arguments[separator + 1 :]
+    if args.static_only and args.action != "validate":
+        parser.error("--static-only requires validate")
+    if args.suite and args.action != "test":
+        parser.error("--suite requires test")
     if forwarded and args.action not in {"check", "format", "fix", "test"}:
         parser.error("Forwarded arguments require check, format, fix or test")
     if (
@@ -502,6 +508,8 @@ def main() -> int:
     elif args.action in {"validate", "fix"}:
         plan = [[sys.executable, "-I", "-m", "forge_ci.dependencies"]] if strict else []
         for stage in stages:
+            if args.static_only and stage in {"test", "build"}:
+                continue
             if stage == "docs":
                 plan.extend(docs)
             elif stage == "size":
@@ -540,8 +548,8 @@ def main() -> int:
                 command[-1:] = ["--", *forwarded]
     for command in plan:
         if command[:3] == [sys.executable, "-m", "pytest"]:
-            if discovery == "colocated" and not forwarded:
-                suites = discover(root)
+            if args.suite or (discovery == "colocated" and not forwarded):
+                suites = discover(root, args.suite or "all")
                 if not suites:
                     parser.error("No colocated test suites found")
                 command.extend(suites)
