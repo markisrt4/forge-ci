@@ -38,7 +38,9 @@ def main() -> int:
     arguments = sys.argv[1:]
     action_index = 2 if arguments[:1] == ["--repo"] else 0
     if arguments[action_index : action_index + 1] in (
-        ["open-pr"], ["watch-ci"], ["ci-logs"]
+        ["open-pr"],
+        ["watch-ci"],
+        ["ci-logs"],
     ):
         return github_main(arguments)
     parser = argparse.ArgumentParser(description=__doc__)
