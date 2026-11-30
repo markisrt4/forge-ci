@@ -59,7 +59,15 @@ jobs:
           digest=$(docker buildx imagetools inspect "$base_image" --format '{{json .Manifest}}' | jq -er '.digest')
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
           echo "Resolved base image: $base_image@$digest"
-          docker buildx build --load --platform linux/amd64 --build-arg BASE_IMAGE="$base_image@$digest" --build-arg SETUP="$setup" --cache-from "type=gha,scope=forge-types-$TARGET_REPO" --cache-to "type=gha,scope=forge-types-$TARGET_REPO,mode=max" -t "$image" -f - source <<'DOCKER'
+          context=source
+          if [[ "$TARGET_REPO" == OpenRoadCode ]]; then
+            # Application provisioning does not install the application itself.
+            # Keep every installer and dependency manifest in the build context.
+            context=dependency-context
+            mkdir "$context"
+            git -C source archive HEAD ci scripts requirements-dev.txt constraints-quality-linux.txt forge-ci.toml pyproject.toml | tar -x -C "$context"
+          fi
+          docker buildx build --load --platform linux/amd64 --build-arg BASE_IMAGE="$base_image@$digest" --build-arg SETUP="$setup" --cache-from "type=gha,scope=forge-types-$TARGET_REPO" --cache-to "type=gha,scope=forge-types-$TARGET_REPO,mode=max" -t "$image" -f - "$context" <<'DOCKER'
           ARG BASE_IMAGE
           FROM ${BASE_IMAGE}
           RUN apt-get update && apt-get install -y --no-install-recommends git curl build-essential ca-certificates && rm -rf /var/lib/apt/lists/*
