@@ -64,6 +64,17 @@ def fix_types(root: Path, paths: list[str], *, push: bool, android: bool) -> int
         ):
             raise ValueError("Branch must match its remote upstream")
         scopes = [(root / path).resolve() for path in paths]
+        authorized = [
+            os.fsdecode(name)
+            for name in git(root, "ls-files", "-z").split(b"\0")
+            if name
+            and (root / os.fsdecode(name)).suffix == ".py"
+            and (root / os.fsdecode(name)).is_file()
+            and (root / os.fsdecode(name)).resolve() == root / os.fsdecode(name)
+            and any((root / os.fsdecode(name)).is_relative_to(scope) for scope in scopes)
+        ]
+        if not authorized:
+            raise ValueError("No tracked Python files in requested scope")
         typing = [
             *commands("types", android=android)[0],
             "--strict", "--show-error-codes", "--no-pretty", "--no-color-output",
@@ -75,6 +86,8 @@ def fix_types(root: Path, paths: list[str], *, push: bool, android: bool) -> int
             diagnostics(before)
             log.write_text(before, encoding="utf-8")
             fixer = [sys.executable, "-m", "forge_ci.mypy_fix", "--root", str(root), "--log", str(log)]
+            for name in authorized:
+                fixer.extend(["--allow-file", name])
             run([*fixer, "--apply"])
             changed = tracked_changes(root)
             if not changed:
@@ -103,6 +116,8 @@ def fix_types(root: Path, paths: list[str], *, push: bool, android: bool) -> int
             if identity(root) != original or git(root, "diff", "--binary", "HEAD", "--") != corrected:
                 raise ValueError("Checkout changed during validation")
             changed = tracked_changes(root)
+            if any(name not in authorized for name in changed):
+                raise ValueError("Unexpected file in validated diff")
             git(root, "diff", "--check")
             if push:
                 git(root, "--literal-pathspecs", "add", "--", *changed)
