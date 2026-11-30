@@ -10,6 +10,7 @@ import re
 import tokenize
 from pathlib import Path
 
+from forge_ci.mypy_fixtures import preview_fixtures
 from forge_ci.mypy_ignore import preview_unused_ignores
 
 _DIAGNOSTIC = re.compile(
@@ -18,6 +19,12 @@ _DIAGNOSTIC = re.compile(
 
 _IGNORE_DIAGNOSTIC = re.compile(
     r"^(.+?\.py):(\d+)(?::\d+)?: error: Unused \"type: ignore\" comment  \[unused-ignore\]$"
+)
+
+
+_FIXTURE_DIAGNOSTIC = re.compile(
+    r"^(.+?\.py):(\d+)(?::\d+)?: error: Function is missing a type annotation"
+    r"(?: for one or more parameters)?  \[no-untyped-def\]$"
 )
 
 
@@ -93,12 +100,16 @@ def main() -> int:
     )
     targets: dict[Path, set[int]] = {}
     ignores: dict[Path, set[int]] = {}
+    fixtures: dict[Path, set[int]] = {}
     for line in args.log.read_text(encoding="utf-8").splitlines():
         match = _DIAGNOSTIC.match(line)
         destination = targets
         if match is None:
             match = _IGNORE_DIAGNOSTIC.match(line)
             destination = ignores
+        if match is None:
+            match = _FIXTURE_DIAGNOSTIC.match(line)
+            destination = fixtures
         if match is None:
             continue
         filename, number = match.groups()
@@ -113,13 +124,17 @@ def main() -> int:
     total = 0
     modified = 0
     ignored = 0
-    for path in sorted(targets.keys() | ignores.keys()):
+    fixture_count = 0
+    for path in sorted(targets.keys() | ignores.keys() | fixtures.keys()):
         with tokenize.open(path) as stream:
             source = stream.read()
         updated, count = preview(source, targets.get(path, set()))
         updated, removed = preview_unused_ignores(updated, ignores.get(path, set()))
+        added = 0
+        if path.name.startswith("test_") or path.name.endswith("_test.py"):
+            updated, added = preview_fixtures(updated, fixtures.get(path, set()))
         ast.parse(updated, type_comments=True)
-        if count or removed:
+        if count or removed or added:
             name = path.relative_to(root).as_posix()
             print(
                 "".join(
@@ -134,6 +149,7 @@ def main() -> int:
             )
             total += count
             ignored += removed
+            fixture_count += added
             if args.apply:
                 raw = path.read_bytes()
                 encoding, _ = tokenize.detect_encoding(io.BytesIO(raw).readline)
@@ -145,6 +161,7 @@ def main() -> int:
                 modified += 1
     print(f"Proposed return annotations: {total}")
     print(f"Proposed unused-ignore removals: {ignored}")
+    print(f"Proposed fixture annotations: {fixture_count}")
     print(f"Source modifications: {modified}")
     return 0
 
