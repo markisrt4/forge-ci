@@ -233,9 +233,17 @@ jobs:
       repository: ${{ inputs.repository }}
       branch: ${{ inputs.branch }}
       revision: ${{ needs.publish.outputs.revision || needs.quality.outputs.original }}
-  unit:
+  types:
     needs: [quality, publish, static]
     if: always() && !cancelled() && needs.static.result == 'success'
+    uses: ./.github/workflows/types-validation.yml
+    with:
+      repository: ${{ inputs.repository }}
+      branch: ${{ inputs.branch }}
+      revision: ${{ needs.publish.outputs.revision || needs.quality.outputs.original }}
+  unit:
+    needs: [quality, publish, static, types]
+    if: always() && !cancelled() && needs.static.result == 'success' && needs.types.result == 'success'
     uses: ./.github/workflows/unit-validation.yml
     with:
       repository: ${{ inputs.repository }}
