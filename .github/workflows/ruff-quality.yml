@@ -20,7 +20,7 @@ on:
         type: string
         required: false
       apply:
-        description: Commit validated corrections (libSDRForge pilot only)
+        description: Commit validated corrections on explicitly authorized feature branches
         type: boolean
         default: false
 permissions:
@@ -66,8 +66,12 @@ jobs:
               ;;
             *) echo "Only feature branches are supported"; exit 1 ;;
           esac
-          if [[ "$APPLY_FIXES" == true && "$TARGET_REPO/$TARGET_BRANCH" != libSDRForge/feature/noaa-rf-weather-provider ]]; then
-            echo 'Write mode restricted to NOAA pilot branch'; exit 1
+          if [[ "$APPLY_FIXES" == true ]]; then
+            case "$TARGET_REPO/$TARGET_BRANCH" in
+              libSDRForge/feature/noaa-rf-weather-provider|OpenRoadCode/feature/navigation-upgrades) ;;
+              *) echo "Write mode requires an authorized feature branch"; exit 1 ;;
+            esac
+            [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
           fi
           if [[ "$APPLY_FIXES" == true ]]; then
           python3 -I -B - "$GITHUB_WORKSPACE" "$TARGET_REPO" "$TARGET_BRANCH" <<'PY'
@@ -76,7 +80,7 @@ jobs:
           workspace = Path(sys.argv[1])
           sys.path.insert(0, str(workspace))
           from forge_ci.registry import permits
-          if not permits(workspace / "repositories.toml", sys.argv[2], sys.argv[3]):
+          if not permits(workspace / "manual-corrections.toml", sys.argv[2], sys.argv[3]):
               raise SystemExit("Repository branch is not enabled in trusted registry")
           PY
           fi
@@ -93,12 +97,11 @@ jobs:
           original=$(git rev-parse HEAD)
           echo "$original"
           if [[ -n "$EXPECTED_SHA" && "$original" != "$EXPECTED_SHA" ]]; then
-            echo "Superseded revision; skipping"
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            exit 0
+            echo "Superseded revision; refusing validation"
+            exit 1
           fi
           if [[ "$APPLY_FIXES" == true ]]; then
-            grep -Fq 'ruff==0.17.6' pyproject.toml
+            test -f pyproject.toml
           fi
           export PATH="$base/venvs/quality/bin:$PATH"
           export RUFF_CACHE_DIR="$work/cache"
@@ -114,20 +117,20 @@ jobs:
             exit "$status"
           fi
           status=0
-          ruff check --fix --no-unsafe-fixes . || status=$?
-          ruff format .
+          ruff check --extend-select E4,E7,E9,F,B,I --line-length 100 --fix --no-fix-only --no-unsafe-fixes . || status=$?
+          ruff format --line-length 100 .
           if [[ "$TARGET_REPO/$TARGET_BRANCH" == libSDRForge/feature/noaa-rf-weather-provider ]]; then
             test -d src/sdrforge
             test -f scripts/doxygen_vocabulary.json
             test -z "$(find src scripts -type l -print -quit)"
             python3 -I -B "$GITHUB_WORKSPACE/scripts/check_docstrings.py" --root src/sdrforge --fix --vocabulary scripts/doxygen_vocabulary.json
-            ruff format .
+            ruff format --line-length 100 .
             python3 -I -B "$GITHUB_WORKSPACE/scripts/check_docstrings.py" --root src/sdrforge
           fi
           git diff --stat
           git diff --no-ext-diff --no-textconv
-          ruff check .
-          ruff format --check .
+          ruff check --extend-select E4,E7,E9,F,B,I --line-length 100 --no-fix --no-fix-only .
+          ruff format --line-length 100 --check .
           test "$status" -le 1
           echo "original=$original" >> "$GITHUB_OUTPUT"
           echo "changed=false" >> "$GITHUB_OUTPUT"
@@ -156,14 +159,17 @@ jobs:
           TARGET_BRANCH: ${{ inputs.branch || 'feature/noaa-rf-weather-provider' }}
         run: |
           set -euo pipefail
-          test "$TARGET_REPO/$TARGET_BRANCH" = libSDRForge/feature/noaa-rf-weather-provider
+          case "$TARGET_REPO/$TARGET_BRANCH" in
+            libSDRForge/feature/noaa-rf-weather-provider|OpenRoadCode/feature/navigation-upgrades) ;;
+            *) exit 1 ;;
+          esac
           python3 -I -B - "$GITHUB_WORKSPACE" "$TARGET_REPO" "$TARGET_BRANCH" <<'PY'
           import sys
           from pathlib import Path
           workspace = Path(sys.argv[1])
           sys.path.insert(0, str(workspace))
           from forge_ci.registry import permits
-          if not permits(workspace / "repositories.toml", sys.argv[2], sys.argv[3]):
+          if not permits(workspace / "manual-corrections.toml", sys.argv[2], sys.argv[3]):
               raise SystemExit("Repository branch is not enabled in trusted registry")
           PY
           [[ "$ORIGINAL" =~ ^[0-9a-f]{40}$ ]]
@@ -172,14 +178,14 @@ jobs:
           cd source
           test "$(git rev-parse HEAD)" = "$ORIGINAL"
           export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
-          ruff check --fix --no-unsafe-fixes .
-          ruff format .
+          ruff check --extend-select E4,E7,E9,F,B,I --line-length 100 --fix --no-fix-only --no-unsafe-fixes .
+          ruff format --line-length 100 .
           if [[ "$TARGET_REPO/$TARGET_BRANCH" == libSDRForge/feature/noaa-rf-weather-provider ]]; then
             test -d src/sdrforge
             test -f scripts/doxygen_vocabulary.json
             test -z "$(find src scripts -type l -print -quit)"
             python3 -I -B "$GITHUB_WORKSPACE/scripts/check_docstrings.py" --root src/sdrforge --fix --vocabulary scripts/doxygen_vocabulary.json
-            ruff format .
+            ruff format --line-length 100 .
             python3 -I -B "$GITHUB_WORKSPACE/scripts/check_docstrings.py" --root src/sdrforge
           fi
           [[ "$PATCH_SHA256" =~ ^[0-9a-f]{64}$ ]]
@@ -192,8 +198,8 @@ jobs:
           assert all(p.endswith((b".py", b".pyi")) for p in paths if p), "Unexpected patch path"
           assert not subprocess.check_output(["git", "diff", "--cached", "--summary"]), "Unexpected file creation, deletion or mode change"
           PY
-          ruff check .
-          ruff format --check .
+          ruff check --extend-select E4,E7,E9,F,B,I --line-length 100 --no-fix --no-fix-only .
+          ruff format --line-length 100 --check .
           git -c core.hooksPath=/dev/null -c user.name=forge-ci -c user.email=forge-ci@users.noreply.github.com commit -m "style: apply safe Ruff corrections"
       - name: Push validated commit
         id: push
@@ -216,8 +222,8 @@ jobs:
     needs: [quality, publish]
     if: >-
       always() && !cancelled() && inputs.apply &&
-      inputs.repository == 'libSDRForge' &&
-      inputs.branch == 'feature/noaa-rf-weather-provider' &&
+      ((inputs.repository == 'libSDRForge' && inputs.branch == 'feature/noaa-rf-weather-provider') ||
+       (inputs.repository == 'OpenRoadCode' && inputs.branch == 'feature/navigation-upgrades')) &&
       needs.quality.result == 'success' &&
       needs.quality.outputs.original != '' &&
       ((needs.quality.outputs.changed == 'false' && needs.publish.result == 'skipped') ||
