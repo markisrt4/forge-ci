@@ -48,7 +48,7 @@ jobs:
           case "$TARGET_REPO/$TARGET_BRANCH" in
             libSDRForge/main|libMusicForge/main) setup=scripts/setup_quality_env.sh; python=3.13 ;;
             libNetworkForge/main) setup=ci/setup_quality_env.sh; python=3.13 ;;
-            OpenRoadCode/master) setup=ci/setup_quality_env.sh; python=3.12 ;;
+            OpenRoadCode/master|OpenRoadCode/feature/navigation-upgrades) setup=ci/setup_quality_env.sh; python=3.12 ;;
             *) exit 1 ;;
           esac
           [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
@@ -130,7 +130,7 @@ jobs:
         run: |
           set -euo pipefail
           case "$TARGET_REPO/$TARGET_BRANCH" in
-            libSDRForge/main|libMusicForge/main|libNetworkForge/main|OpenRoadCode/master) ;;
+            libSDRForge/main|libMusicForge/main|libNetworkForge/main|OpenRoadCode/master|OpenRoadCode/feature/navigation-upgrades) ;;
             *) exit 1 ;;
           esac
           [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
