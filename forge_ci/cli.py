@@ -47,9 +47,12 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     parser.add_argument("--extra", action="append", default=[])
-    parser.add_argument("--push", action="store_true", help="Validate and publish corrections")
     parser.add_argument(
-        "--include-existing", action="store_true",
+        "--push", action="store_true", help="Validate and publish corrections"
+    )
+    parser.add_argument(
+        "--include-existing",
+        action="store_true",
         help="Include existing unstaged tracked changes in validated publication",
     )
     parser.add_argument(
@@ -667,5 +670,8 @@ def main() -> int:
             log.seek(0)
             summary = b"".join(line for line in log if b" PASSED " not in line)
             if not copy(summary):
-                print("Clipboard unavailable; diagnostic output remains available.", file=sys.stderr)
+                print(
+                    "Clipboard unavailable; diagnostic output remains available.",
+                    file=sys.stderr,
+                )
     return status
