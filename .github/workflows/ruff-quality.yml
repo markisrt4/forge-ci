@@ -184,11 +184,12 @@ jobs:
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
   publish:
-    needs: [authorize, quality, static, types, unit, build]
+    needs: [authorize, quality, static, types, unit, build, specialized]
     if: >-
       always() && !cancelled() && needs.authorize.result == 'success' &&
       needs.quality.result == 'success' && needs.static.result == 'success' &&
       needs.types.result == 'success' && needs.unit.result == 'success' &&
+      needs.specialized.result == 'success' &&
       ((inputs.repository == 'OpenRoadCode' && needs.build.result == 'skipped') ||
        (inputs.repository != 'OpenRoadCode' && needs.build.result == 'success')) &&
       needs.authorize.outputs.apply == 'true' && needs.quality.outputs.changed == 'true' && github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
@@ -312,8 +313,19 @@ jobs:
       branch: ${{ inputs.branch }}
       revision: ${{ needs.quality.outputs.original }}
       patch_sha256: ${{ needs.quality.outputs.patch_sha256 }}
+  specialized:
+    needs: quality
+    if: >-
+      always() && !cancelled() && (inputs.apply || inputs.full_gate) &&
+      needs.quality.outputs.original != ''
+    uses: ./.github/workflows/specialized-validation.yml
+    with:
+      repository: ${{ inputs.repository }}
+      branch: ${{ inputs.branch }}
+      revision: ${{ needs.quality.outputs.original }}
+      patch_sha256: ${{ needs.quality.outputs.patch_sha256 }}
   gate:
-    needs: [quality, publish, static, types, unit, build]
+    needs: [quality, publish, static, types, unit, build, specialized]
     if: always() && !cancelled() && (inputs.apply || inputs.full_gate)
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -329,6 +341,7 @@ jobs:
       TYPES: ${{ needs.types.result }}
       UNIT: ${{ needs.unit.result }}
       BUILD: ${{ needs.build.result }}
+      SPECIALIZED: ${{ needs.specialized.result }}
     steps:
       - name: Require all applicable validation jobs
         run: |
@@ -343,6 +356,7 @@ jobs:
           test "$STATIC" = success
           test "$TYPES" = success
           test "$UNIT" = success
+          test "$SPECIALIZED" = success
           if [[ "$CHANGED" == true ]]; then
             test "$PUBLISH" = success
           else
@@ -355,7 +369,7 @@ jobs:
             test "$BUILD" = success
           fi
   report:
-    needs: [quality, publish, static, types, unit, build, gate]
+    needs: [quality, publish, static, types, unit, build, specialized, gate]
     if: >-
       always() && !cancelled() && (inputs.apply || (inputs.report_status && inputs.full_gate)) &&
       github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
