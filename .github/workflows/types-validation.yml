@@ -1,4 +1,4 @@
-name: Isolated strict mypy
+name: Hosted strict mypy
 on:
   workflow_dispatch:
     inputs:
@@ -18,114 +18,17 @@ concurrency:
   group: types-${{ inputs.repository }}-${{ inputs.branch }}
   cancel-in-progress: false
 jobs:
-  prepare:
+  validate:
     if: github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-    outputs:
-      image_id: ${{ steps.image.outputs.image_id }}
+    timeout-minutes: 20
     env:
       TARGET_REPO: ${{ inputs.repository }}
       TARGET_BRANCH: ${{ inputs.branch }}
       REVISION: ${{ inputs.revision }}
+      QUALITY_SKIP_DOXYGEN: '1'
     steps:
-      - uses: docker/setup-buildx-action@v4
-      - name: Expose hosted cache runtime
-        uses: actions/github-script@v8
-        with:
-          script: |
-            for (const key of ['ACTIONS_RUNTIME_TOKEN', 'ACTIONS_RESULTS_URL']) {
-              const value = process.env[key];
-              if (!value) throw new Error(`Missing ${key}`);
-              core.setSecret(value);
-              core.exportVariable(key, value);
-            }
-      - name: Prepare dependency image on hosted runner
-        id: image
-        shell: bash
-        run: |
-          set -euo pipefail
-          case "$TARGET_REPO/$TARGET_BRANCH" in
-            libSDRForge/main|libMusicForge/main) setup=scripts/setup_quality_env.sh; python=3.13 ;;
-            libNetworkForge/main) setup=ci/setup_quality_env.sh; python=3.13 ;;
-            OpenRoadCode/master|OpenRoadCode/feature/navigation-upgrades) setup=ci/setup_quality_env.sh; python=3.12 ;;
-            *) exit 1 ;;
-          esac
-          [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
-          git clone --depth 1 --single-branch --branch "$TARGET_BRANCH" -- "https://github.com/markisrt4/$TARGET_REPO.git" source
-          test "$(git -C source rev-parse HEAD)" = "$REVISION"
-          image="localhost/forge-types:$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          base_image="python:$python-slim"
-          digest=$(docker buildx imagetools inspect "$base_image" --format '{{json .Manifest}}' | jq -er '.digest')
-          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
-          echo "Resolved base image: $base_image@$digest"
-          context=source
-          if [[ "$TARGET_REPO" == OpenRoadCode ]]; then
-            # Application provisioning does not install the application itself.
-            # Keep every installer and dependency manifest in the build context.
-            context=dependency-context
-            mkdir "$context"
-            git -C source archive HEAD ci scripts requirements-dev.txt constraints-quality-linux.txt forge-ci.toml pyproject.toml forge-ci-exceptions.toml | tar -x -C "$context"
-            # Bootstrap validates the configured source directory even for setup-tools.
-            mkdir -p "$context/apps/orcUi"
-          fi
-          docker buildx build --load --platform linux/amd64 --build-arg BASE_IMAGE="$base_image@$digest" --build-arg SETUP="$setup" --cache-from "type=gha,scope=forge-types-$TARGET_REPO" --cache-to "type=gha,scope=forge-types-$TARGET_REPO,mode=max" -t "$image" -f - "$context" <<'DOCKER'
-          ARG BASE_IMAGE=python:3.12-slim
-          FROM ${BASE_IMAGE}
-          RUN apt-get update && apt-get install -y --no-install-recommends git curl build-essential ca-certificates && rm -rf /var/lib/apt/lists/*
-          ARG SETUP
-          RUN --mount=type=bind,target=/source,rw cd /source && QUALITY_SKIP_DOXYGEN=1 bash "$SETUP" && mv .venv-quality /opt/quality && /opt/quality/bin/python -I -m mypy --version
-          DOCKER
-          docker run --rm --network none --entrypoint /opt/quality/bin/python "$image" -I -c 'import importlib.metadata as m; assert m.version("mypy") == "2.4.1"'
-          # Docker may report an OCI index ID; Podman loads the archive config ID.
-          docker save "$image" > types-image.tar
-          image_id=$(python3 -c 'import hashlib,json,tarfile; t=tarfile.open("types-image.tar"); m=json.load(t.extractfile("manifest.json")); assert len(m)==1; print("sha256:"+hashlib.sha256(t.extractfile(m[0]["Config"]).read()).hexdigest())')
-          [[ "$image_id" =~ ^sha256:[0-9a-f]{64}$ ]]
-          echo "image_id=$image_id" >> "$GITHUB_OUTPUT"
-          echo "Prepared immutable image: $image_id"
-          gzip -1 types-image.tar
-          sha256sum types-image.tar.gz > SHA256SUMS
-      - uses: actions/upload-artifact@v6
-        with:
-          name: types-image
-          path: |
-            types-image.tar.gz
-            SHA256SUMS
-          retention-days: 1
-          compression-level: 0
-  validate:
-    needs: prepare
-    if: github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
-    runs-on: [self-hosted, linux, x64, forge-quality]
-    timeout-minutes: 15
-    env:
-      TARGET_REPO: ${{ inputs.repository }}
-      TARGET_BRANCH: ${{ inputs.branch }}
-      REVISION: ${{ inputs.revision }}
-    steps:
-      - name: Check local immutable image
-        id: local_image
-        shell: bash
-        env:
-          IMAGE_ID: ${{ needs.prepare.outputs.image_id }}
-        run: |
-          set -euo pipefail
-          [[ "$IMAGE_ID" =~ ^sha256:[0-9a-f]{64}$ ]]
-          if podman --cgroup-manager=cgroupfs image exists "${IMAGE_ID#sha256:}"; then
-            echo 'hit=true' >> "$GITHUB_OUTPUT"
-            echo "VPS image cache hit: $IMAGE_ID"
-          else
-            echo 'hit=false' >> "$GITHUB_OUTPUT"
-            echo "VPS image cache miss: $IMAGE_ID"
-          fi
-      - uses: actions/download-artifact@v7
-        if: steps.local_image.outputs.hit != 'true'
-        with:
-          name: types-image
-          path: types-image
-      - name: Validate exact revision offline
-        env:
-          IMAGE_ID: ${{ needs.prepare.outputs.image_id }}
+      - name: Checkout exact supported revision
         shell: bash
         run: |
           set -euo pipefail
@@ -134,47 +37,24 @@ jobs:
             *) exit 1 ;;
           esac
           [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
-          base=/mnt/HC_Volume_102785261/forge-ci
-          mountpoint -q /mnt/HC_Volume_102785261
-          work=$(mktemp -d "$base/work/types.XXXXXX")
-          [[ "$IMAGE_ID" =~ ^sha256:[0-9a-f]{64}$ ]]
-          image="${IMAGE_ID#sha256:}"
-          cache_tag="localhost/forge-types-cache:$TARGET_REPO"
-          cache_tag=${cache_tag,,}
-          trap 'rm -rf -- "$work" types-image' EXIT
-          git -c core.hooksPath=/dev/null clone --depth 1 --single-branch --branch "$TARGET_BRANCH" -- "https://github.com/markisrt4/$TARGET_REPO.git" "$work/source"
-          test "$(git -C "$work/source" rev-parse HEAD)" = "$REVISION"
-          if ! podman --cgroup-manager=cgroupfs image exists "$image"; then
-            (cd types-image && sha256sum -c SHA256SUMS && podman --cgroup-manager=cgroupfs load -i types-image.tar.gz)
-          fi
-          test "$(podman --cgroup-manager=cgroupfs image inspect --format '{{.Id}}' "$image" | sed 's/^sha256://')" = "${image#sha256:}"
-          # Keep the container below the system service's delegated cgroup.
-          parent=/system.slice/actions.runner.markisrt4-forge-ci.mrtechforge-vps.service
-          current=$(cut -d: -f3 /proc/self/cgroup)
-          [[ "$current" == "$parent/"* ]]
-          test "$(cat "/sys/fs/cgroup$parent/memory.max")" = 536870912
-          test "$(cat "/sys/fs/cgroup$parent/cpu.max")" = "100000 100000"
-          podman --cgroup-manager=cgroupfs image exists "$image"
-          name="forge-types-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          trap 'podman --cgroup-manager=cgroupfs rm -f "$name" >/dev/null 2>&1 || true; rm -rf -- "$work" types-image' EXIT
-          podman --cgroup-manager=cgroupfs run --detach --name "$name" --pull=never --network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges --pids-limit=64 --memory=192m --cpus=0.5 --cgroup-parent="$parent" --userns=keep-id --volume "$work/source:/source:ro" --workdir /source --entrypoint /opt/quality/bin/python "$image" -I -B -c 'import time; time.sleep(30)'
-          pid=$(podman --cgroup-manager=cgroupfs inspect --format '{{.State.Pid}}' "$name")
-          actual=$(cut -d: -f3 "/proc/$pid/cgroup")
-          echo "Container cgroup: $actual"
-          [[ "$actual" == "$parent/"* ]]
-          podman --cgroup-manager=cgroupfs rm -f "$name"
-          token=$(cat /proc/sys/kernel/random/uuid)
-          echo "::stop-commands::$token"
-          status=0
-          podman --cgroup-manager=cgroupfs run --rm --name "$name" --pull=never --network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges --pids-limit=64 --memory=192m --cpus=0.5 --cgroup-parent="$parent" --userns=keep-id --volume "$work/source:/source:ro" --workdir /source --entrypoint /opt/quality/bin/python "$image" -I -B -m mypy --strict --cache-dir=/dev/null || status=$?
-          echo "::$token::"
-          if [[ "$status" == 0 ]]; then
-            previous=$(podman --cgroup-manager=cgroupfs image inspect --format '{{.Id}}' "$cache_tag" 2>/dev/null || true)
-            podman --cgroup-manager=cgroupfs tag "$image" "$cache_tag"
-            run_tag="localhost/forge-types:$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-            podman --cgroup-manager=cgroupfs untag "$image" "$run_tag" 2>/dev/null || true
-            if [[ -n "$previous" && "${previous#sha256:}" != "${image#sha256:}" ]]; then
-              podman --cgroup-manager=cgroupfs rmi "$previous" || true
-            fi
-          fi
-          exit "$status"
+          git -c core.hooksPath=/dev/null clone --depth 1 --single-branch --branch "$TARGET_BRANCH" -- "https://github.com/markisrt4/$TARGET_REPO.git" source
+          test "$(git -C source rev-parse HEAD)" = "$REVISION"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ inputs.repository == 'OpenRoadCode' && '3.12' || '3.13' }}
+      - name: Install pinned quality environment
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$TARGET_REPO" in
+            OpenRoadCode|libNetworkForge) bash ci/setup_quality_env.sh ;;
+            libSDRForge|libMusicForge) bash scripts/setup_quality_env.sh ;;
+          esac
+      - name: Strict mypy
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          .venv-quality/bin/python -I -c 'import importlib.metadata as m; assert m.version("mypy") == "2.4.1"'
+          .venv-quality/bin/python -I -m mypy --strict --cache-dir=/dev/null
