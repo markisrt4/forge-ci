@@ -133,7 +133,14 @@ def main(arguments: list[str] | None = None) -> int:
         repo = args.target_repo or repository(root)
         if args.action == "watch-ci":
             return report_main(
-                ["--run", str(args.run_id), "--target-repo", repo, "--watch", "--clipboard"]
+                [
+                    "--run",
+                    str(args.run_id),
+                    "--target-repo",
+                    repo,
+                    "--watch",
+                    "--clipboard",
+                ]
             )
         result = subprocess.run(
             ["gh", "run", "view", str(args.run_id), "-R", repo, "--log-failed"],
