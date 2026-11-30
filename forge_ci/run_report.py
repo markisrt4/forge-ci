@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import tempfile
@@ -23,6 +24,11 @@ TIMESTAMP = re.compile(r"^\d{4}-\d\d-\d\dT\S+\s+")
 def sanitize(value: str) -> str:
     """Remove terminal controls and common credential patterns."""
     value = ANSI.sub("", value)
+    for key, secret in os.environ.items():
+        if len(secret) >= 8 and re.search(r"(?i)token|password|secret|api_key", key):
+            value = value.replace(secret, "[REDACTED]")
+    value = re.sub(r"(?i)bearer\s+[^\s]+", "[REDACTED]", value)
+    value = re.sub(r"https?://[^/\s@]+@", "https://[REDACTED]@", value)
     value = SECRET.sub("[REDACTED]", value)
     return "".join(c for c in value if c in "\n\t" or c.isprintable())
 
@@ -55,7 +61,9 @@ def collect(repo: str, run_id: int) -> tuple[dict[str, Any], list[dict[str, Any]
         }:
             continue
         name = sanitize(job["name"])
-        if name in {"gate", "report", "summary"}:
+        if name == "summary":
+            continue
+        if name in {"gate", "report"} and errors:
             continue
         failed = [
             s["name"] for s in job.get("steps", []) if s["conclusion"] == "failure"
@@ -105,6 +113,7 @@ def write_report(
                 sanitize(run["displayTitle"]),
                 f"Result: {run['conclusion'] or run['status']}",
                 sanitize(run["url"]),
+                f"Unique diagnostic entries: {len(errors)}",
                 "",
                 *(f"{j['conclusion'] or 'pending':12} {j['name']}" for j in jobs),
             ]
@@ -114,7 +123,11 @@ def write_report(
     diagnostics = (
         "\n".join(f"[{', '.join(e['jobs'])}] {e['message']}" for e in errors) + "\n"
     )
-    diagnostics = diagnostics if errors else "No errors detected.\n"
+    if not errors:
+        diagnostics = (
+            "No errors detected.\n" if run["conclusion"] == "success"
+            else "No actionable diagnostics available.\n"
+        )
     (directory / "summary.txt").write_text(summary, encoding="utf-8")
     (directory / "summary.md").write_text(
         "## Forge CI validation\n\n````\n" + summary.replace("`", "'") + "````\n",
