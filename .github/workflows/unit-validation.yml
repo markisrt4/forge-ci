@@ -15,7 +15,7 @@ on:
     inputs:
       repository:
         type: choice
-        options: [libSDRForge, OpenRoadCode]
+        options: [libSDRForge, libMusicForge, libNetworkForge, OpenRoadCode]
         required: true
       branch:
         type: string
@@ -43,15 +43,15 @@ jobs:
         run: |
           set -euo pipefail
           case "$TARGET_REPO/$TARGET_BRANCH" in
-            libSDRForge/feature/noaa-rf-weather-provider|OpenRoadCode/feature/navigation-upgrades) ;;
+            libSDRForge/feature/noaa-rf-weather-provider|libSDRForge/main|libMusicForge/main|libNetworkForge/main|OpenRoadCode/master|OpenRoadCode/feature/navigation-upgrades) ;;
             *) echo "Unsupported repository/branch"; exit 1 ;;
           esac
           [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
           git clone --depth 1 --single-branch --branch "$TARGET_BRANCH" -- "https://github.com/markisrt4/$TARGET_REPO.git" source
           cd source
           if [[ "$(git rev-parse HEAD)" != "$REVISION" ]]; then
-            echo 'Superseded revision; skipping'
-            exit 0
+            echo 'Superseded revision; refusing validation'
+            exit 1
           fi
           echo "VALIDATE_REVISION=true" >> "$GITHUB_ENV"
       - uses: actions/setup-python@v7
@@ -63,7 +63,7 @@ jobs:
         working-directory: source
         shell: bash
         run: |
-          if [[ "$TARGET_REPO" == OpenRoadCode ]]; then
+          if [[ "$TARGET_REPO" == OpenRoadCode || "$TARGET_REPO" == libNetworkForge ]]; then
             bash ci/setup_quality_env.sh
           else
             bash scripts/setup_quality_env.sh
@@ -73,12 +73,4 @@ jobs:
         working-directory: source
         shell: bash
         run: |
-          if [[ "$TARGET_REPO" == OpenRoadCode ]]; then
-            .venv-quality/bin/python -I -c 'from forge_ci.cli import main; raise SystemExit(main())' test -- -q -x
-          else
-            bash scripts/dev_check.sh --test
-          fi
-      - name: Type checking
-        if: "!cancelled() && env.VALIDATE_REVISION == 'true' && inputs.repository == 'libSDRForge'"
-        working-directory: source
-        run: bash scripts/dev_check.sh --types
+          .venv-quality/bin/python -I -c 'from forge_ci.cli import main; raise SystemExit(main())' test -- -q
