@@ -36,7 +36,9 @@ def snapshot(root: Path) -> tuple[bytes, bytes]:
     return changes, git(root, "diff", "--binary", "HEAD", "--")
 
 
-def publish(root: Path, *, include_existing: bool = False) -> int:
+def publish(
+    root: Path, *, include_existing: bool = False, fail_fast: bool = False
+) -> int:
     """Correct, validate and publish to the configured upstream."""
     try:
         original = identity(root)
@@ -56,6 +58,8 @@ def publish(root: Path, *, include_existing: bool = False) -> int:
         if remote == "." or not target.startswith("refs/heads/"):
             raise ValueError("A remote branch upstream is required")
         base = [sys.executable, "-m", "forge_ci", "--repo", str(root)]
+        if fail_fast:
+            base.append("--fail-fast")
         for action in ("fix", "validate"):
             result = subprocess.run([*base, action], cwd=root, check=False)
             if result.returncode:
