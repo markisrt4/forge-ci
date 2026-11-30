@@ -55,8 +55,11 @@ def test_publish_requires_all_validation_jobs():
     """Guard the actual workflow dependency graph and success conditions."""
     workflow = WORKFLOW.read_text()
     publish = workflow.split("  publish:\n", 1)[1].split("    runs-on:", 1)[0]
-    assert "needs: [authorize, quality, static, types, unit, build]" in publish
-    for job in ("authorize", "quality", "static", "types", "unit"):
+    assert (
+        "needs: [authorize, quality, static, types, unit, build, specialized]"
+        in publish
+    )
+    for job in ("authorize", "quality", "static", "types", "unit", "specialized"):
         assert f"needs.{job}.result == 'success'" in publish
     assert "needs.build.result == 'success'" in publish
     assert (
