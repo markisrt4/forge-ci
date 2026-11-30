@@ -57,6 +57,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v7
         with:
           name: forge-ci-wheel-${{ github.sha }}
@@ -124,3 +127,12 @@ jobs:
           done
           (cd "$work" && sha256sum -c SHA256SUMS)
           printf 'Verified public distribution: %s\n' "$tag" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Synchronize registered version pins
+        env:
+          GH_TOKEN: ${{ secrets.FORGE_RELEASE_TOKEN }}
+        run: |
+          set -euo pipefail
+          version=$(python3 -I -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          test -f "dist/forge_ci-$version-py3-none-any.whl"
+          bash scripts/sync_release_pins.sh "$version"
