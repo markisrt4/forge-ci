@@ -46,11 +46,11 @@ jobs:
         run: |
           set -euo pipefail
           case "$TARGET_REPO/$TARGET_BRANCH" in
-            libSDRForge/feature/noaa-rf-weather-provider|libSDRForge/main)
+            libSDRForge/feature/*|libSDRForge/main)
               module_root=src/sdrforge ;;
-            libMusicForge/main) module_root=src/musicforge ;;
-            libNetworkForge/main) module_root=src/networkforge ;;
-            OpenRoadCode/master|OpenRoadCode/feature/navigation-upgrades) module_root=apps/orcUi ;;
+            libMusicForge/main|libMusicForge/feature/*) module_root=src/musicforge ;;
+            libNetworkForge/main|libNetworkForge/feature/*) module_root=src/networkforge ;;
+            OpenRoadCode/master|OpenRoadCode/feature/*) module_root=apps/orcUi ;;
             *) exit 1 ;;
           esac
           [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
@@ -94,7 +94,7 @@ jobs:
             *)
               run_validator /engine/forge_ci/interface_docs.py --root /source ;;
           esac
-          if [[ "$TARGET_BRANCH" != feature/noaa-rf-weather-provider ]]; then
+          if true; then
             run_validator /engine/scripts/check_markdown_links.py --root /source
             run_validator /engine/scripts/check_mermaid_legends.py --root /source --legend-class forge-diagram-legend
             size_args=(--root "$module_root" --max-lines 500)
