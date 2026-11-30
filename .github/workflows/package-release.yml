@@ -31,9 +31,12 @@ jobs:
         run: |
           python -I -c 'import forge_ci, forge_ci_engine.check_docstrings'
           forge-ci --help
+          python -I -m forge_ci.provision --help
+          python -I -m forge_ci.native_packages --help
+          python -I -c 'from importlib.resources import files; assert files("forge_ci_engine").joinpath("install_quality_doxygen.sh").is_file()'
       - name: Record package digest
         run: |
-          bash -n scripts/bootstrap_quality.sh
+          bash -n scripts/bootstrap_quality.sh scripts/install_quality_doxygen.sh
           cp scripts/bootstrap_quality.sh dist/
           cd dist
           sha256sum *.whl bootstrap_quality.sh > SHA256SUMS
