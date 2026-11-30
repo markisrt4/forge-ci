@@ -43,4 +43,3 @@ class ClipboardTest(unittest.TestCase):
             self.assertTrue(copy(b"log"))
             terminal.assert_called_once_with("/dev/tty", "wb")
             terminal().write.assert_called_once_with(b"\x1b]52;c;bG9n\x07")
-
