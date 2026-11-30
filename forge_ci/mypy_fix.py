@@ -85,8 +85,12 @@ def main() -> int:
     parser.add_argument("--root", type=Path, default=Path.cwd())
     parser.add_argument("--log", type=Path, required=True)
     parser.add_argument("--apply", action="store_true")
+    parser.add_argument("--allow-file", action="append", default=None)
     args = parser.parse_args()
     root = args.root.resolve()
+    allowed = (
+        None if args.allow_file is None else {root / name for name in args.allow_file}
+    )
     targets: dict[Path, set[int]] = {}
     ignores: dict[Path, set[int]] = {}
     for line in args.log.read_text(encoding="utf-8").splitlines():
@@ -99,7 +103,12 @@ def main() -> int:
             continue
         filename, number = match.groups()
         path = (root / filename).resolve()
-        if path.is_relative_to(root) and path.is_file():
+        if (
+            path.is_relative_to(root)
+            and path.is_file()
+            and not (root / filename).is_symlink()
+            and (allowed is None or path in allowed)
+        ):
             destination.setdefault(path, set()).add(int(number))
     total = 0
     modified = 0
