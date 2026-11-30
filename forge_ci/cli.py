@@ -29,6 +29,7 @@ from forge_ci.policy import (
     TOOL_VERSIONS,
     missing_stages,
 )
+from forge_ci.publish import publish
 from forge_ci.python_adapter import commands
 from forge_ci.test_discovery import discover
 
@@ -46,6 +47,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     parser.add_argument("--extra", action="append", default=[])
+    parser.add_argument("--push", action="store_true", help="Validate and publish corrections")
     parser.add_argument(
         "action",
         choices=(
@@ -79,6 +81,10 @@ def main() -> int:
     ):
         parser.error("Ruff forwarding accepts paths only")
     root = args.repo.resolve()
+    if args.push:
+        if args.action != "fix" or forwarded or args.extra:
+            parser.error("--push requires fix without extra or forwarded arguments")
+        return publish(root)
     if args.action == "init":
         if args.extra or not (root / "pyproject.toml").is_file():
             parser.error("init requires a Python project and no dependency extras")
