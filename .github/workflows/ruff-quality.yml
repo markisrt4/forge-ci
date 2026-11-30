@@ -415,3 +415,40 @@ jobs:
             -f description="Ruff: $QUALITY_RESULT; static: $STATIC_RESULT; types: $TYPES_RESULT; unit: $UNIT_RESULT; build: $BUILD_RESULT" \
             -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           test "$state" = success
+
+  summary:
+    needs: [authorize, quality, static, types, unit, build, specialized, publish, gate, report]
+    if: always() && !cancelled() && github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Collect validation report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VALIDATION_RESULT: ${{ needs.gate.result }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from forge_ci.run_report import collect, write_report
+
+          run, errors = collect(os.environ["GITHUB_REPOSITORY"], int(os.environ["GITHUB_RUN_ID"]))
+          run["conclusion"] = os.environ["VALIDATION_RESULT"]
+          run["jobs"] = [job for job in run["jobs"] if job["name"] != "summary"]
+          write_report(Path("forge-ci-report"), run, errors)
+          PY
+          cat forge-ci-report/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload consolidated report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: forge-ci-report
+          path: forge-ci-report/
+          if-no-files-found: error
