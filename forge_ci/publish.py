@@ -47,7 +47,7 @@ def publish(root: Path) -> int:
         target = os.fsdecode(git(root, "config", "--get", f"branch.{branch}.merge").strip())
         if remote == "." or not target.startswith("refs/heads/"):
             raise ValueError("A remote branch upstream is required")
-        base = [sys.executable, "-m", "forge_ci.cli", "--repo", str(root)]
+        base = [sys.executable, "-m", "forge_ci", "--repo", str(root)]
         for action in ("fix", "validate"):
             result = subprocess.run([*base, action], cwd=root, check=False)
             if result.returncode:
