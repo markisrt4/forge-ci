@@ -26,8 +26,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: unit-${{ inputs.repository }}-${{ inputs.branch }}
-  cancel-in-progress: true
+  group: unit-${{ inputs.repository }}-${{ inputs.branch }}-${{ inputs.revision }}
+  cancel-in-progress: false
 jobs:
   validate:
     if: github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
