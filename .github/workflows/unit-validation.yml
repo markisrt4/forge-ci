@@ -23,7 +23,8 @@ on:
       revision:
         type: string
         required: true
-permissions: {}
+permissions:
+  contents: read
 concurrency:
   group: unit-${{ inputs.repository }}-${{ inputs.branch }}
   cancel-in-progress: true
@@ -38,6 +39,9 @@ jobs:
       REVISION: ${{ inputs.revision }}
       QUALITY_SKIP_DOXYGEN: '1'
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - name: Checkout exact supported revision
         shell: bash
         run: |
@@ -72,6 +76,8 @@ jobs:
           else
             bash scripts/setup_quality_env.sh
           fi
+      - name: Provision shared Forge CI
+        uses: ./.github/actions/provision-quality
       - name: Unit tests
         if: env.VALIDATE_REVISION == 'true'
         working-directory: source
