@@ -8,7 +8,11 @@ from forge_ci.test_discovery import discover
 
 
 def test_suite_categories(tmp_path: Path) -> None:
-    for directory in ("app/unit_test", "app/integration_test", ".venv-quality/unit_test"):
+    for directory in (
+        "app/unit_test",
+        "app/integration_test",
+        ".venv-quality/unit_test",
+    ):
         target = tmp_path / directory
         target.mkdir(parents=True)
         (target / "test_example.py").touch()
