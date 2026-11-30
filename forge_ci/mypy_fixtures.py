@@ -29,21 +29,23 @@ def preview_fixtures(source: str, lines: set[int]) -> tuple[str, int]:
         for alias in node.names
         if alias.asname is None
     }
-    bound = {
-        node.id for node in ast.walk(tree) if isinstance(node, ast.Name)
-    } | {
-        node.arg for node in ast.walk(tree) if isinstance(node, ast.arg)
-    } | {
-        node.name
-        for node in ast.walk(tree)
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
-    }
+    bound = (
+        {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
+        | {node.arg for node in ast.walk(tree) if isinstance(node, ast.arg)}
+        | {
+            node.name
+            for node in ast.walk(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+        }
+    )
     bound.update(
         alias.asname or alias.name.split(".")[0]
         for node in ast.walk(tree)
         if isinstance(node, (ast.Import, ast.ImportFrom))
         for alias in node.names
-        if not (isinstance(node, ast.Import) and alias.name in imports and not alias.asname)
+        if not (
+            isinstance(node, ast.Import) and alias.name in imports and not alias.asname
+        )
     )
     rows = source.splitlines(keepends=True)
     edits: list[tuple[int, int, str]] = []
@@ -62,7 +64,8 @@ def preview_fixtures(source: str, lines: set[int]) -> tuple[str, int]:
         positional = [*args.posonlyargs, *args.args]
         required = positional[: len(positional) - len(args.defaults)]
         required.extend(
-            arg for arg, default in zip(args.kwonlyargs, args.kw_defaults, strict=True)
+            arg
+            for arg, default in zip(args.kwonlyargs, args.kw_defaults, strict=True)
             if default is None
         )
         for arg in required:
@@ -75,7 +78,7 @@ def preview_fixtures(source: str, lines: set[int]) -> tuple[str, int]:
             if arg.end_lineno != arg.lineno or arg.end_col_offset is None:
                 continue
             row = rows[arg.lineno - 1]
-            column = len(row.encode()[:arg.end_col_offset].decode())
+            column = len(row.encode()[: arg.end_col_offset].decode())
             edits.append((arg.lineno - 1, column, ": " + annotation))
             needed.add(module)
     if not edits:
@@ -100,9 +103,15 @@ def preview_fixtures(source: str, lines: set[int]) -> tuple[str, int]:
             return source, 0
         if index == 0:
             first = tree.body[0]
-            index = min(
-                [first.lineno, *[d.lineno for d in getattr(first, "decorator_list", [])]]
-            ) - 1
+            index = (
+                min(
+                    [
+                        first.lineno,
+                        *[d.lineno for d in getattr(first, "decorator_list", [])],
+                    ]
+                )
+                - 1
+            )
         rows[index:index] = [f"import {module}\n" for module in sorted(missing)]
     result = "".join(rows)
     ast.parse(result, type_comments=True)
