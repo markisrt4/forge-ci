@@ -1,0 +1,117 @@
+"""Preview conservative return annotation corrections from mypy diagnostics."""
+
+from __future__ import annotations
+
+import argparse
+import ast
+import difflib
+import io
+import re
+import tokenize
+from pathlib import Path
+
+_DIAGNOSTIC = re.compile(
+    r"^(.+?\.py):(\d+)(?::\d+)?: error: .* \[no-untyped-def\]$"
+)
+
+
+def preview(source: str, lines: set[int]) -> tuple[str, int]:
+    """Annotate eligible functions without reformatting their bodies."""
+    tree = ast.parse(source, type_comments=True)
+    tokens = list(tokenize.generate_tokens(io.StringIO(source).readline))
+    offsets = [0]
+    for line in source.splitlines(keepends=True):
+        offsets.append(offsets[-1] + len(line))
+    edits: list[int] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        if (
+            node.lineno not in lines
+            or node.returns is not None
+            or node.decorator_list
+            or node.type_comment is not None
+            or node.name.startswith("__") and node.name != "__init__"
+        ):
+            continue
+        if any(
+            isinstance(item, (ast.Yield, ast.YieldFrom))
+            or (
+                isinstance(item, ast.Return)
+                and item.value is not None
+                and not (
+                    isinstance(item.value, ast.Constant) and item.value.value is None
+                )
+            )
+            for item in ast.walk(node)
+        ):
+            continue
+        if all(
+            isinstance(item, ast.Pass)
+            or isinstance(item, ast.Expr)
+            and isinstance(item.value, ast.Constant)
+            for item in node.body
+        ):
+            continue
+        depth = 0
+        for token in tokens:
+            if token.start[0] < node.lineno:
+                continue
+            if token.type != tokenize.OP:
+                continue
+            if token.string in ("(", "[", "{"):
+                depth += 1
+            elif token.string in (")", "]", "}"):
+                depth -= 1
+            elif token.string == ":" and depth == 0:
+                edits.append(offsets[token.start[0] - 1] + token.start[1])
+                break
+    result = source
+    for offset in sorted(set(edits), reverse=True):
+        result = result[:offset] + " -> None" + result[offset:]
+    ast.parse(result, type_comments=True)
+    return result, len(set(edits))
+
+
+def main() -> int:
+    """Show a read-only diff for diagnostics from a fresh mypy log."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=Path.cwd())
+    parser.add_argument("--log", type=Path, required=True)
+    args = parser.parse_args()
+    root = args.root.resolve()
+    targets: dict[Path, set[int]] = {}
+    for line in args.log.read_text(encoding="utf-8").splitlines():
+        match = _DIAGNOSTIC.match(line)
+        if match is None:
+            continue
+        filename, number = match.groups()
+        path = (root / filename).resolve()
+        if path.is_relative_to(root) and path.is_file():
+            targets.setdefault(path, set()).add(int(number))
+    total = 0
+    for path, lines in sorted(targets.items()):
+        with tokenize.open(path) as stream:
+            source = stream.read()
+        updated, count = preview(source, lines)
+        if count:
+            name = path.relative_to(root).as_posix()
+            print(
+                "".join(
+                    difflib.unified_diff(
+                        source.splitlines(keepends=True),
+                        updated.splitlines(keepends=True),
+                        fromfile=f"a/{name}",
+                        tofile=f"b/{name}",
+                    )
+                ),
+                end="",
+            )
+            total += count
+    print(f"Proposed return annotations: {total}")
+    print("Source modifications: 0")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
