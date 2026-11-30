@@ -110,51 +110,48 @@ def fix_types(root: Path, paths: list[str], *, push: bool, android: bool) -> int
             ]
             for name in authorized:
                 fixer.extend(["--allow-file", name])
-            run([*fixer, "--apply"])
-            changed = tracked_changes(root)
-            if not changed:
+            after = before
+            seen: set[bytes] = set()
+            for attempt in range(1, 9):
+                print(f"Typing correction pass {attempt}")
+                previous = git(root, "diff", "--binary", "HEAD", "--")
+                run([*fixer, "--apply"])
+                changed = tracked_changes(root)
+                if any(name not in authorized for name in changed):
+                    raise ValueError("Correction outside authorized files")
+                if git(root, "diff", "--binary", "HEAD", "--") == previous:
+                    break
+                run(["ruff", "check", "--select", "I", "--fix", "--", *changed])
+                run(["ruff", "format", "--line-length", "100", "--", *changed])
+                current = git(root, "diff", "--binary", "HEAD", "--")
+                if current in seen or current == previous:
+                    raise ValueError("Typing corrections did not converge")
+                seen.add(current)
+                after = run(typing, (0, 1))
+                diagnostics(after)
+                log.write_text(after, encoding="utf-8")
+            else:
+                raise ValueError("Typing correction pass limit exceeded")
+            if not tracked_changes(root):
                 print("No eligible tracked corrections.")
                 return 0
-            if any(
-                not any(
-                    (root / path).resolve().is_relative_to(scope) for scope in scopes
-                )
-                for path in changed
-            ):
-                raise ValueError("Correction outside requested scope")
-            run(["ruff", "format", "--line-length", "100", "--", *changed])
-            run(["ruff", "check", "--select", "I", "--fix", "--", *changed])
-            run(["ruff", "format", "--line-length", "100", "--", *changed])
             corrected = git(root, "diff", "--binary", "HEAD", "--")
-            run(
-                [
-                    "ruff",
-                    "check",
-                    "--no-fix",
-                    "--no-fix-only",
-                    "--extend-select",
-                    "E4,E7,E9,F,B,I",
-                    "--line-length",
-                    "100",
-                    "--",
-                    *paths,
-                ]
-            )
+            run([
+                "ruff", "check", "--no-fix", "--no-fix-only",
+                "--extend-select", "E4,E7,E9,F,B,I", "--line-length", "100",
+                "--", *paths,
+            ])
             run(["ruff", "format", "--check", "--line-length", "100", "--", *paths])
-            after = run(typing, (0, 1))
+            old, new = diagnostics(before), diagnostics(after)
+            for title, delta in (
+                ("Introduced diagnostics", new - old),
+                ("Eliminated diagnostics", old - new),
+            ):
+                print(f"{title}: {sum(delta.values())}")
+                for (name, message), count in sorted(delta.items()):
+                    print(f"  {count}: {name}: {message}")
             if not improved(before, after):
                 raise ValueError("Typing diagnostics did not improve safely")
-            log.write_text(after, encoding="utf-8")
-            preview = run(fixer)
-            if not all(
-                line in preview.splitlines()
-                for line in (
-                    "Proposed return annotations: 0",
-                    "Proposed unused-ignore removals: 0",
-                    "Proposed fixture annotations: 0",
-                )
-            ):
-                raise ValueError("Corrections are not idempotent")
             if (
                 identity(root) != original
                 or git(root, "diff", "--binary", "HEAD", "--") != corrected
