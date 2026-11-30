@@ -3,8 +3,9 @@
 from pathlib import Path
 from unittest.mock import Mock
 
-from forge_ci import dependencies
 from forge_ci_engine.check_mermaid_legends import has_legend
+
+from forge_ci import dependencies
 
 
 def test_pillow_native_import_and_ownership(monkeypatch):
