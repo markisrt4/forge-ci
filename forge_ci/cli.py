@@ -235,18 +235,20 @@ def main() -> int:
             ):
                 parser.error("Module roots must not overlap")
             source_roots.append(source_root)
-            size.append(
-                [
-                    sys.executable,
-                    "-I",
-                    "-m",
-                    "forge_ci.module_size",
-                    "--root",
-                    str(source_root),
-                    "--max-lines",
-                    str(limit),
-                ]
-            )
+        if source_roots:
+            command = [
+                sys.executable,
+                "-I",
+                "-m",
+                "forge_ci.module_size",
+                "--max-lines",
+                str(limit),
+            ]
+            for source_root in source_roots:
+                command.extend(["--root", str(source_root)])
+            if "module_roots" in quality:
+                command.extend(["--repository-root", str(root)])
+            size = [command]
         exception_file = quality.get("module_exceptions")
         if exception_file is not None:
             if not isinstance(exception_file, str) or not size:
@@ -258,10 +260,6 @@ def main() -> int:
                 or not exception_path.is_file()
             ):
                 parser.error("Module exceptions must be a file inside the repository")
-            if len(size) > 1:
-                parser.error(
-                    "Multiple roots with exceptions require repository-relative exception support"
-                )
             size[0].extend(["--exceptions", str(exception_path)])
         diagnostics = config.get("diagnostics", {})
         if not isinstance(diagnostics, dict) or diagnostics.keys() - {
