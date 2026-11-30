@@ -26,6 +26,7 @@ jobs:
       - run: ruff check forge_ci tests scripts/check_markdown_links.py scripts/check_mermaid_legends.py
       - run: ruff format --check forge_ci tests scripts/check_markdown_links.py scripts/check_mermaid_legends.py
       - run: python -m mypy --strict forge_ci scripts/check_docstrings.py scripts/check_markdown_links.py scripts/check_mermaid_legends.py
+      - run: echo "SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)" >> "$GITHUB_ENV"
       - run: python -m build --wheel
       - run: python -m pip install dist/*.whl
       - run: python -m pytest tests
@@ -80,9 +81,20 @@ jobs:
           version="${wheels[0]#forge_ci-}"
           version="${version%%-*}"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          gh release create "v$version" "${wheels[0]}" bootstrap_quality.sh SHA256SUMS \
-            --target "$REVISION" --title "Forge CI $version" \
-            --notes "Validated wheel built from $REVISION."
+          tag="v$version"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" "${wheels[0]}" bootstrap_quality.sh SHA256SUMS \
+              --target "$REVISION" --title "Forge CI $version" \
+              --notes "Validated wheel built from $REVISION."
+          fi
+          test "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" = "$REVISION"
+          work=$(mktemp -d)
+          trap 'rm -rf -- "$work"' EXIT
+          gh release download "$tag" --dir "$work"
+          for asset in "${wheels[0]}" bootstrap_quality.sh SHA256SUMS; do
+            cmp "$asset" "$work/$asset"
+          done
+          (cd "$work" && sha256sum -c SHA256SUMS)
 
       - name: Publish public distribution
         env:
