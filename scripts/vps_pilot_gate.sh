@@ -18,5 +18,5 @@ python -I -m mypy --strict --cache-dir=/dev/null
 python -I -c 'from forge_ci.cli import main; raise SystemExit(main())' test -- -q
 case "$repo" in
     OpenRoadCode) ;;
-    *) python -I -c 'from forge_ci.cli import main; raise SystemExit(main())' build ;;
+    *) PIP_NO_INDEX=1 python -I -m build --no-isolation ;;
 esac
