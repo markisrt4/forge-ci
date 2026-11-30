@@ -40,7 +40,9 @@ jobs:
           python -I -c 'from importlib.resources import files; assert files("forge_ci_engine").joinpath("install_quality_doxygen.sh").is_file()'
       - name: Record package digest
         run: |
-          bash -n scripts/bootstrap_quality.sh scripts/install_quality_doxygen.sh
+          bash -n scripts/bootstrap_quality.sh
+          bash -n scripts/install_quality_doxygen.sh
+          bash -n scripts/sync_release_pins.sh
           cp scripts/bootstrap_quality.sh dist/
           cd dist
           sha256sum *.whl bootstrap_quality.sh > SHA256SUMS
@@ -69,7 +71,9 @@ jobs:
           GH_TOKEN: ${{ secrets.FORGE_RELEASE_TOKEN }}
         run: |
           test -n "$GH_TOKEN"
-          gh api repos/markisrt4/forge-ci-dist --jq '.permissions.push' | grep -x true
+          for repo in forge-ci forge-ci-dist OpenRoadCode libSDRForge libNetworkForge libMusicForge; do
+            gh api "repos/markisrt4/$repo" --jq '.permissions.push' | grep -x true
+          done
       - name: Publish verified release
         env:
           GH_TOKEN: ${{ github.token }}
