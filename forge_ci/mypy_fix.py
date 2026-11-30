@@ -28,6 +28,23 @@ _FIXTURE_DIAGNOSTIC = re.compile(
 )
 
 
+_TEST_RETURN_DIAGNOSTIC = re.compile(
+    r"^(.+?\.py):(\d+)(?::\d+)?: error: Function is missing a return type annotation"
+    r"  \[no-untyped-def\]$"
+)
+
+
+def test_return_lines(source: str, lines: set[int]) -> set[int]:
+    """Select undecorated module-level tests for the existing AST return guard."""
+    return {
+        node.lineno
+        for node in ast.parse(source, type_comments=True).body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and node.name.startswith("test_")
+        and node.lineno in lines
+    }
+
+
 def preview(source: str, lines: set[int]) -> tuple[str, int]:
     """Annotate eligible functions without reformatting their bodies."""
     tree = ast.parse(source, type_comments=True)
@@ -101,6 +118,7 @@ def main() -> int:
     targets: dict[Path, set[int]] = {}
     ignores: dict[Path, set[int]] = {}
     fixtures: dict[Path, set[int]] = {}
+    test_returns: dict[Path, set[int]] = {}
     for line in args.log.read_text(encoding="utf-8").splitlines():
         match = _DIAGNOSTIC.match(line)
         destination = targets
@@ -110,6 +128,9 @@ def main() -> int:
         if match is None:
             match = _FIXTURE_DIAGNOSTIC.match(line)
             destination = fixtures
+        if match is None:
+            match = _TEST_RETURN_DIAGNOSTIC.match(line)
+            destination = test_returns
         if match is None:
             continue
         filename, number = match.groups()
@@ -125,10 +146,15 @@ def main() -> int:
     modified = 0
     ignored = 0
     fixture_count = 0
-    for path in sorted(targets.keys() | ignores.keys() | fixtures.keys()):
+    for path in sorted(targets.keys() | ignores.keys() | fixtures.keys() | test_returns.keys()):
         with tokenize.open(path) as stream:
             source = stream.read()
-        updated, count = preview(source, targets.get(path, set()))
+        return_lines = targets.get(path, set())
+        if path.name.startswith("test_") or path.name.endswith("_test.py"):
+            return_lines = return_lines | test_return_lines(
+                source, fixtures.get(path, set()) | test_returns.get(path, set())
+            )
+        updated, count = preview(source, return_lines)
         updated, removed = preview_unused_ignores(updated, ignores.get(path, set()))
         added = 0
         if path.name.startswith("test_") or path.name.endswith("_test.py"):
