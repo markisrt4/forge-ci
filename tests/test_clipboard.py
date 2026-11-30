@@ -2,7 +2,7 @@
 
 import os
 import unittest
-from unittest.mock import patch
+from unittest.mock import mock_open, patch
 
 from forge_ci.clipboard import clipboard_command, copy
 
@@ -28,5 +28,19 @@ class ClipboardTest(unittest.TestCase):
                 self.assertEqual(clipboard_command(), expected)
 
     def test_unavailable(self) -> None:
-        with patch("forge_ci.clipboard.clipboard_command", return_value=None):
+        with (
+            patch("forge_ci.clipboard.clipboard_command", return_value=None),
+            patch.dict(os.environ, {}, clear=True),
+        ):
             self.assertFalse(copy(b"log"))
+
+    def test_ssh_fallback(self) -> None:
+        with (
+            patch("forge_ci.clipboard.clipboard_command", return_value=None),
+            patch.dict(os.environ, {"SSH_CONNECTION": "test"}, clear=True),
+            patch("builtins.open", mock_open()) as terminal,
+        ):
+            self.assertTrue(copy(b"log"))
+            terminal.assert_called_once_with("/dev/tty", "wb")
+            terminal().write.assert_called_once_with(b"\x1b]52;c;bG9n\x07")
+
