@@ -129,7 +129,8 @@ def write_report(
     )
     if not errors:
         diagnostics = (
-            "No errors detected.\n" if run["conclusion"] == "success"
+            "No errors detected.\n"
+            if run["conclusion"] == "success"
             else "No actionable diagnostics available.\n"
         )
     (directory / "summary.txt").write_text(summary, encoding="utf-8")
@@ -181,18 +182,41 @@ def main(arguments: list[str] | None = None) -> int:
             )
         directory = args.output or Path(tempfile.mkdtemp(prefix="forge-ci-report-"))
         run = json.loads(
-            gh("run", "view", str(args.run), "-R", args.target_repo,
-               "--json", "status,conclusion")
+            gh(
+                "run",
+                "view",
+                str(args.run),
+                "-R",
+                args.target_repo,
+                "--json",
+                "status,conclusion",
+            )
         )
         with tempfile.TemporaryDirectory(prefix="forge-ci-download-") as staging:
             try:
-                gh("run", "download", str(args.run), "-R", args.target_repo,
-                   "-n", "forge-ci-report", "-D", staging)
+                gh(
+                    "run",
+                    "download",
+                    str(args.run),
+                    "-R",
+                    args.target_repo,
+                    "-n",
+                    "forge-ci-report",
+                    "-D",
+                    staging,
+                )
                 source = Path(staging)
-                names = ("summary.txt", "summary.md", "summary.json",
-                         "errors.txt", "errors.json")
-                files = {name: sanitize((source / name).read_text(encoding="utf-8"))
-                         for name in names}
+                names = (
+                    "summary.txt",
+                    "summary.md",
+                    "summary.json",
+                    "errors.txt",
+                    "errors.json",
+                )
+                files = {
+                    name: sanitize((source / name).read_text(encoding="utf-8"))
+                    for name in names
+                }
                 directory.mkdir(parents=True, exist_ok=True)
                 for name, data in files.items():
                     (directory / name).write_text(data, encoding="utf-8")
