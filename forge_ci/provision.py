@@ -16,7 +16,9 @@ def main() -> int:
     """Install project dependencies while preserving native Termux packages."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--constraints", type=Path)
-    parser.add_argument("--native", action="append", choices=sorted(PACKAGES), default=[])
+    parser.add_argument(
+        "--native", action="append", choices=sorted(PACKAGES), default=[]
+    )
     parser.add_argument("--drop-constraint", action="append", default=[])
     parser.add_argument("requirements", nargs=argparse.REMAINDER)
     args = parser.parse_args()
@@ -32,8 +34,8 @@ def main() -> int:
     environment.pop("PYTHONPATH", None)
     environment.pop("PYTHONHOME", None)
     environment["PYTHONNOUSERSITE"] = "1"
-    environment["PATH"] = str(Path(sys.executable).parent) + os.pathsep + environment.get(
-        "PATH", ""
+    environment["PATH"] = (
+        str(Path(sys.executable).parent) + os.pathsep + environment.get("PATH", "")
     )
     try:
         with tempfile.TemporaryDirectory(prefix="forge-provision-") as directory:
