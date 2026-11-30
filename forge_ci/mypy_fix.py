@@ -114,7 +114,9 @@ def main() -> int:
                 raw = path.read_bytes()
                 encoding, _ = tokenize.detect_encoding(io.BytesIO(raw).readline)
                 if b"\r" in raw or raw.decode(encoding) != source:
-                    raise ValueError(f"Unsupported source encoding or newline layout: {path}")
+                    raise ValueError(
+                        f"Unsupported source encoding or newline layout: {path}"
+                    )
                 path.write_bytes(updated.encode(encoding))
                 modified += 1
     print(f"Proposed return annotations: {total}")
