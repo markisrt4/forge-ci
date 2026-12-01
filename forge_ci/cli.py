@@ -142,9 +142,8 @@ def main() -> int:
         return fix_types(root, forwarded, push=args.push, android=android)
     if args.include_existing and not args.push:
         parser.error("--include-existing requires fix --push")
-    if args.push:
-        if args.action != "fix" or forwarded or args.extra:
-            parser.error("--push requires fix without extra or forwarded arguments")
+    if args.push and (args.action != "fix" or forwarded or args.extra):
+        parser.error("--push requires fix without extra or forwarded arguments")
 
     if args.action == "init":
         if args.extra or not (root / "pyproject.toml").is_file():
