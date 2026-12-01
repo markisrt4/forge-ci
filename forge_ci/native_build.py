@@ -10,7 +10,13 @@ from typing import Any
 
 def build(root: Path, settings: dict[str, Any]) -> int:
     """Run an out-of-source CMake configure and build."""
-    if settings.keys() - {"directory", "configuration", "compiler", "jobs", "warnings_as_errors"}:
+    if settings.keys() - {
+        "directory",
+        "configuration",
+        "compiler",
+        "jobs",
+        "warnings_as_errors",
+    }:
         raise ValueError("Unknown native build settings")
     directory = settings.get("directory", "build/forge-ci")
     configuration = settings.get("configuration", "Debug")
@@ -21,7 +27,9 @@ def build(root: Path, settings: dict[str, Any]) -> int:
         raise ValueError("Build directory must be repository-relative")
     target = root / directory
     if target.resolve() != target or target == root or not target.is_relative_to(root):
-        raise ValueError("Build directory must be a real subdirectory of the repository")
+        raise ValueError(
+            "Build directory must be a real subdirectory of the repository"
+        )
     if configuration not in ("Debug", "Release", "RelWithDebInfo", "MinSizeRel"):
         raise ValueError("Invalid CMake configuration")
     if compiler not in ("default", "gcc", "clang"):
@@ -34,7 +42,11 @@ def build(root: Path, settings: dict[str, Any]) -> int:
     if cmake is None:
         raise ValueError("cmake is required")
     configure = [
-        cmake, "-S", str(root), "-B", str(target),
+        cmake,
+        "-S",
+        str(root),
+        "-B",
+        str(target),
         f"-DCMAKE_BUILD_TYPE={configuration}",
         "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
         f"-DCMAKE_COMPILE_WARNING_AS_ERROR={'ON' if warnings else 'OFF'}",
@@ -52,7 +64,15 @@ def build(root: Path, settings: dict[str, Any]) -> int:
     if result.returncode:
         return result.returncode
     return subprocess.run(
-        [cmake, "--build", str(target), "--config", configuration, "--parallel", str(jobs)],
+        [
+            cmake,
+            "--build",
+            str(target),
+            "--config",
+            configuration,
+            "--parallel",
+            str(jobs),
+        ],
         cwd=root,
         check=False,
     ).returncode
