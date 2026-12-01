@@ -44,8 +44,13 @@ def test_symlink_rejected(repository: Path) -> None:
 @pytest.mark.parametrize("fix", [False, True])
 def test_format_command(repository: Path, fix: bool) -> None:
     with (
-        patch("forge_ci.native_adapter.sources", return_value=[repository / "src/main.cpp"]),
-        patch("forge_ci.native_adapter.shutil.which", return_value="/usr/bin/clang-format"),
+        patch(
+            "forge_ci.native_adapter.sources",
+            return_value=[repository / "src/main.cpp"],
+        ),
+        patch(
+            "forge_ci.native_adapter.shutil.which", return_value="/usr/bin/clang-format"
+        ),
         patch("forge_ci.native_adapter.subprocess.run") as run,
     ):
         run.return_value.returncode = 0
