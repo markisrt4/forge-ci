@@ -6,6 +6,7 @@ import os
 import re
 import shlex
 import shutil
+import socket
 import stat
 import subprocess
 import sys
@@ -91,18 +92,69 @@ def summarize(data: bytes) -> bytes:
     return ("\n".join(result) + "\n").encode("utf-8")
 
 
-def copy(data: bytes) -> bool:
-    """Copy bytes without turning clipboard failure into a quality failure."""
+MAX_RELAY_BYTES = 1024 * 1024
+
+
+def relay(data: bytes, path: str) -> bool:
+    """Send bounded clipboard data and require a backend acknowledgment."""
+    if len(data) > MAX_RELAY_BYTES:
+        return False
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+            client.settimeout(10)
+            client.connect(path)
+            client.sendall(data)
+            client.shutdown(socket.SHUT_WR)
+            return client.recv(1) == b"1"
+    except OSError:
+        return False
+
+
+def listen(path: Path) -> int:
+    """Serve an explicitly configured private local clipboard socket."""
+    if clipboard_command() is None:
+        print("No native clipboard backend available.", file=sys.stderr)
+        return 1
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    info = path.parent.stat()
+    if info.st_uid != os.getuid() or info.st_mode & 0o077:
+        print("Relay requires a private socket directory.", file=sys.stderr)
+        return 1
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
+        previous = os.umask(0o077)
+        try:
+            server.bind(str(path))
+        finally:
+            os.umask(previous)
+        try:
+            server.listen(4)
+            print(f"Clipboard relay listening: {path}", file=sys.stderr)
+            while True:
+                connection, _ = server.accept()
+                with connection:
+                    connection.settimeout(5)
+                    data = bytearray()
+                    try:
+                        while len(data) <= MAX_RELAY_BYTES:
+                            chunk = connection.recv(65536)
+                            if not chunk:
+                                break
+                            data.extend(chunk)
+                        success = len(data) <= MAX_RELAY_BYTES and copy_native(bytes(data))
+                        connection.sendall(b"1" if success else b"0")
+                    except OSError:
+                        continue
+        except KeyboardInterrupt:
+            return 0
+        finally:
+            path.unlink()
+
+
+def copy_native(data: bytes) -> bool:
+    """Deliver data using only a native clipboard backend."""
     command = clipboard_command()
     if command is None:
-        if not os.environ.get("SSH_CONNECTION") or len(data) > 75000:
-            return False
-        try:
-            with open("/dev/tty", "wb") as terminal:
-                terminal.write(b"\x1b]52;c;" + base64.b64encode(data) + b"\x07")
-            return True
-        except OSError:
-            return False
+        return False
     try:
         return (
             subprocess.run(
@@ -116,6 +168,24 @@ def copy(data: bytes) -> bool:
             == 0
         )
     except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def copy(data: bytes) -> bool:
+    """Copy bytes without turning clipboard failure into a quality failure."""
+    if clipboard_command() is not None:
+        return copy_native(data)
+    path = os.environ.get("FORGE_CLIPBOARD_SOCKET")
+    if path:
+        return relay(data, path)
+    if not os.environ.get("SSH_CONNECTION") or len(data) > 75000:
+        return False
+    try:
+        with open("/dev/tty", "wb") as terminal:
+            terminal.write(b"\x1b]52;c;" + base64.b64encode(data) + b"\x07")
+        print("OSC 52 transmitted; clipboard delivery is unconfirmed.", file=sys.stderr)
+        return True
+    except OSError:
         return False
 
 
@@ -137,7 +207,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("filename", nargs="?", type=Path)
     parser.add_argument("--full", action="store_true", help="Copy unfiltered input")
+    parser.add_argument("--listen", type=Path, help="Serve a private clipboard socket")
+    parser.add_argument("--summary", action="store_true", help="Print without copying")
     args = parser.parse_args()
+    if args.listen is not None:
+        return listen(args.listen)
     source = str(args.filename) if args.filename is not None else redirected_file()
     try:
         data = (
@@ -150,9 +224,12 @@ def main() -> int:
         return 1
     if not args.full:
         data = summarize(data)
+    if args.summary:
+        sys.stdout.buffer.write(data)
+        return 0
     if copy(data):
         lines = data.count(b"\n") + int(bool(data) and not data.endswith(b"\n"))
-        print(f"{lines:,} lines captured to the clipboard.", file=sys.stderr)
+        print(f"{lines:,} lines submitted to clipboard transport.", file=sys.stderr)
         if source is not None:
             print(
                 f"To copy full log: forge-clipboard --full < {shlex.quote(source)}",
