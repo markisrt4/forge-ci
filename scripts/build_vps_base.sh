@@ -17,11 +17,11 @@ revision=$3
 work=$(mktemp -d /srv/forge-ci/work/base-build.XXXXXXXX)
 trap 'rm -rf -- "$work"' EXIT
 export GIT_TERMINAL_PROMPT=0
-git init -q "$work/source"
-git -C "$work/source" fetch --depth 1 "https://github.com/markisrt4/$repo.git" "$revision"
-git -C "$work/source" checkout --detach FETCH_HEAD
-test "$(git -C "$work/source" rev-parse HEAD)" = "$revision"
-rm -rf "$work/source/.git"
+git init -q "$work/seed"
+git -C "$work/seed" fetch --depth 1 "https://github.com/markisrt4/$repo.git" "$revision"
+git -C "$work/seed" checkout --detach FETCH_HEAD
+test "$(git -C "$work/seed" rev-parse HEAD)" = "$revision"
+rm -rf "$work/seed/.git"
 # Provision documentation tools only in the specialized matrix environment.
 skip_doxygen=1
 if [[ "$version" == 3.13 && "$repo" != libNetworkForge ]]; then
@@ -34,17 +34,21 @@ esac
 cat > "$work/Containerfile" <<EOF
 FROM docker.io/library/python:$version-slim
 RUN apt-get update && apt-get install -y --no-install-recommends bash git curl ca-certificates build-essential pkg-config && rm -rf /var/lib/apt/lists/*
-COPY source /source
-WORKDIR /source
+COPY source /seed
+WORKDIR /seed
 ENV QUALITY_SKIP_DOXYGEN=$skip_doxygen
 RUN bash $setup
-RUN ln -s /source/.venv-quality /opt/quality
+RUN ln -s /seed/.venv-quality /opt/quality
 RUN /opt/quality/bin/python -m pip check
+RUN /opt/quality/bin/python -m pip install setuptools==80.9.0 wheel==0.45.1
 EOF
 if [[ "$repo" == OpenRoadCode ]]; then
     cat >> "$work/Containerfile" <<'EOF'
 RUN apt-get update && apt-get install -y --no-install-recommends cmake libspdlog-dev rapidjson-dev libzmq3-dev cppzmq-dev tk-dev xvfb xauth && rm -rf /var/lib/apt/lists/*
 RUN bash ci/install_quality_doxygen.sh
+RUN /opt/quality/bin/python -m pip install nodeenv==1.9.1 && /opt/quality/bin/nodeenv --node=20.20.2 /opt/node
+RUN ln -s /opt/node/bin/node /usr/local/bin/node
+RUN node --version
 EOF
 fi
 podman build --pull=missing --memory=768m --cpu-period=100000 --cpu-quota=100000 --tag "localhost/forge-types-cache:${repo,,}-py$version" "$work"
