@@ -60,8 +60,8 @@ jobs:
           esac
           git check-ref-format "refs/heads/$TARGET_BRANCH"
           [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
-          base=/mnt/HC_Volume_102785261/forge-ci
-          mountpoint -q /mnt/HC_Volume_102785261
+          base=/srv/forge-ci
+          mountpoint -q /srv/forge-ci
           work=$(mktemp -d "$base/work/static.XXXXXX")
           trap 'rm -rf -- "$work"' EXIT
           git init "$work/source"
@@ -78,8 +78,9 @@ jobs:
           fi
           # Keep the container below the system service's delegated cgroup.
           image=1027b00b5e347f838a953a6788820eaa24d51a61a13570020011bb85b86ae598
-          parent=/system.slice/actions.runner.markisrt4-forge-ci.mrtechforge-vps.service
           current=$(cut -d: -f3 /proc/self/cgroup)
+          [[ "$current" =~ ^(/system.slice/actions[.]runner[.][^/]+[.]service)/ ]]
+          parent=${BASH_REMATCH[1]}
           [[ "$current" == "$parent/"* ]]
           test "$(cat "/sys/fs/cgroup$parent/memory.max")" = 536870912
           test "$(cat "/sys/fs/cgroup$parent/cpu.max")" = "100000 100000"
