@@ -41,7 +41,7 @@ def doctor(language: str, *, full: bool = False, docs: bool = False) -> int:
     if language not in {"c", "cpp"}:
         raise ValueError("Unsupported native language")
     compiler_names = ("gcc", "clang") if language == "c" else ("g++", "clang++")
-    names = ("clang-format", "clang-tidy", "cmake", "ctest", *compiler_names)
+    names: tuple[str, ...] = ("clang-format", "clang-tidy", "cmake", "ctest", *compiler_names)
     if docs:
         names = (*names, "doxygen")
     tools = {name: probe(name) for name in names}
