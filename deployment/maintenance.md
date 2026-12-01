@@ -29,3 +29,7 @@ build and provisioning commands hold exclusive locks. The lock file must never
 be removed or replaced while services are running. The existing offline-window
 requirement remains mandatory because legacy GitHub Actions jobs do not yet
 participate. Do not enable scheduled destructive cleanup.
+
+### Workload coordination rollout
+
+Independent validation, provisioning and offline cleanup acquire the exclusive workload lock before the storage lock. Both lock files retain their inode across deployment. Initialization requires a root-owned mount root without group or other write permissions. Do not remove the host-specific runner/worker conflict yet: legacy GitHub runner jobs do not acquire the workload lock. Keep destructive maintenance offline until runner coordination and cancellation behavior are verified.

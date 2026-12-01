@@ -9,3 +9,13 @@ forge_storage_lock() {
         *) return 2 ;;
     esac
 }
+
+# Acquire workload before storage; retain both descriptors until cleanup exits.
+forge_workload_lock() {
+    exec 7</srv/forge-ci/workload.lock || return 1
+    case "$1" in
+        exclusive) flock -x 7 ;;
+        try-exclusive) flock -xn 7 ;;
+        *) return 2 ;;
+    esac
+}

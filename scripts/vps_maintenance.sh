@@ -63,6 +63,7 @@ done <<< "$units"
     exit 1
 }
 source /usr/local/sbin/forge-ci-storage-lock.sh
+forge_workload_lock try-exclusive || { echo "Workload busy; refusing cleanup" >&2; exit 1; }
 forge_storage_lock try-exclusive || { echo "Storage busy; refusing cleanup" >&2; exit 1; }
 running=$(podman_as_service ps -q)
 [[ -z $running ]] || { echo "Containers running; refusing cleanup" >&2; exit 1; }

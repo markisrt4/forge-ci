@@ -39,3 +39,24 @@ def test_storage_lock_contention(tmp_path: Path) -> None:
         timeout=10,
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_workload_lock_contention(tmp_path: Path) -> None:
+    """! @brief Verify exclusive workload acquisition and release on process exit."""
+    source = Path(__file__).resolve().parents[1] / "scripts/vps_storage_lock.sh"
+    lock = tmp_path / "workload.lock"
+    lock.touch()
+    helper = tmp_path / "helper.sh"
+    helper.write_text(source.read_text().replace("/srv/forge-ci/workload.lock", str(lock)))
+    result = subprocess.run(
+        ["bash", "-ec", 'source "$1"; forge_workload_lock exclusive; ! flock -xn "$2" true', "bash", str(helper), str(lock)],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert result.returncode == 0, result.stderr
+    result = subprocess.run(
+        ["flock", "-xn", str(lock), "true"], check=False, capture_output=True, text=True, timeout=10
+    )
+    assert result.returncode == 0, result.stderr

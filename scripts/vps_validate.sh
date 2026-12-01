@@ -14,6 +14,7 @@ base=/srv/forge-ci
 mountpoint -q /srv/forge-ci || exit 2
 engine=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 source "$engine/scripts/vps_storage_lock.sh"
+forge_workload_lock exclusive || exit 2
 forge_storage_lock shared || exit 2
 work=$(mktemp -d "$base/work/independent.XXXXXXXX")
 name="forge-vps-${work##*.}"
