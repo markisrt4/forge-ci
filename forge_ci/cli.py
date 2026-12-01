@@ -528,8 +528,19 @@ def main() -> int:
             verify_command,
         ]
         if not android:
-            plan.insert(0, [sys.executable, "-m", "pip", "install", "--upgrade",
-                            "pip", "setuptools>=77", "wheel"])
+            plan.insert(
+                0,
+                [
+                    sys.executable,
+                    "-m",
+                    "pip",
+                    "install",
+                    "--upgrade",
+                    "pip",
+                    "setuptools>=77",
+                    "wheel",
+                ],
+            )
         plan.append([sys.executable, "-I", "-m", "forge_ci.dependencies"])
     elif args.action == "setup":
         if application:

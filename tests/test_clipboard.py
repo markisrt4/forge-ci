@@ -5,7 +5,13 @@ import socket
 import unittest
 from unittest.mock import mock_open, patch
 
-from forge_ci.clipboard import MAX_RELAY_BYTES, clipboard_command, copy, relay, summarize
+from forge_ci.clipboard import (
+    MAX_RELAY_BYTES,
+    clipboard_command,
+    copy,
+    relay,
+    summarize,
+)
 
 
 class ClipboardTest(unittest.TestCase):

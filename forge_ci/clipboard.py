@@ -220,11 +220,15 @@ def main() -> int:
     parser.add_argument("--full", action="store_true", help="Copy unfiltered input")
     parser.add_argument("--listen", type=Path, help="Serve a private clipboard socket")
     parser.add_argument("--summary", action="store_true", help="Print without copying")
-    parser.add_argument("--doctor", action="store_true", help="Report clipboard transport")
+    parser.add_argument(
+        "--doctor", action="store_true", help="Report clipboard transport"
+    )
     args = parser.parse_args()
     if args.doctor:
         print(f"Native backend: {clipboard_command()}")
-        print(f"Relay socket: {os.environ.get('FORGE_CLIPBOARD_SOCKET', 'not configured')}")
+        print(
+            f"Relay socket: {os.environ.get('FORGE_CLIPBOARD_SOCKET', 'not configured')}"
+        )
         print(f"SSH session: {bool(os.environ.get('SSH_CONNECTION'))}")
         return 0
     if args.listen is not None:
