@@ -30,7 +30,7 @@ from forge_ci.policy import (
     TOOL_VERSIONS,
     missing_stages,
 )
-from forge_ci.publish import publish
+from forge_ci.publish import Publication
 from forge_ci.python_adapter import commands
 from forge_ci.test_discovery import discover
 from forge_ci.types_fix import fix_types
@@ -145,9 +145,7 @@ def main() -> int:
     if args.push:
         if args.action != "fix" or forwarded or args.extra:
             parser.error("--push requires fix without extra or forwarded arguments")
-        return publish(
-            root, include_existing=args.include_existing, fail_fast=args.fail_fast
-        )
+
     if args.action == "init":
         if args.extra or not (root / "pyproject.toml").is_file():
             parser.error("init requires a Python project and no dependency extras")
@@ -665,7 +663,9 @@ def main() -> int:
             environment.setdefault(variable, "1")
     if strict and args.action in {"validate", "fix"}:
         plan.insert(0, verify_command)
-        plan.insert(2, [sys.executable, "-I", "-m", "forge_ci.environment_health"])
+        dependency = [sys.executable, "-I", "-m", "forge_ci.dependencies"]
+        plan.remove(dependency)
+        plan[1:1] = [dependency, [sys.executable, "-I", "-m", "forge_ci.environment_health"]]
     if strict and args.action in {
         "check",
         "format",
@@ -687,6 +687,12 @@ def main() -> int:
         plan.append(
             [sys.executable, "-I", "-m", "forge_ci.environment_health", "--record"]
         )
+    publication = None
+    if args.push:
+        try:
+            publication = Publication(root, include_existing=args.include_existing)
+        except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+            parser.error(str(exc))
     status = 0
     results: list[tuple[str, str, float, int | None]] = []
     blocked = False
@@ -726,6 +732,22 @@ def main() -> int:
             if blocked:
                 results.append((name, "SKIP", 0.0, None))
                 continue
+            if publication is not None and publication.corrected is None and not (
+                prerequisite(command, args.action)
+                or "--fix" in command
+                or command[:2] == ["ruff", "format"] and "--check" not in command
+            ):
+                try:
+                    publication.capture()
+                except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+                    message = f"Publication stopped: {exc}"
+                    print(message, file=sys.stderr)
+                    log.write((message + "\n").encode())
+                    status = 1
+                    blocked = True
+                    results.append(("Publication snapshot", "FAIL", 0.0, 1))
+                    results.append((name, "SKIP", 0.0, None))
+                    continue
             heading = "+ " + " ".join(command)
             print(heading, flush=True)
             log.write((heading + "\n").encode())
@@ -803,6 +825,15 @@ def main() -> int:
                 status = 1
                 results.append((name, "FAIL", time.monotonic() - started, 127))
                 blocked = args.fail_fast or prerequisite(command, args.action)
+        if publication is not None and not status:
+            try:
+                status = publication.finish()
+            except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+                message = f"Publication stopped: {exc}. Inspect git status before retrying."
+                print(message, file=sys.stderr)
+                log.write((message + "\n").encode())
+                status = 1
+            results.append(("Publication", "FAIL" if status else "PASS", 0.0, status))
         summary_text = validation_summary(results, status)
         print(summary_text, flush=True)
         log.write((summary_text + "\n").encode())
