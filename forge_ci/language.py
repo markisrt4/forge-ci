@@ -1,7 +1,7 @@
 """Identify repository quality pipelines without executing project code."""
 
-from pathlib import Path
 import tomllib
+from pathlib import Path
 
 
 def repository_language(root: Path) -> str:
