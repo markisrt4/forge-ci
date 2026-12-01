@@ -217,19 +217,35 @@ def main() -> int:
                     expand(root, settings, matrix) if matrix is not None else [settings]
                 )
                 native_docs = native.get("documentation")
-                if native_docs is not None and (not isinstance(native_docs, dict) or native_docs.keys() != {"config"} or not isinstance(native_docs["config"], str)):
+                if native_docs is not None and (
+                    not isinstance(native_docs, dict)
+                    or native_docs.keys() != {"config"}
+                    or not isinstance(native_docs["config"], str)
+                ):
                     parser.error("Native documentation requires a config path")
                 if args.action == "doctor":
-                    return native_doctor(config["language"], full=True, docs=native_docs is not None)
+                    return native_doctor(
+                        config["language"], full=True, docs=native_docs is not None
+                    )
                 if args.action in {"docs", "docs-build"}:
-                    return documentation(root, roots, native_docs["config"] if native_docs is not None else "Doxyfile")
+                    return documentation(
+                        root,
+                        roots,
+                        native_docs["config"]
+                        if native_docs is not None
+                        else "Doxyfile",
+                    )
                 if args.action == "validate":
                     status = format_sources(root, roots)
                     if status:
                         return status
                 if args.action in {"build", "types", "test", "validate"}:
                     status = run(root, roots, variants, args.action)
-                    if not status and args.action == "validate" and native_docs is not None:
+                    if (
+                        not status
+                        and args.action == "validate"
+                        and native_docs is not None
+                    ):
                         return documentation(root, roots, native_docs["config"])
                     return status
                 return format_sources(root, roots, fix=args.action != "check")
