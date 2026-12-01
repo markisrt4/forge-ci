@@ -80,8 +80,12 @@ def test_real_cli_validation(tmp_path: Path, language: str) -> None:
         sys.executable, "-c", "from forge_ci.cli import main; raise SystemExit(main())",
         "--repo", str(tmp_path), "validate",
     ]
-    result = subprocess.run(command, capture_output=True, text=True, timeout=180)
+    result = subprocess.run(
+        command, check=False, capture_output=True, text=True, timeout=180
+    )
     assert result.returncode == 0, result.stdout + result.stderr
     (source / filename).write_text("int main() { return 1; }\n")
-    result = subprocess.run(command, capture_output=True, text=True, timeout=180)
+    result = subprocess.run(
+        command, check=False, capture_output=True, text=True, timeout=180
+    )
     assert result.returncode != 0, result.stdout + result.stderr
