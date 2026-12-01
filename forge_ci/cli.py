@@ -219,7 +219,7 @@ def main() -> int:
                             return status
                     return 0
                 return format_sources(root, roots, fix=args.action != "check")
-            except (ValueError, OSError, subprocess.CalledProcessError) as exc:
+            except (TypeError, ValueError, OSError, subprocess.CalledProcessError) as exc:
                 parser.error(str(exc))
         if (
             type(config.get("schema_version")) is not int
