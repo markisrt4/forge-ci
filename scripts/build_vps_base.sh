@@ -20,8 +20,9 @@ export GIT_TERMINAL_PROMPT=0
 if [[ "$repo" == forge-ci ]]; then
     cat > "$work/Containerfile" <<'EOF'
 FROM docker.io/library/python:3.13-slim
-RUN apt-get update && apt-get install -y --no-install-recommends bash git && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends bash git jq && rm -rf /var/lib/apt/lists/*
 RUN python -m venv /opt/quality
+RUN /opt/quality/bin/python -m pip install --upgrade pip
 RUN /opt/quality/bin/python -m pip install ruff==0.17.6 mypy==2.4.1 pytest==9.2.0 setuptools==80.9.0 wheel==0.45.1
 EOF
     podman build --pull=missing --memory=768m --cpu-period=100000 --cpu-quota=100000 --tag "localhost/forge-types-cache:forge-ci-py$version" "$work"

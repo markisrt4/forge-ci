@@ -28,15 +28,20 @@ ruff --version || exit 2
 python -I -c 'import importlib.metadata as m; assert m.version("mypy") == "2.4.1"' || exit 2
 if [[ "$repo" == forge-ci ]]; then
     # Install the exact candidate offline into writable, isolated temporary storage.
-    python -m venv --system-site-packages /tmp/forge-candidate || exit 2
-    export PATH=/tmp/forge-candidate/bin:$PATH
+    candidate=$(mktemp -d "${TMPDIR:-/tmp}/forge-candidate.XXXXXXXX") || exit 2
+    export PIP_DISABLE_PIP_VERSION_CHECK=1
+    command -v jq >/dev/null || { echo "Missing jq" >&2; exit 2; }
+    python -m venv "$candidate" || exit 2
+    python -I -c 'import shutil, sys, sysconfig; shutil.copytree(sysconfig.get_path("purelib"), sys.argv[1], dirs_exist_ok=True)' "$candidate/lib/python$expected_version/site-packages" || exit 2
+    export PATH="$candidate/bin:$PATH"
     PIP_NO_INDEX=1 python -m pip install --no-build-isolation --no-deps . || exit 2
+    (cd "$candidate" && forge-ci --help) || exit 2
     targets=(forge_ci tests scripts/check_markdown_links.py scripts/check_mermaid_legends.py)
     gate "Ruff lint" ruff check --no-fix --no-fix-only "${targets[@]}"
     gate "Ruff formatting" ruff format --check "${targets[@]}"
     gate "Strict mypy" python -m mypy --strict --cache-dir=/dev/null forge_ci scripts/check_markdown_links.py scripts/check_mermaid_legends.py
     gate "Unit tests" python -m pytest tests
-    gate "CLI help" forge-ci --help
+    (cd "$candidate" && gate "Installed CLI help" forge-ci --help)
     exit 0
 fi
 gate "Static validation" bash /engine/scripts/static_gate.sh "$repo"

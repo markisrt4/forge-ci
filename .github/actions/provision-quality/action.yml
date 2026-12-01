@@ -7,7 +7,7 @@ runs:
       working-directory: source
       run: |
         set -euo pipefail
-        version=0.8.1
+        version=0.8.2
         work=$(mktemp -d)
         trap 'rm -rf -- "$work"' EXIT
         base="https://github.com/markisrt4/forge-ci-dist/releases/download/v$version"
@@ -19,5 +19,5 @@ runs:
           grep -E '^[0-9a-f]{64}  bootstrap_quality[.]sh$' SHA256SUMS | sha256sum -c -
         )
         bash "$work/bootstrap_quality.sh" "$version" "$PWD"
-        .venv-quality/bin/python -I -c 'from forge_ci.cli import main; from importlib.metadata import version; assert version("forge-ci") == "0.8.1"'
+        .venv-quality/bin/python -I -c 'from forge_ci.cli import main; from importlib.metadata import version; assert version("forge-ci") == "0.8.2"'
         .venv-quality/bin/python -m pip check
