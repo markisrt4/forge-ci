@@ -37,6 +37,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends bash git curl c
 COPY seed /seed
 WORKDIR /seed
 ENV QUALITY_SKIP_DOXYGEN=$skip_doxygen
+RUN printf '%s\\n' 'retry = 3' 'retry-all-errors' 'retry-max-time = 180' 'connect-timeout = 15' 'header = "Cache-Control: no-cache"' > /root/.curlrc
 RUN bash $setup
 RUN ln -s /seed/.venv-quality /opt/quality
 RUN /opt/quality/bin/python -m pip check
