@@ -10,7 +10,9 @@ def test_storage_lock_contention(tmp_path: Path) -> None:
     lock = tmp_path / "storage.lock"
     lock.touch()
     helper = tmp_path / "helper.sh"
-    helper.write_text(source.read_text().replace("/srv/forge-ci/storage.lock", str(lock)))
+    helper.write_text(
+        source.read_text().replace("/srv/forge-ci/storage.lock", str(lock))
+    )
     command = (
         'source "$1"; forge_storage_lock shared; '
         'flock -sn "$2" true && ! flock -xn "$2" true'
@@ -24,7 +26,13 @@ def test_storage_lock_contention(tmp_path: Path) -> None:
     )
     assert result.returncode == 0, result.stderr
     result = subprocess.run(
-        ["bash", "-ec", 'source "$1"; forge_storage_lock try-exclusive', "bash", str(helper)],
+        [
+            "bash",
+            "-ec",
+            'source "$1"; forge_storage_lock try-exclusive',
+            "bash",
+            str(helper),
+        ],
         check=False,
         capture_output=True,
         text=True,
