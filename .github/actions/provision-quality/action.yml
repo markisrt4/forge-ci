@@ -1,8 +1,20 @@
 name: Provision shared Forge CI
 description: Install the centrally pinned quality engine in the consumer environment
+inputs:
+  install-project:
+    description: Install the consumer and its dev and quality extras
+    default: 'false'
 runs:
   using: composite
   steps:
+    - if: inputs.install-project == 'true'
+      shell: bash
+      working-directory: source
+      run: |
+        set -euo pipefail
+        [[ ! -e .venv-quality && ! -L .venv-quality ]]
+        python -m venv .venv-quality
+        .venv-quality/bin/python -m pip install -e '.[dev,quality]'
     - shell: bash
       working-directory: source
       run: |

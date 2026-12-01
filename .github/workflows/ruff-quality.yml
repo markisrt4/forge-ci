@@ -14,6 +14,7 @@ on:
           - libSDRForge
           - OpenRoadCode
           - libNetworkForge
+          - libWeatherForge
           - libMusicForge
         required: true
       branch:
@@ -58,12 +59,12 @@ jobs:
         run: |
           set -euo pipefail
           case "$TARGET_REPO" in
-            OpenRoadCode|libSDRForge|libNetworkForge|libMusicForge) ;;
+            OpenRoadCode|libSDRForge|libNetworkForge|libMusicForge|libWeatherForge) ;;
             *) exit 1 ;;
           esac
           git check-ref-format "refs/heads/$TARGET_BRANCH"
           echo "apply=false" >> "$GITHUB_OUTPUT"
-          [[ "$REQUESTED" == true ]] || exit 0
+          [[ "$REQUESTED" == true && "$TARGET_REPO" != libWeatherForge ]] || exit 0
           case "$TARGET_BRANCH" in
             main|master|release/*) exit 0 ;;
           esac
@@ -96,7 +97,7 @@ jobs:
         run: |
           set -euo pipefail
           case "$TARGET_REPO" in
-            libSDRForge|OpenRoadCode|libNetworkForge|libMusicForge) ;;
+            libSDRForge|OpenRoadCode|libNetworkForge|libMusicForge|libWeatherForge) ;;
             *) exit 1 ;;
           esac
           git check-ref-format "refs/heads/$TARGET_BRANCH"
@@ -343,7 +344,7 @@ jobs:
         run: |
           set -euo pipefail
           case "$TARGET_REPO" in
-            OpenRoadCode|libSDRForge|libMusicForge|libNetworkForge) ;;
+            OpenRoadCode|libSDRForge|libMusicForge|libNetworkForge|libWeatherForge) ;;
             *) exit 1 ;;
           esac
           git check-ref-format "refs/heads/$TARGET_BRANCH"
@@ -391,7 +392,7 @@ jobs:
         run: |
           set -euo pipefail
           case "$TARGET_REPO/$TARGET_BRANCH" in
-            libSDRForge/*|OpenRoadCode/*|libMusicForge/*|libNetworkForge/*) ;;
+            libSDRForge/*|OpenRoadCode/*|libMusicForge/*|libNetworkForge/*|libWeatherForge/*) ;;
             *) exit 1 ;;
           esac
           [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]

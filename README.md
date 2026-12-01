@@ -73,7 +73,8 @@ gh run list -R markisrt4/forge-ci --workflow ruff-quality.yml --limit 5
 gh run watch RUN_ID -R markisrt4/forge-ci --exit-status
 ```
 
-The three library default branches are main. Default branches never receive
+The library default branches are main. libWeatherForge supports read-only
+validation and optional commit-status reporting. Default branches never receive
 automatic corrections. Manual correction authorization is separate from
 webhook activation. Do not authorize a deleted branch or a fork.
 

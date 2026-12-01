@@ -22,7 +22,10 @@ WORKFLOW = Path(__file__).resolve().parents[1] / ".github/workflows/ruff-quality
         ("feature/test", "main", "null", "true", False),
     ],
 )
-def test_authorization(tmp_path, branch, default, protected, requested, allowed):
+@pytest.mark.parametrize("repository", ["libNetworkForge", "libWeatherForge"])
+def test_authorization(
+    tmp_path, branch, default, protected, requested, allowed, repository
+):
     """Execute the actual workflow policy with a mocked GitHub API."""
     workflow = WORKFLOW.read_text()
     policy = workflow.split("  authorize:\n", 1)[1].split("  quality:\n", 1)[0]
@@ -40,7 +43,7 @@ def test_authorization(tmp_path, branch, default, protected, requested, allowed)
     env = {
         **os.environ,
         "PATH": f"{tmp_path}:{os.environ['PATH']}",
-        "TARGET_REPO": "libNetworkForge",
+        "TARGET_REPO": repository,
         "TARGET_BRANCH": branch,
         "REQUESTED": requested,
         "MOCK_DEFAULT": default,
@@ -48,7 +51,8 @@ def test_authorization(tmp_path, branch, default, protected, requested, allowed)
         "GITHUB_OUTPUT": str(output),
     }
     subprocess.run(["bash", "-c", script], env=env, check=True)
-    assert output.read_text().splitlines()[-1] == f"apply={str(allowed).lower()}"
+    expected = allowed and repository == "libNetworkForge"
+    assert output.read_text().splitlines()[-1] == f"apply={str(expected).lower()}"
 
 
 def test_publish_requires_all_validation_jobs():

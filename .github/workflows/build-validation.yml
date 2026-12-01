@@ -40,7 +40,7 @@ jobs:
         run: |
           set -euo pipefail
           case "$TARGET_REPO/$TARGET_BRANCH" in
-            libSDRForge/*|libMusicForge/*|libNetworkForge/*) ;;
+            libSDRForge/*|libMusicForge/*|libNetworkForge/*|libWeatherForge/*) ;;
             *) exit 1 ;;
           esac
           git check-ref-format "refs/heads/$TARGET_BRANCH"
@@ -61,6 +61,7 @@ jobs:
           python -m pip install ruff==0.17.6
           bash scripts/apply_candidate.sh source "$PATCH_SHA256"
       - name: Install quality environment
+        if: inputs.repository != 'libWeatherForge'
         working-directory: source
         run: |
           set -euo pipefail
@@ -70,6 +71,8 @@ jobs:
           esac
       - name: Provision shared Forge CI
         uses: ./.github/actions/provision-quality
+        with:
+          install-project: ${{ inputs.repository == 'libWeatherForge' }}
       - name: Build package
         working-directory: source
         run: |
