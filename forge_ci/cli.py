@@ -14,7 +14,7 @@ import time
 import tomllib
 from contextlib import ExitStack
 from pathlib import Path
-from typing import IO
+from typing import IO, Any
 
 from forge_ci.aggregate import prerequisite, stage_name, validation_summary
 from forge_ci.clipboard import copy
@@ -36,7 +36,7 @@ from forge_ci.test_discovery import discover
 from forge_ci.types_fix import fix_types
 
 
-def main() -> int:
+def main(*, _config: dict[str, Any] | None = None) -> int:
     """Execute a configured repository's quality gates."""
     arguments = sys.argv[1:]
     action_index = 2 if arguments[:1] == ["--repo"] else 0
@@ -146,7 +146,7 @@ def main() -> int:
         try:
             with (root / "forge-ci.toml").open("rb") as stream:
                 push_config = tomllib.load(stream)
-            if push_config.get("language") in ("c", "cpp"):
+            if push_config.get("language") in ("c", "cpp", "mixed"):
                 parser.error("Native correction publication is not implemented yet")
         except (OSError, tomllib.TOMLDecodeError) as exc:
             parser.error(str(exc))
@@ -165,8 +165,31 @@ def main() -> int:
             parser.error(str(exc))
         return 0
     try:
-        with (root / "forge-ci.toml").open("rb") as stream:
-            config = tomllib.load(stream)
+        if _config is None:
+            with (root / "forge-ci.toml").open("rb") as stream:
+                config = tomllib.load(stream)
+        else:
+            config = _config
+        if config.get("language") == "mixed":
+            if type(config.get("schema_version")) is not int or config["schema_version"] != 1:
+                parser.error("Invalid mixed configuration schema")
+            if args.action in {"check", "format", "fix", "types", "test", "build", "validate", "docs", "docs-build", "doctor"}:
+                if forwarded or args.extra or args.static_only or args.suite:
+                    parser.error("Mixed quality actions do not accept additional options")
+                native_config = {
+                    "schema_version": 1,
+                    "language": "cpp",
+                    "native": config.get("native"),
+                }
+                python_config = {key: value for key, value in config.items() if key != "native"}
+                python_config["language"] = "python"
+                python_status = main(_config=python_config)
+                if python_status and args.fail_fast:
+                    return python_status
+                native_status = main(_config=native_config)
+                return int(bool(python_status or native_status))
+            config = {key: value for key, value in config.items() if key != "native"}
+            config["language"] = "python"
         if config.get("language") in ("c", "cpp"):
             from forge_ci.native_adapter import format_sources
             from forge_ci.native_docs import documentation
