@@ -29,7 +29,7 @@ EOF
     exit 0
 fi
 git init -q "$work/seed"
-git -C "$work/seed" fetch --depth 1 "https://github.com/markisrt4/$repo.git" "$revision"
+git -C "$work/seed" fetch --depth 1 "git@github.com:markisrt4/$repo.git" "$revision"
 git -C "$work/seed" checkout --detach FETCH_HEAD
 test "$(git -C "$work/seed" rev-parse HEAD)" = "$revision"
 rm -rf "$work/seed/.git"
