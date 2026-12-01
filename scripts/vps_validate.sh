@@ -43,10 +43,11 @@ podman --cgroup-manager=cgroupfs run --rm --name "$name" --pull=never \
     --userns=keep-id --tmpfs /tmp:rw,nosuid,nodev,size=256m \
     --volume "$work/source:/source:rw" --volume "$engine:/engine:ro" \
     --workdir /source "$image" bash /engine/scripts/vps_pilot_gate.sh "$repo" || status=$?
-if [[ "$status" != 0 ]]; then
-    echo "Pilot container exited: $status"
-    exit 2
-fi
+case "$status" in
+    0) ;;
+    1) echo "Validation diagnostics failed"; exit 1 ;;
+    *) echo "Independent container error: $status"; exit 2 ;;
+esac
 echo "Pilot completed; full matrix and specialized coverage not yet certified."
 # Fail closed: pilot success is not full validation success.
 exit 2
