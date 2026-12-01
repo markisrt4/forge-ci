@@ -208,16 +208,16 @@ def main() -> int:
                 if args.action == "test":
                     return test_native(root, settings)
                 if args.action == "validate":
-                    for stage in (
-                        lambda: format_sources(root, roots),
-                        lambda: native_build(root, settings),
-                        lambda: analyze(root, roots, settings),
-                        lambda: test_native(root, settings),
-                    ):
-                        status = stage()
-                        if status:
-                            return status
-                    return 0
+                    status = format_sources(root, roots)
+                    if status:
+                        return status
+                    status = native_build(root, settings)
+                    if status:
+                        return status
+                    status = analyze(root, roots, settings)
+                    if status:
+                        return status
+                    return test_native(root, settings)
                 return format_sources(root, roots, fix=args.action != "check")
             except (TypeError, ValueError, OSError, subprocess.CalledProcessError) as exc:
                 parser.error(str(exc))
