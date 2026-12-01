@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import shutil
+import os
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -67,17 +68,17 @@ def build(root: Path, settings: dict[str, Any]) -> int:
         "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
         f"-DCMAKE_COMPILE_WARNING_AS_ERROR={'ON' if warnings else 'OFF'}",
     ]
+    environment = os.environ.copy()
     if sanitizer != "none":
         flags = (
             f"-fsanitize={sanitizer} -fno-omit-frame-pointer -fno-sanitize-recover=all"
         )
         for variable in (
-            "CMAKE_C_FLAGS",
-            "CMAKE_CXX_FLAGS",
-            "CMAKE_EXE_LINKER_FLAGS",
-            "CMAKE_SHARED_LINKER_FLAGS",
+            "CFLAGS",
+            "CXXFLAGS",
+            "LDFLAGS",
         ):
-            configure.append(f"-D{variable}={flags}")
+            environment[variable] = f"{environment.get(variable, '')} {flags}".strip()
     if compiler != "default":
         for language, name in (
             ("C", "gcc" if compiler == "gcc" else "clang"),
@@ -87,7 +88,7 @@ def build(root: Path, settings: dict[str, Any]) -> int:
             if executable is None:
                 raise ValueError(f"{name} is required")
             configure.append(f"-DCMAKE_{language}_COMPILER={executable}")
-    result = subprocess.run(configure, cwd=root, check=False)
+    result = subprocess.run(configure, cwd=root, env=environment, check=False)
     if result.returncode:
         return result.returncode
     return subprocess.run(
