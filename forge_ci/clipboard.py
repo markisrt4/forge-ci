@@ -65,6 +65,14 @@ def summarize(data: bytes) -> bytes:
         elif pending:
             pending.append(line)
             if outcome.fullmatch(line):
+                diagnostic = any(
+                    re.match(r"^=+ (?:FAILURES|ERRORS|WARNINGS|short test summary)", item)
+                    for item in pending
+                )
+                if diagnostic:
+                    result.extend(pending)
+                    pending = []
+                    continue
                 result.extend(
                     item
                     for item in pending
@@ -89,6 +97,9 @@ def summarize(data: bytes) -> bytes:
             result.append(line)
     result.extend(pending)
     if not any(outcome.fullmatch(line) for line in lines):
+        return data
+    # Preserve failure diagnostics verbatim rather than guessing their boundaries.
+    if any(re.match(r"^=+ (?:FAILURES|ERRORS|WARNINGS|short test summary)", line) for line in lines):
         return data
     # Preserve unknown output, but discard successful hosted job step chatter.
     result = [

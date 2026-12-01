@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import sys
+import tomllib
 from importlib import metadata
 from pathlib import Path
 
@@ -16,7 +17,16 @@ def fingerprint(root: Path) -> str:
         if dist.metadata["Name"]
     )
     configuration = {}
-    for name in ("pyproject.toml", "forge-ci.toml"):
+    names = ["pyproject.toml", "forge-ci.toml"]
+    policy = root / "forge-ci.toml"
+    if policy.is_file():
+        with policy.open("rb") as stream:
+            constraints = tomllib.load(stream).get("environment", {}).get("constraints")
+        if isinstance(constraints, str):
+            target = (root / constraints).resolve()
+            if target.is_relative_to(root.resolve()) and target.is_file():
+                names.append(constraints)
+    for name in names:
         path = root / name
         if path.is_file():
             configuration[name] = hashlib.sha256(path.read_bytes()).hexdigest()

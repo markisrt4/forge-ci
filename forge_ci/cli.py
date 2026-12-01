@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import IO
 
 from forge_ci.aggregate import prerequisite, stage_name, validation_summary
-from forge_ci.clipboard import copy
+from forge_ci.clipboard import copy, summarize
 from forge_ci.environment import provision
 from forge_ci.github_tools import main as github_main
 from forge_ci.policy import (
@@ -663,7 +663,16 @@ def main() -> int:
     if strict and args.action in {"validate", "fix"}:
         plan.insert(0, verify_command)
         plan.insert(2, [sys.executable, "-I", "-m", "forge_ci.environment_health"])
-    if args.action == "setup-tools":
+    if strict and args.action in {
+        "check", "format", "types", "types-report", "test", "build",
+        "docs", "docs-build", "size", "architecture",
+    }:
+        plan[:0] = [
+            verify_command,
+            [sys.executable, "-I", "-m", "forge_ci.dependencies"],
+            [sys.executable, "-I", "-m", "forge_ci.environment_health"],
+        ]
+    if args.action == "setup-tools" or (strict and args.action == "setup"):
         plan.append(
             [sys.executable, "-I", "-m", "forge_ci.environment_health", "--record"]
         )
@@ -789,7 +798,7 @@ def main() -> int:
         log.flush()
         if status and clipboard:
             log.seek(0)
-            summary = b"".join(line for line in log if b" PASSED " not in line)
+            summary = summarize(log.read())
             if not copy(summary):
                 print(
                     "Clipboard unavailable; diagnostic output remains available.",
