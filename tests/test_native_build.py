@@ -1,7 +1,7 @@
 """Test native build configuration and real compilation when tools exist."""
 
-import shutil
 import json
+import shutil
 from pathlib import Path
 from unittest.mock import patch
 
