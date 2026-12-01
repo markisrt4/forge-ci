@@ -33,6 +33,7 @@ from forge_ci.policy import (
 from forge_ci.publish import publish
 from forge_ci.python_adapter import commands
 from forge_ci.test_discovery import discover
+from forge_ci.types_fix import fix_types
 
 
 def main() -> int:
@@ -72,6 +73,8 @@ def main() -> int:
             "format",
             "fix",
             "types",
+            "types-report",
+            "types-fix",
             "test",
             "build",
             "validate",
@@ -93,15 +96,49 @@ def main() -> int:
         parser.error("--static-only requires validate")
     if args.suite and args.action != "test":
         parser.error("--suite requires test")
-    if forwarded and args.action not in {"check", "format", "fix", "test"}:
-        parser.error("Forwarded arguments require check, format, fix or test")
+    if forwarded and args.action not in {
+        "check",
+        "format",
+        "fix",
+        "types",
+        "types-fix",
+        "test",
+    }:
+        parser.error(
+            "Forwarded arguments require check, format, fix, types, types-fix or test"
+        )
     if (
         forwarded
         and args.action != "test"
         and any(item.startswith("-") for item in forwarded)
     ):
-        parser.error("Ruff forwarding accepts paths only")
+        parser.error("Ruff and mypy forwarding accepts paths only")
     root = args.repo.resolve()
+    if forwarded and args.action in {"types", "types-fix"}:
+        for item in forwarded:
+            target = (root / item).resolve()
+            if (
+                not item
+                or item.startswith("@")
+                or Path(item).is_absolute()
+                or not target.is_relative_to(root)
+                or not (
+                    target.is_dir()
+                    or (target.is_file() and target.suffix in {".py", ".pyi"})
+                )
+            ):
+                parser.error(
+                    "Mypy targets must be Python files or directories inside the repository"
+                )
+    if args.action == "types-fix":
+        if not forwarded or args.extra or args.include_existing:
+            parser.error("types-fix requires explicit paths and no extras")
+        android = (
+            sys.platform == "android"
+            or bool(os.environ.get("TERMUX_VERSION"))
+            or os.environ.get("PREFIX", "").endswith("/com.termux/files/usr")
+        )
+        return fix_types(root, forwarded, push=args.push, android=android)
     if args.include_existing and not args.push:
         parser.error("--include-existing requires fix --push")
     if args.push:
@@ -152,6 +189,7 @@ def main() -> int:
         quality = config.get("quality", {})
         if not isinstance(quality, dict) or quality.keys() - {
             "module_root",
+            "module_roots",
             "max_module_lines",
             "module_exceptions",
             "stages",
@@ -205,12 +243,21 @@ def main() -> int:
             architecture.append([sys.executable, str(script), *check[1:]])
         size: list[list[str]] = []
         module_root = quality.get("module_root")
+        module_roots = quality.get("module_roots")
+        if module_roots is not None:
+            if module_root is not None:
+                parser.error("Configure module_root or module_roots, not both")
+            if not isinstance(module_roots, list) or not module_roots:
+                parser.error("module_roots must be a nonempty list")
+        else:
+            module_roots = [] if module_root is None else [module_root]
         limit = quality.get("max_module_lines", DEFAULT_MODULE_LIMIT)
         if type(limit) is not int or limit < 1:
             parser.error("max_module_lines must be a positive integer")
         if strict and limit != DEFAULT_MODULE_LIMIT:
             parser.error("Policy requires the standard module limit")
-        if module_root is not None:
+        source_roots: list[Path] = []
+        for module_root in module_roots:
             if not isinstance(module_root, str) or not module_root:
                 parser.error("module_root must be a relative directory")
             source_root = (root / module_root).resolve()
@@ -220,18 +267,27 @@ def main() -> int:
                 or not source_root.is_dir()
             ):
                 parser.error("module_root must be inside the repository")
-            size = [
-                [
-                    sys.executable,
-                    "-I",
-                    "-m",
-                    "forge_ci.module_size",
-                    "--root",
-                    str(source_root),
-                    "--max-lines",
-                    str(limit),
-                ]
+            if any(
+                source_root.is_relative_to(previous)
+                or previous.is_relative_to(source_root)
+                for previous in source_roots
+            ):
+                parser.error("Module roots must not overlap")
+            source_roots.append(source_root)
+        if source_roots:
+            command = [
+                sys.executable,
+                "-I",
+                "-m",
+                "forge_ci.module_size",
+                "--max-lines",
+                str(limit),
             ]
+            for source_root in source_roots:
+                command.extend(["--root", str(source_root)])
+            if "module_roots" in quality:
+                command.extend(["--repository-root", str(root)])
+            size = [command]
         exception_file = quality.get("module_exceptions")
         if exception_file is not None:
             if not isinstance(exception_file, str) or not size:
@@ -497,6 +553,10 @@ def main() -> int:
             pins.append("build>=1.2")
             plan.insert(0, [sys.executable, "-m", "pip", "install", *pins])
             plan.append(verify_command)
+    elif args.action == "types-report":
+        plan = [
+            [sys.executable, "-I", "-m", "forge_ci.typing_report", "--root", str(root)]
+        ]
     elif args.action == "architecture":
         if not architecture:
             parser.error("Configure quality.architecture_checks first")
@@ -541,7 +601,7 @@ def main() -> int:
         if command[:2] == ["ruff", "check"] and "--fix" not in command:
             command[2:2] = ["--no-fix", "--no-fix-only"]
     if forwarded and args.action != "fix":
-        if args.action == "test":
+        if args.action in {"test", "types"}:
             plan[0].extend(forwarded)
         else:
             for command in plan:

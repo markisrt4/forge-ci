@@ -444,3 +444,31 @@ def test_android_logs_use_temporary_directory(tmp_path: Path) -> None:
     logs = list((tmp_path / "forge-ci").glob("quality-*.log"))
     assert len(logs) == 1
     assert "Stage completed: exit 0" in logs[0].read_text(encoding="utf-8")
+
+
+def test_focused_mypy_preserves_strict_policy(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        '[tool.mypy]\nfiles = ["baseline.py"]\n', encoding="utf-8"
+    )
+    (tmp_path / "forge-ci.toml").write_text(
+        'schema_version = 1\nlanguage = "python"\npolicy_version = 1\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "baseline.py").write_text("value: int = 1\n", encoding="utf-8")
+    candidate = tmp_path / "candidate.py"
+    candidate.write_text("def untyped():\n    return 1\n", encoding="utf-8")
+    command = ["forge-ci", "--repo", str(tmp_path), "types"]
+    assert subprocess.run(command, check=False).returncode == 0
+    result = subprocess.run(
+        [*command, "--", "candidate.py"], check=False, capture_output=True
+    )
+    assert result.returncode == 1
+    assert b"no-untyped-def" in result.stdout
+    candidate.write_text("def typed() -> int:\n    return 1\n", encoding="utf-8")
+    assert subprocess.run([*command, "--", "candidate.py"], check=False).returncode == 0
+
+
+def test_focused_mypy_rejects_invalid_targets(tmp_path: Path) -> None:
+    command = ["forge-ci", "--repo", str(tmp_path), "types", "--"]
+    for target in ("--no-strict", "../", "missing.py", str(tmp_path), "@args.txt"):
+        assert subprocess.run([*command, target], check=False).returncode == 2
