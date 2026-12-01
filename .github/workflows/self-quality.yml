@@ -33,9 +33,10 @@ jobs:
       - name: Install native quality tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang clang-format clang-tidy gcc g++ cmake make doxygen
+          sudo apt-get install -y clang clang-format clang-tidy gcc g++ cmake make doxygen graphviz
           cmake --version
           doxygen --version
+          dot -V
           clang-tidy --version
       - name: Correct and validate
         id: candidate
