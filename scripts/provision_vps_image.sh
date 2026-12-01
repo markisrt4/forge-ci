@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+case "${1:-}" in
+    libnetworkforge|libmusicforge|libsdrforge|openroadcode) repo=$1 ;;
+    *) echo "Specify a supported lowercase repository name" >&2; exit 2 ;;
+esac
+base=/mnt/HC_Volume_102785261/forge-ci
+mountpoint -q /mnt/HC_Volume_102785261
+cd /mnt/HC_Volume_102785261
+sudo -u forge-ci -H bash -s -- "$base" "$repo" <<'REMOTE'
+set -euo pipefail
+base=$1
+repo=$2
+source="localhost/forge-types-cache:$repo"
+target="localhost/forge-validation:$repo"
+podman image exists "$source" || {
+    echo "Missing cached base image: $source" >&2
+    exit 2
+}
+work=$(mktemp -d "$base/work/image-build.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+cat > "$work/Containerfile" <<EOF
+FROM $source
+RUN /opt/quality/bin/python -m pip install --no-cache-dir setuptools==80.9.0 wheel==0.45.1
+RUN /opt/quality/bin/python -m pip check
+RUN /opt/quality/bin/python -I -c "import setuptools.build_meta; import wheel"
+EOF
+podman build --pull=never --tag "$target" --file "$work/Containerfile" "$work"
+podman image inspect "$target" --format '{{.Id}} {{.Size}}'
+REMOTE
