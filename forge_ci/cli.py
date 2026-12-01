@@ -516,7 +516,10 @@ def main() -> int:
         print(f"Quality interpreter: {interpreter}")
         return 0
     verify_command = [sys.executable, "-I", "-m", "forge_ci.verify_tools"]
-    if not application or "build" in stages:
+    if args.action == "build" or (
+        args.action in {"validate", "fix", "setup", "setup-tools", "doctor"}
+        and (not application or "build" in stages)
+    ):
         verify_command.append("--require-build")
     if args.action == "doctor":
         plan = [verify_command, [sys.executable, "-I", "-m", "forge_ci.dependencies"]]
