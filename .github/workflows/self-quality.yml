@@ -1,21 +1,22 @@
 name: Forge CI self-maintenance
 on:
   push:
-    branches: [main]
+    branches: [main, 'feature/**']
     paths:
       - 'forge_ci/**'
       - 'tests/**'
       - 'scripts/**'
       - 'pyproject.toml'
+      - '.github/workflows/self-quality.yml'
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: forge-self-maintenance
+  group: forge-self-maintenance-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   correct:
-    if: github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
+    if: github.actor == 'markisrt4' && github.repository == 'markisrt4/forge-ci' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/feature/'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -80,7 +81,8 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD^)" = "$GITHUB_SHA"
           git diff --binary HEAD^ HEAD | cmp "$RUNNER_TEMP/correction.patch" -
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          case "$GITHUB_REF" in refs/heads/main|refs/heads/feature/*) ;; *) exit 1 ;; esac
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq .object.sha)" = "$GITHUB_SHA"
           gh auth setup-git
-          git -c core.hooksPath=/dev/null push origin HEAD:refs/heads/main
+          git -c core.hooksPath=/dev/null push origin "HEAD:$GITHUB_REF"
           printf 'Published correction: %s\n' "$(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
