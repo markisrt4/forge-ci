@@ -27,27 +27,39 @@ git -C "$work/source" remote add origin "https://github.com/markisrt4/$repo.git"
 git -C "$work/source" -c core.hooksPath=/dev/null fetch --depth 1 --no-tags origin "$revision" || exit 2
 git -C "$work/source" -c core.hooksPath=/dev/null checkout --detach FETCH_HEAD || exit 2
 test "$(git -C "$work/source" rev-parse HEAD)" = "$revision" || exit 2
-image="localhost/forge-validation:${repo,,}"
-podman --cgroup-manager=cgroupfs image exists "$image" || {
-    echo "Missing provisioned validation image: $image" >&2
-    exit 2
-}
-image=$(podman --cgroup-manager=cgroupfs image inspect --format '{{.Id}}' "$image") || exit 2
+matrix=$(bash "$engine/scripts/vps_matrix.sh" "$repo") || exit 2
+images=()
+versions=()
+while read -r version tag; do
+    image=$(podman --cgroup-manager=cgroupfs image inspect --format '{{.Id}}' "$tag") || {
+        echo "Missing matrix image: $tag" >&2
+        exit 2
+    }
+    images+=("$image")
+    versions+=("$version")
+done <<< "$matrix"
 parent=$(cut -d: -f3 /proc/self/cgroup)
 [[ "$parent" == /system.slice/forge-ci-worker.service/* ]] || exit 2
 test "$(cat /sys/fs/cgroup/system.slice/forge-ci-worker.service/memory.max)" = 1073741824 || exit 2
+for index in "${!images[@]}"; do
+image=${images[$index]}
+version=${versions[$index]}
+echo "=== Python $version ==="
+git -C "$work/source" reset --hard "$revision" || exit 2
+git -C "$work/source" clean -ffdx || exit 2
 status=0
 podman --cgroup-manager=cgroupfs run --rm --name "$name" --pull=never \
     --timeout=6900 --network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges \
     --pids-limit=128 --memory=768m --cpus=1 --cgroup-parent=/system.slice/forge-ci-worker.service \
     --userns=keep-id --tmpfs /tmp:rw,nosuid,nodev,size=256m \
     --volume "$work/source:/source:rw" --volume "$engine:/engine:ro" \
-    --workdir /source "$image" bash /engine/scripts/vps_pilot_gate.sh "$repo" || status=$?
+    --workdir /source "$image" bash /engine/scripts/vps_pilot_gate.sh "$repo" "$version" || status=$?
 case "$status" in
     0) ;;
     1) echo "Validation diagnostics failed"; exit 1 ;;
     *) echo "Independent container error: $status"; exit 2 ;;
 esac
-echo "Pilot completed; full matrix and specialized coverage not yet certified."
+done
+echo "Matrix completed; full matrix and specialized coverage not yet certified."
 # Fail closed: pilot success is not full validation success.
 exit 2
