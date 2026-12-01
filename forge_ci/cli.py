@@ -143,6 +143,13 @@ def main() -> int:
     if args.include_existing and not args.push:
         parser.error("--include-existing requires fix --push")
     if args.push:
+        try:
+            with (root / "forge-ci.toml").open("rb") as stream:
+                push_config = tomllib.load(stream)
+            if push_config.get("language") in ("c", "cpp"):
+                parser.error("Native correction publication is not implemented yet")
+        except (OSError, tomllib.TOMLDecodeError) as exc:
+            parser.error(str(exc))
         if args.action != "fix" or forwarded or args.extra:
             parser.error("--push requires fix without extra or forwarded arguments")
         return publish(
@@ -160,6 +167,31 @@ def main() -> int:
     try:
         with (root / "forge-ci.toml").open("rb") as stream:
             config = tomllib.load(stream)
+        if config.get("language") in ("c", "cpp"):
+            from forge_ci.native_adapter import format_sources
+
+            if (
+                type(config.get("schema_version")) is not int
+                or config["schema_version"] != 1
+                or config.keys() - {"schema_version", "language", "native"}
+            ):
+                parser.error("Invalid native configuration schema")
+            native = config.get("native")
+            if not isinstance(native, dict) or native.keys() != {"source_roots"}:
+                parser.error("Native configuration requires source_roots")
+            roots = native["source_roots"]
+            if not isinstance(roots, list) or any(
+                not isinstance(item, str) for item in roots
+            ):
+                parser.error("Native source_roots must be a list of paths")
+            if args.action not in {"check", "format", "fix"}:
+                parser.error("Native action is not implemented yet")
+            if forwarded or args.extra or args.static_only or args.suite:
+                parser.error("Native formatting does not accept additional options")
+            try:
+                return format_sources(root, roots, fix=args.action != "check")
+            except (ValueError, OSError, subprocess.CalledProcessError) as exc:
+                parser.error(str(exc))
         if (
             type(config.get("schema_version")) is not int
             or config["schema_version"] != 1
