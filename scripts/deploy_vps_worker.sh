@@ -2,14 +2,14 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 target=/opt/forge-ci-independent
-base=/mnt/HC_Volume_102785261/forge-ci
+base=/srv/forge-ci
 echo "=== Deployment preflight ==="
-mountpoint -q /mnt/HC_Volume_102785261 || {
+mountpoint -q /srv/forge-ci || {
     echo "Required storage mount unavailable" >&2
     exit 1
 }
 sudo -v
-(cd /mnt/HC_Volume_102785261 && sudo -u forge-ci -H "$base/venvs/quality/bin/python" --version) || {
+(cd /srv/forge-ci && sudo -u forge-ci -H "$base/venvs/quality/bin/python" --version) || {
     echo "Worker quality Python unavailable: $base/venvs/quality/bin/python" >&2
     exit 1
 }
