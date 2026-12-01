@@ -8,8 +8,8 @@ from pathlib import Path
 from typing import Any
 
 
-def build(root: Path, settings: dict[str, Any]) -> int:
-    """Run an out-of-source CMake configure and build."""
+def build_directory(root: Path, settings: dict[str, Any]) -> Path:
+    """Validate build settings and return the shared build directory."""
     if settings.keys() - {
         "directory",
         "configuration",
@@ -36,6 +36,16 @@ def build(root: Path, settings: dict[str, Any]) -> int:
         raise ValueError("Invalid compiler selection")
     if type(jobs) is not int or jobs < 1 or type(warnings) is not bool:
         raise ValueError("Invalid build jobs or warnings_as_errors")
+    return target
+
+
+def build(root: Path, settings: dict[str, Any]) -> int:
+    """Run an out-of-source CMake configure and build."""
+    target = build_directory(root, settings)
+    configuration = settings.get("configuration", "Debug")
+    compiler = settings.get("compiler", "default")
+    jobs = settings.get("jobs", 2)
+    warnings = settings.get("warnings_as_errors", True)
     if not (root / "CMakeLists.txt").is_file():
         raise ValueError("CMakeLists.txt is required")
     cmake = shutil.which("cmake")
