@@ -34,7 +34,7 @@ esac
 cat > "$work/Containerfile" <<EOF
 FROM docker.io/library/python:$version-slim
 RUN apt-get update && apt-get install -y --no-install-recommends bash git curl ca-certificates build-essential pkg-config && rm -rf /var/lib/apt/lists/*
-COPY source /seed
+COPY seed /seed
 WORKDIR /seed
 ENV QUALITY_SKIP_DOXYGEN=$skip_doxygen
 RUN bash $setup
