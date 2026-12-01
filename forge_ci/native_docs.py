@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import tempfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from forge_ci.native_adapter import sources
@@ -40,6 +42,52 @@ def documentation(root: Path, roots: list[str], config: str) -> int:
         )
         + "\n"
     )
-    return subprocess.run(
+    status = subprocess.run(
         [executable, "-"], input=settings, text=True, cwd=root, check=False
     ).returncode
+
+    if status:
+        return status
+    # Doxygen warnings alone can omit completely undocumented compounds.
+    # Inventory them with a separate extraction pass, without weakening warnings
+    # in the primary documentation build.
+    with tempfile.TemporaryDirectory(prefix="forge-doxygen-") as directory:
+        inventory = settings + "\n".join(
+            (
+                f'OUTPUT_DIRECTORY = "{directory}"',
+                "XML_OUTPUT = xml",
+                "GENERATE_XML = YES",
+                "GENERATE_HTML = NO",
+                "GENERATE_LATEX = NO",
+                "GENERATE_MAN = NO",
+                "GENERATE_RTF = NO",
+                "GENERATE_DOCBOOK = NO",
+                "EXTRACT_ALL = YES",
+                "HAVE_DOT = NO",
+                "WARN_AS_ERROR = NO",
+            )
+        ) + "\n"
+        status = subprocess.run(
+            [executable, "-"], input=inventory, text=True, cwd=root, check=False
+        ).returncode
+        if status:
+            return status
+        xml_root = Path(directory) / "xml"
+        index = ET.parse(xml_root / "index.xml")
+        missing = []
+        for compound in index.findall("compound"):
+            if compound.get("kind") not in {"class", "struct", "union", "interface"}:
+                continue
+            ref = compound.attrib["refid"]
+            definition = ET.parse(xml_root / f"{ref}.xml").find("compounddef")
+            if definition is None:
+                raise ValueError(f"Missing Doxygen compound definition: {ref}")
+            if not any(
+                "".join(description.itertext()).strip()
+                for tag in ("briefdescription", "detaileddescription")
+                for description in definition.findall(tag)
+            ):
+                missing.append(compound.findtext("name", ref))
+        for name in missing:
+            print(f"Undocumented native compound: {name}")
+        return int(bool(missing))
