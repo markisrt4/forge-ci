@@ -1,6 +1,7 @@
 """Test native build configuration and real compilation when tools exist."""
 
 import shutil
+import json
 from pathlib import Path
 from unittest.mock import patch
 
@@ -52,3 +53,19 @@ def test_real_build(tmp_path: Path, language: str, extension: str) -> None:
     (tmp_path / f"main.{extension}").write_text("int main(void) { return 0; }\n")
     assert build(tmp_path, {}) == 0
     assert (tmp_path / "build/forge-ci/compile_commands.json").is_file()
+
+
+def test_sanitizer_cache_isolation(tmp_path: Path) -> None:
+    if not all(shutil.which(tool) for tool in ("cmake", "make", "gcc", "g++")):
+        pytest.skip("Native toolchain unavailable")
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.24)\n"
+        "project(example LANGUAGES C)\n"
+        "add_executable(example main.c)\n"
+    )
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
+    database = tmp_path / "build/forge-ci/compile_commands.json"
+    assert build(tmp_path, {"compiler": "gcc", "sanitizer": "undefined"}) == 0
+    assert "-fsanitize=undefined" in json.loads(database.read_text())[0]["command"]
+    assert build(tmp_path, {"compiler": "gcc", "sanitizer": "none"}) == 0
+    assert "-fsanitize=" not in json.loads(database.read_text())[0]["command"]
