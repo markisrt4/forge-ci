@@ -3,6 +3,7 @@
 import argparse
 import base64
 import os
+import re
 import shlex
 import shutil
 import stat
@@ -34,6 +35,50 @@ def clipboard_command() -> list[str] | None:
         if shutil.which(command[0]):
             return command
     return None
+
+
+def summarize(data: bytes) -> bytes:
+    """Condense complete successful pytest runs; preserve all uncertain diagnostics."""
+    try:
+        value = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return data
+    lines = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", value).splitlines()
+    outcome = re.compile(
+        r"^(?:=+\s*)?\d+ (?:passed|failed|skipped|error[s]?|xfailed|xpassed|deselected)"
+        r".*\bin \d+(?:\.\d+)?s(?:\s*=+)?$"
+    )
+    # Only remove known pytest boilerplate from complete runs. Unknown lines
+    # (including tracebacks, setup failures and other tools) remain intact.
+    progress = re.compile(r"^\S+\.py\s+[.sSxX]+\s+\[\s*\d+%\]$")
+    result: list[str] = []
+    pending: list[str] = []
+    for line in lines:
+        if re.fullmatch(r"=+ test session starts =+", line):
+            result.extend(pending)
+            pending = [line]
+        elif pending:
+            pending.append(line)
+            if outcome.fullmatch(line):
+                result.extend(
+                    item
+                    for item in pending
+                    if not (
+                        progress.fullmatch(item)
+                        or re.fullmatch(r"=+ test session starts =+", item)
+                        or item.startswith(
+                            ("platform ", "rootdir: ", "configfile: ", "testpaths: ",
+                             "plugins: ", "collected ")
+                        )
+                    )
+                )
+                pending = []
+        else:
+            result.append(line)
+    result.extend(pending)
+    if not any(outcome.fullmatch(line) for line in lines):
+        return data
+    return ("\n".join(result) + "\n").encode("utf-8")
 
 
 def copy(data: bytes) -> bool:
@@ -81,6 +126,7 @@ def main() -> int:
     """Copy a file or standard input and report the capture on stderr."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("filename", nargs="?", type=Path)
+    parser.add_argument("--full", action="store_true", help="Copy unfiltered input")
     args = parser.parse_args()
     source = str(args.filename) if args.filename is not None else redirected_file()
     try:
@@ -92,12 +138,14 @@ def main() -> int:
     except OSError as exc:
         print(f"Cannot read clipboard input: {exc}", file=sys.stderr)
         return 1
+    if not args.full:
+        data = summarize(data)
     if copy(data):
         lines = data.count(b"\n") + int(bool(data) and not data.endswith(b"\n"))
         print(f"{lines:,} lines captured to the clipboard.", file=sys.stderr)
         if source is not None:
             print(
-                f"To copy again: forge-clipboard < {shlex.quote(source)}",
+                f"To copy full log: forge-clipboard --full < {shlex.quote(source)}",
                 file=sys.stderr,
             )
         return 0
