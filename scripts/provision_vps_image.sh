@@ -23,7 +23,11 @@ version=0.8.1
 wheel="forge_ci-${version}-py3-none-any.whl"
 release="https://github.com/markisrt4/forge-ci-dist/releases/download/v$version"
 for asset in "$wheel" SHA256SUMS; do
-    curl --fail --silent --show-error --location --retry 3 --connect-timeout 15 --max-time 120 "$release/$asset" --output "$work/$asset"
+    echo "Downloading verified release asset: $asset"
+    curl --fail --silent --show-error --location --retry 3 --retry-all-errors \
+        --retry-max-time 180 --connect-timeout 15 --max-time 120 \
+        --header "Cache-Control: no-cache" \
+        "$release/$asset?download=$(date +%s%N)" --output "$work/$asset"
 done
 (
     cd "$work"
