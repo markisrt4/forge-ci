@@ -127,3 +127,15 @@ def test_configured_relay() -> None:
     ):
         assert copy(b"log")
         send.assert_called_once_with(b"log", "/relay.sock")
+
+
+def test_hosted_success_step_filter() -> None:
+    log = (
+        "=== test session starts ===\n"
+        "=== 1 passed in 0.12s ===\n"
+        "  ✓ Run actions/checkout@v6\n"
+        "  X Run failing command\n"
+    ).encode()
+    assert summarize(log) == (
+        "=== 1 passed in 0.12s ===\n  X Run failing command\n"
+    ).encode()
