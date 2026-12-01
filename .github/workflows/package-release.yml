@@ -37,6 +37,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: write
     steps:
       - uses: actions/checkout@v6
         with:
@@ -119,3 +120,37 @@ jobs:
           version=$(python3 -I -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
           test -f "dist/forge_ci-$version-py3-none-any.whl"
           bash scripts/sync_release_pins.sh "$version"
+
+      - name: Validate synchronized consumers
+        env:
+          GH_TOKEN: ${{ secrets.FORGE_RELEASE_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          failed=0
+          for repo in OpenRoadCode libSDRForge libNetworkForge libMusicForge; do
+            branch=main
+            [[ "$repo" != OpenRoadCode ]] || branch=master
+            sha=$(gh api "repos/markisrt4/$repo/commits/$branch" --jq .sha)
+            request="release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$repo"
+            gh workflow run ruff-quality.yml --ref main \
+              -f repository="$repo" -f branch="$branch" -f expected_sha="$sha" \
+              -f request_id="$request" -f apply=false -f full_gate=true -f report_status=true
+            id=
+            for attempt in {1..40}; do
+              id=$(gh run list --workflow ruff-quality.yml --limit 100 --json databaseId,displayTitle \
+                --jq ".[] | select(.displayTitle | endswith(\"$request\")) | .databaseId")
+              [[ -z "$id" ]] || break
+              sleep 3
+            done
+            if [[ -z "$id" ]]; then
+              echo "$repo: validation run not found" >> "$GITHUB_STEP_SUMMARY"
+              failed=1
+            elif gh run watch "$id" --exit-status; then
+              echo "$repo: validation $id passed" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "$repo: validation $id failed" >> "$GITHUB_STEP_SUMMARY"
+              failed=1
+            fi
+          done
+          exit "$failed"
