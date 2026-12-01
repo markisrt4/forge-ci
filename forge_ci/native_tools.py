@@ -50,4 +50,7 @@ def doctor(language: str, *, full: bool = False) -> int:
         requirement = "required" if name in required else "optional"
         detail = tool.version or ("version unavailable" if tool.path else "not found")
         print(f"{name} ({requirement}): {detail}")
-    return int(any(tools[name].version is None for name in required) or (full and not any(tools[name].version for name in compiler_names)))
+    return int(
+        any(tools[name].version is None for name in required)
+        or (full and not any(tools[name].version for name in compiler_names))
+    )

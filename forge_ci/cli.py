@@ -170,8 +170,8 @@ def main() -> int:
         if config.get("language") in ("c", "cpp"):
             from forge_ci.native_adapter import format_sources
             from forge_ci.native_build import build as native_build
-            from forge_ci.native_tools import doctor as native_doctor
             from forge_ci.native_quality import analyze, test_native
+            from forge_ci.native_tools import doctor as native_doctor
 
             if (
                 type(config.get("schema_version")) is not int
@@ -191,7 +191,16 @@ def main() -> int:
                 not isinstance(item, str) for item in roots
             ):
                 parser.error("Native source_roots must be a list of paths")
-            if args.action not in {"check", "format", "fix", "doctor", "build", "types", "test", "validate"}:
+            if args.action not in {
+                "check",
+                "format",
+                "fix",
+                "doctor",
+                "build",
+                "types",
+                "test",
+                "validate",
+            }:
                 parser.error("Native action is not implemented yet")
             if forwarded or args.extra or args.static_only or args.suite:
                 parser.error("Native formatting does not accept additional options")
@@ -219,7 +228,12 @@ def main() -> int:
                         return status
                     return test_native(root, settings)
                 return format_sources(root, roots, fix=args.action != "check")
-            except (TypeError, ValueError, OSError, subprocess.CalledProcessError) as exc:
+            except (
+                TypeError,
+                ValueError,
+                OSError,
+                subprocess.CalledProcessError,
+            ) as exc:
                 parser.error(str(exc))
         if (
             type(config.get("schema_version")) is not int

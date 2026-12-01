@@ -9,7 +9,8 @@ from unittest.mock import patch
 import pytest
 
 from forge_ci.native_build import build
-from forge_ci.native_quality import analyze, test_native as run_native_tests
+from forge_ci.native_quality import analyze
+from forge_ci.native_quality import test_native as run_native_tests
 
 
 def test_analysis_selection(tmp_path: Path) -> None:
@@ -20,7 +21,10 @@ def test_analysis_selection(tmp_path: Path) -> None:
         json.dumps([{"directory": str(tmp_path), "file": "main.cpp"}])
     )
     with (
-        patch("forge_ci.native_quality.sources", return_value=[source, tmp_path / "unused.cpp"]),
+        patch(
+            "forge_ci.native_quality.sources",
+            return_value=[source, tmp_path / "unused.cpp"],
+        ),
         patch("forge_ci.native_quality.shutil.which", return_value="/bin/clang-tidy"),
         patch("forge_ci.native_quality.subprocess.run") as run,
     ):
