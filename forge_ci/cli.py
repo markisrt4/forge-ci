@@ -664,7 +664,10 @@ def main() -> int:
         plan.insert(0, verify_command)
         dependency = [sys.executable, "-I", "-m", "forge_ci.dependencies"]
         plan.remove(dependency)
-        plan[1:1] = [dependency, [sys.executable, "-I", "-m", "forge_ci.environment_health"]]
+        plan[1:1] = [
+            dependency,
+            [sys.executable, "-I", "-m", "forge_ci.environment_health"],
+        ]
     if strict and args.action in {
         "check",
         "format",
@@ -731,10 +734,15 @@ def main() -> int:
             if blocked:
                 results.append((name, "SKIP", 0.0, None))
                 continue
-            if publication is not None and publication.corrected is None and not (
-                prerequisite(command, args.action)
-                or "--fix" in command
-                or command[:2] == ["ruff", "format"] and "--check" not in command
+            if (
+                publication is not None
+                and publication.corrected is None
+                and not (
+                    prerequisite(command, args.action)
+                    or "--fix" in command
+                    or command[:2] == ["ruff", "format"]
+                    and "--check" not in command
+                )
             ):
                 try:
                     publication.capture()
@@ -828,7 +836,9 @@ def main() -> int:
             try:
                 status = publication.finish()
             except (OSError, ValueError, subprocess.CalledProcessError) as exc:
-                message = f"Publication stopped: {exc}. Inspect git status before retrying."
+                message = (
+                    f"Publication stopped: {exc}. Inspect git status before retrying."
+                )
                 print(message, file=sys.stderr)
                 log.write((message + "\n").encode())
                 status = 1

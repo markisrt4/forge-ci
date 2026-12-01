@@ -73,7 +73,11 @@ class Publication:
         root = self.root
         original = self.original
         corrected = self.corrected
-        if corrected is None or identity(root) != original or snapshot(root) != corrected:
+        if (
+            corrected is None
+            or identity(root) != original
+            or snapshot(root) != corrected
+        ):
             raise ValueError("Files or branch changed during validation")
         if original[1] != git(root, "rev-parse", "@{upstream}").strip():
             raise ValueError("Upstream changed during validation")
@@ -97,6 +101,8 @@ class Publication:
         if git(root, "diff", "--binary", "HEAD^", "HEAD", "--") != corrected[1]:
             raise ValueError("Commit differs from validated corrections")
         subprocess.run(
-            ["git", "push", "--", self.remote, f"HEAD:{self.target}"], cwd=root, check=True
+            ["git", "push", "--", self.remote, f"HEAD:{self.target}"],
+            cwd=root,
+            check=True,
         )
         return 0
