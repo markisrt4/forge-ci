@@ -171,6 +171,7 @@ def main() -> int:
             from forge_ci.native_adapter import format_sources
             from forge_ci.native_build import build as native_build
             from forge_ci.native_tools import doctor as native_doctor
+            from forge_ci.native_quality import analyze, test_native
 
             if (
                 type(config.get("schema_version")) is not int
@@ -190,18 +191,33 @@ def main() -> int:
                 not isinstance(item, str) for item in roots
             ):
                 parser.error("Native source_roots must be a list of paths")
-            if args.action not in {"check", "format", "fix", "doctor", "build"}:
+            if args.action not in {"check", "format", "fix", "doctor", "build", "types", "test", "validate"}:
                 parser.error("Native action is not implemented yet")
             if forwarded or args.extra or args.static_only or args.suite:
                 parser.error("Native formatting does not accept additional options")
             try:
+                settings = native.get("build", {})
+                if not isinstance(settings, dict):
+                    parser.error("Native build settings must be a table")
                 if args.action == "build":
-                    settings = native.get("build", {})
-                    if not isinstance(settings, dict):
-                        parser.error("Native build settings must be a table")
                     return native_build(root, settings)
                 if args.action == "doctor":
-                    return native_doctor(config["language"])
+                    return native_doctor(config["language"], full=True)
+                if args.action == "types":
+                    return analyze(root, roots, settings)
+                if args.action == "test":
+                    return test_native(root, settings)
+                if args.action == "validate":
+                    for stage in (
+                        lambda: format_sources(root, roots),
+                        lambda: native_build(root, settings),
+                        lambda: analyze(root, roots, settings),
+                        lambda: test_native(root, settings),
+                    ):
+                        status = stage()
+                        if status:
+                            return status
+                    return 0
                 return format_sources(root, roots, fix=args.action != "check")
             except (ValueError, OSError, subprocess.CalledProcessError) as exc:
                 parser.error(str(exc))
