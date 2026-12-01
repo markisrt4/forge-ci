@@ -20,13 +20,13 @@ if [[ -n "$changes" ]]; then
     exit 1
 fi
 echo "Deployment preflight passed"
-for script in scripts/vps_validate.sh scripts/vps_pilot_gate.sh scripts/static_gate.sh scripts/specialized_gate.sh deployment/forge-vps-admin; do
+for script in scripts/vps_validate.sh scripts/vps_pilot_gate.sh scripts/static_gate.sh scripts/specialized_gate.sh scripts/vps_matrix.sh deployment/forge-vps-admin; do
     bash -n "$script"
 done
 sudo systemctl stop forge-ci-worker.service
 sudo install -d -m 0755 "$target/webhook" "$target/scripts" "$target/forge_ci"
 sudo install -m 0644 webhook/{admin,worker,job_queue,worker_lock}.py "$target/webhook/"
-sudo install -m 0755 scripts/{vps_validate,vps_pilot_gate,static_gate,specialized_gate}.sh "$target/scripts/"
+sudo install -m 0755 scripts/{vps_validate,vps_pilot_gate,static_gate,specialized_gate,vps_matrix}.sh "$target/scripts/"
 sudo install -m 0644 scripts/{check_docstrings,check_markdown_links,check_mermaid_legends}.py "$target/scripts/"
 sudo install -m 0644 forge_ci/*.py "$target/forge_ci/"
 sudo install -m 0755 deployment/forge-vps-admin /usr/local/bin/forge-vps-admin
