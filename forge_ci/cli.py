@@ -158,8 +158,14 @@ def main() -> int:
             parser.error(str(exc))
         return 0
     try:
-        with (root / "forge-ci.toml").open("rb") as stream:
-            config = tomllib.load(stream)
+        config_path = root / "forge-ci.toml"
+        if not config_path.exists() and args.action in {
+            "doctor", "setup-tools", "create-env"
+        }:
+            config = {"schema_version": 1, "language": "python"}
+        else:
+            with config_path.open("rb") as stream:
+                config = tomllib.load(stream)
         if (
             type(config.get("schema_version")) is not int
             or config["schema_version"] != 1
