@@ -169,6 +169,7 @@ def main() -> int:
             config = tomllib.load(stream)
         if config.get("language") in ("c", "cpp"):
             from forge_ci.native_adapter import format_sources
+            from forge_ci.native_build import build as native_build
             from forge_ci.native_tools import doctor as native_doctor
 
             if (
@@ -178,18 +179,27 @@ def main() -> int:
             ):
                 parser.error("Invalid native configuration schema")
             native = config.get("native")
-            if not isinstance(native, dict) or native.keys() != {"source_roots"}:
+            if (
+                not isinstance(native, dict)
+                or "source_roots" not in native
+                or native.keys() - {"source_roots", "build"}
+            ):
                 parser.error("Native configuration requires source_roots")
             roots = native["source_roots"]
             if not isinstance(roots, list) or any(
                 not isinstance(item, str) for item in roots
             ):
                 parser.error("Native source_roots must be a list of paths")
-            if args.action not in {"check", "format", "fix", "doctor"}:
+            if args.action not in {"check", "format", "fix", "doctor", "build"}:
                 parser.error("Native action is not implemented yet")
             if forwarded or args.extra or args.static_only or args.suite:
                 parser.error("Native formatting does not accept additional options")
             try:
+                if args.action == "build":
+                    settings = native.get("build", {})
+                    if not isinstance(settings, dict):
+                        parser.error("Native build settings must be a table")
+                    return native_build(root, settings)
                 if args.action == "doctor":
                     return native_doctor(config["language"])
                 return format_sources(root, roots, fix=args.action != "check")
