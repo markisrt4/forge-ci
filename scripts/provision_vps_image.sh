@@ -4,9 +4,9 @@ case "${1:-}" in
     libnetworkforge|libmusicforge|libsdrforge|openroadcode) repo=$1 ;;
     *) echo "Specify a supported lowercase repository name" >&2; exit 2 ;;
 esac
-base=/mnt/HC_Volume_102785261/forge-ci
-mountpoint -q /mnt/HC_Volume_102785261
-cd /mnt/HC_Volume_102785261
+base=/srv/forge-ci
+mountpoint -q /srv/forge-ci
+cd /srv/forge-ci
 sudo -u forge-ci -H bash -s -- "$base" "$repo" <<'REMOTE'
 set -euo pipefail
 base=$1
