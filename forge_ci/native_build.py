@@ -58,6 +58,7 @@ def build(root: Path, settings: dict[str, Any]) -> int:
     sanitizer = settings.get("sanitizer", "none")
     configure = [
         cmake,
+        "--fresh",
         "-S",
         str(root),
         "-B",
