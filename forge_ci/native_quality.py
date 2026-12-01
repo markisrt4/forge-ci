@@ -23,11 +23,11 @@ def analyze(root: Path, roots: list[str], settings: dict[str, Any]) -> int:
         raise ValueError("clang-tidy is required")
     entries = json.loads(database.read_text(encoding="utf-8"))
     if not isinstance(entries, list):
-        raise ValueError("Invalid compilation database")
+        raise TypeError("Invalid compilation database")
     compiled: set[Path] = set()
     for entry in entries:
         if not isinstance(entry, dict) or not isinstance(entry.get("file"), str):
-            raise ValueError("Invalid compilation database entry")
+            raise TypeError("Invalid compilation database entry")
         directory = entry.get("directory")
         if not isinstance(directory, str) or not Path(directory).is_absolute():
             raise ValueError("Invalid compilation database directory")
