@@ -7,7 +7,11 @@ def prerequisite(command: list[str], action: str) -> bool:
     """Identify environment setup commands that block dependent execution."""
     return action in {"setup", "setup-tools"} or any(
         module in command
-        for module in ("forge_ci.verify_tools", "forge_ci.dependencies", "forge_ci.environment_health")
+        for module in (
+            "forge_ci.verify_tools",
+            "forge_ci.dependencies",
+            "forge_ci.environment_health",
+        )
     )
 
 

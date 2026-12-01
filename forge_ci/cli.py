@@ -664,8 +664,16 @@ def main() -> int:
         plan.insert(0, verify_command)
         plan.insert(2, [sys.executable, "-I", "-m", "forge_ci.environment_health"])
     if strict and args.action in {
-        "check", "format", "types", "types-report", "test", "build",
-        "docs", "docs-build", "size", "architecture",
+        "check",
+        "format",
+        "types",
+        "types-report",
+        "test",
+        "build",
+        "docs",
+        "docs-build",
+        "size",
+        "architecture",
     }:
         plan[:0] = [
             verify_command,
