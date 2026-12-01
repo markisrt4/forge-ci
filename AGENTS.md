@@ -9,3 +9,12 @@
 - Watch dispatched workflows through completion and retrieve their diagnostics.
 - Use `forge-clipboard` and `$TMPDIR` for diagnostic sharing; tolerate unavailable clipboards.
 - Keep strict mypy rollout on its established development branch; do not expand patch-release scope.
+
+## Python packaging standard
+
+- Use setuptools with `setuptools.build_meta` and `setuptools>=68` in
+  `pyproject.toml`. Do not introduce alternative build backends without approval.
+- For libraries using a src layout, use setuptools package discovery scoped to
+  the intended package. Preserve source distribution contents with MANIFEST.in.
+- Validate wheel and source distribution contents and installation, including
+  offline builds using the provisioned Forge CI environment.
