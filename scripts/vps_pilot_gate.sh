@@ -9,6 +9,7 @@ export PYTHONNOUSERSITE=1
 unset PYTHONPATH PYTHONHOME
 test -x /opt/quality/bin/ruff
 test -x /opt/quality/bin/python
+bash /engine/scripts/static_gate.sh "$repo"
 python --version
 ruff --version
 ruff check --extend-select E4,E7,E9,F,B,I --line-length 100 --no-fix --no-fix-only .
