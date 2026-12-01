@@ -32,9 +32,11 @@ registry = {
         ("ci/unit_test/test_quality_gate.py", r'(?<=lambda name: ")\d+\.\d+\.\d+'),
     ],
 }
-entries = registry.get(repo, [
-    ("scripts/install_forge_ci.sh", r"(?<=version=)\d+\.\d+\.\d+"),
-])
+for library in ("libSDRForge", "libNetworkForge", "libMusicForge"):
+    registry[library] = [
+        ("scripts/install_forge_ci.sh", r"(?<=version=)\d+\.\d+\.\d+"),
+    ]
+entries = registry[repo]
 for name, pattern in entries:
     path = Path(name)
     if path.resolve() != Path.cwd() / path or not path.is_file():
