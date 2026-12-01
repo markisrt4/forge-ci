@@ -65,17 +65,20 @@ def summarize(data: bytes) -> bytes:
         elif pending:
             pending.append(line)
             if outcome.fullmatch(line):
-                diagnostic = any(
-                    re.match(r"^=+ (?:FAILURES|ERRORS|WARNINGS|short test summary)", item)
-                    for item in pending
+                boundary = next(
+                    (
+                        index
+                        for index, item in enumerate(pending)
+                        if re.match(
+                            r"^=+ (?:FAILURES|ERRORS|WARNINGS|short test summary)",
+                            item,
+                        )
+                    ),
+                    len(pending),
                 )
-                if diagnostic:
-                    result.extend(pending)
-                    pending = []
-                    continue
                 result.extend(
                     item
-                    for item in pending
+                    for item in pending[:boundary]
                     if not (
                         progress.fullmatch(item)
                         or verbose_progress.fullmatch(item)
@@ -92,15 +95,19 @@ def summarize(data: bytes) -> bytes:
                         )
                     )
                 )
+                result.extend(pending[boundary:])
                 pending = []
         else:
             result.append(line)
     result.extend(pending)
     if not any(outcome.fullmatch(line) for line in lines):
         return data
-    # Preserve failure diagnostics verbatim rather than guessing their boundaries.
-    if any(re.match(r"^=+ (?:FAILURES|ERRORS|WARNINGS|short test summary)", line) for line in lines):
-        return data
+    # Do not apply global progress filters to diagnostic bodies.
+    if any(
+        re.match(r"^=+ (?:FAILURES|ERRORS|WARNINGS|short test summary)", line)
+        for line in lines
+    ):
+        return ("\n".join(result) + "\n").encode("utf-8")
     # Preserve unknown output, but discard successful hosted job step chatter.
     result = [
         line
