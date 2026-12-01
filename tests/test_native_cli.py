@@ -77,8 +77,12 @@ def test_real_cli_validation(tmp_path: Path, language: str) -> None:
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
     subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
     command = [
-        sys.executable, "-c", "from forge_ci.cli import main; raise SystemExit(main())",
-        "--repo", str(tmp_path), "validate",
+        sys.executable,
+        "-c",
+        "from forge_ci.cli import main; raise SystemExit(main())",
+        "--repo",
+        str(tmp_path),
+        "validate",
     ]
     result = subprocess.run(
         command, check=False, capture_output=True, text=True, timeout=180
