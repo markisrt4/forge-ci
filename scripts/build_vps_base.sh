@@ -5,7 +5,7 @@ version=${2:?Python version required}
 revision=${3:?Exact revision required}
 engine=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 matrix=$(bash "$engine/vps_matrix.sh" "$repo")
-grep -q "^$version " <<< "$matrix" || exit 2
+awk -v version="$version" '$1 == version { found=1 } END { exit !found }' <<< "$matrix" || exit 2
 [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || exit 2
 mountpoint -q /srv/forge-ci
 cd /
@@ -22,6 +22,11 @@ git -C "$work/source" fetch --depth 1 "https://github.com/markisrt4/$repo.git" "
 git -C "$work/source" checkout --detach FETCH_HEAD
 test "$(git -C "$work/source" rev-parse HEAD)" = "$revision"
 rm -rf "$work/source/.git"
+# Provision documentation tools only in the specialized matrix environment.
+skip_doxygen=1
+if [[ "$version" == 3.13 && "$repo" != libNetworkForge ]]; then
+    skip_doxygen=0
+fi
 setup=scripts/setup_quality_env.sh
 case "$repo" in
     OpenRoadCode|libNetworkForge) setup=ci/setup_quality_env.sh ;;
@@ -31,10 +36,16 @@ FROM docker.io/library/python:$version-slim
 RUN apt-get update && apt-get install -y --no-install-recommends bash git curl ca-certificates build-essential pkg-config && rm -rf /var/lib/apt/lists/*
 COPY source /source
 WORKDIR /source
-ENV QUALITY_SKIP_DOXYGEN=1
+ENV QUALITY_SKIP_DOXYGEN=$skip_doxygen
 RUN bash $setup
 RUN ln -s /source/.venv-quality /opt/quality
 RUN /opt/quality/bin/python -m pip check
 EOF
+if [[ "$repo" == OpenRoadCode ]]; then
+    cat >> "$work/Containerfile" <<'EOF'
+RUN apt-get update && apt-get install -y --no-install-recommends cmake libspdlog-dev rapidjson-dev libzmq3-dev cppzmq-dev tk-dev xvfb xauth && rm -rf /var/lib/apt/lists/*
+RUN bash ci/install_quality_doxygen.sh
+EOF
+fi
 podman build --pull=missing --memory=768m --cpu-period=100000 --cpu-quota=100000 --tag "localhost/forge-types-cache:${repo,,}-py$version" "$work"
 REMOTE
