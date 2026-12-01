@@ -9,7 +9,7 @@ export PYTHONNOUSERSITE=1
 unset PYTHONPATH PYTHONHOME
 test -x /opt/quality/bin/ruff
 test -x /opt/quality/bin/python
-bash /engine/scripts/static_gate.sh "$repo"
+bash /engine/scripts/static_gate.sh "$repo" || exit 2
 python --version
 ruff --version
 ruff check --extend-select E4,E7,E9,F,B,I --line-length 100 --no-fix --no-fix-only .
@@ -21,3 +21,7 @@ case "$repo" in
     OpenRoadCode) ;;
     *) PIP_NO_INDEX=1 python -I -m build --no-isolation ;;
 esac
+bash /engine/scripts/specialized_gate.sh "$repo" || exit 2
+if [[ "$repo" == OpenRoadCode ]]; then
+    xvfb-run -a python -m pytest -q -rs frontends/tk/games/unit_test/test_games_panel_layout.py
+fi
