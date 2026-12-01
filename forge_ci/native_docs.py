@@ -52,21 +52,25 @@ def documentation(root: Path, roots: list[str], config: str) -> int:
     # Inventory them with a separate extraction pass, without weakening warnings
     # in the primary documentation build.
     with tempfile.TemporaryDirectory(prefix="forge-doxygen-") as directory:
-        inventory = settings + "\n".join(
-            (
-                f'OUTPUT_DIRECTORY = "{directory}"',
-                "XML_OUTPUT = xml",
-                "GENERATE_XML = YES",
-                "GENERATE_HTML = NO",
-                "GENERATE_LATEX = NO",
-                "GENERATE_MAN = NO",
-                "GENERATE_RTF = NO",
-                "GENERATE_DOCBOOK = NO",
-                "EXTRACT_ALL = YES",
-                "HAVE_DOT = NO",
-                "WARN_AS_ERROR = NO",
+        inventory = (
+            settings
+            + "\n".join(
+                (
+                    f'OUTPUT_DIRECTORY = "{directory}"',
+                    "XML_OUTPUT = xml",
+                    "GENERATE_XML = YES",
+                    "GENERATE_HTML = NO",
+                    "GENERATE_LATEX = NO",
+                    "GENERATE_MAN = NO",
+                    "GENERATE_RTF = NO",
+                    "GENERATE_DOCBOOK = NO",
+                    "EXTRACT_ALL = YES",
+                    "HAVE_DOT = NO",
+                    "WARN_AS_ERROR = NO",
+                )
             )
-        ) + "\n"
+            + "\n"
+        )
         status = subprocess.run(
             [executable, "-"], input=inventory, text=True, cwd=root, check=False
         ).returncode
