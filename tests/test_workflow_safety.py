@@ -26,7 +26,7 @@ def test_authorization(tmp_path, branch, default, protected, requested, allowed)
     """Execute the actual workflow policy with a mocked GitHub API."""
     workflow = WORKFLOW.read_text()
     policy = workflow.split("  authorize:\n", 1)[1].split("  quality:\n", 1)[0]
-    script = policy.split("        run: |\n", 1)[1]
+    script = policy.split("      - id: policy\n", 1)[1].split("        run: |\n", 1)[1]
     script = "\n".join(line[10:] for line in script.splitlines())
     gh = tmp_path / "gh"
     gh.write_text(
@@ -43,11 +43,12 @@ def test_authorization(tmp_path, branch, default, protected, requested, allowed)
         "TARGET_REPO": "libNetworkForge",
         "TARGET_BRANCH": branch,
         "REQUESTED": requested,
+        "LANGUAGE": "python",
         "MOCK_DEFAULT": default,
         "MOCK_PROTECTED": protected,
         "GITHUB_OUTPUT": str(output),
     }
-    subprocess.run(["bash", "-c", script], env=env, check=True)
+    subprocess.run(["bash", "-c", script], env=env, cwd=tmp_path, check=True)
     assert output.read_text().splitlines()[-1] == f"apply={str(allowed).lower()}"
 
 
