@@ -1,0 +1,58 @@
+"""Configure and build native projects using CMake."""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any
+
+
+def build(root: Path, settings: dict[str, Any]) -> int:
+    """Run an out-of-source CMake configure and build."""
+    if settings.keys() - {"directory", "configuration", "compiler", "jobs", "warnings_as_errors"}:
+        raise ValueError("Unknown native build settings")
+    directory = settings.get("directory", "build/forge-ci")
+    configuration = settings.get("configuration", "Debug")
+    compiler = settings.get("compiler", "default")
+    jobs = settings.get("jobs", 2)
+    warnings = settings.get("warnings_as_errors", True)
+    if not isinstance(directory, str) or not directory or Path(directory).is_absolute():
+        raise ValueError("Build directory must be repository-relative")
+    target = root / directory
+    if target.resolve() != target or target == root or not target.is_relative_to(root):
+        raise ValueError("Build directory must be a real subdirectory of the repository")
+    if configuration not in ("Debug", "Release", "RelWithDebInfo", "MinSizeRel"):
+        raise ValueError("Invalid CMake configuration")
+    if compiler not in ("default", "gcc", "clang"):
+        raise ValueError("Invalid compiler selection")
+    if type(jobs) is not int or jobs < 1 or type(warnings) is not bool:
+        raise ValueError("Invalid build jobs or warnings_as_errors")
+    if not (root / "CMakeLists.txt").is_file():
+        raise ValueError("CMakeLists.txt is required")
+    cmake = shutil.which("cmake")
+    if cmake is None:
+        raise ValueError("cmake is required")
+    configure = [
+        cmake, "-S", str(root), "-B", str(target),
+        f"-DCMAKE_BUILD_TYPE={configuration}",
+        "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+        f"-DCMAKE_COMPILE_WARNING_AS_ERROR={'ON' if warnings else 'OFF'}",
+    ]
+    if compiler != "default":
+        for language, name in (
+            ("C", "gcc" if compiler == "gcc" else "clang"),
+            ("CXX", "g++" if compiler == "gcc" else "clang++"),
+        ):
+            executable = shutil.which(name)
+            if executable is None:
+                raise ValueError(f"{name} is required")
+            configure.append(f"-DCMAKE_{language}_COMPILER={executable}")
+    result = subprocess.run(configure, cwd=root, check=False)
+    if result.returncode:
+        return result.returncode
+    return subprocess.run(
+        [cmake, "--build", str(target), "--config", configuration, "--parallel", str(jobs)],
+        cwd=root,
+        check=False,
+    ).returncode
