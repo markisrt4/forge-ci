@@ -18,7 +18,13 @@ critical=${FORGE_DISK_CRITICAL:-85}
 [[ $warning =~ ^[0-9]{1,2}$ && $critical =~ ^[0-9]{1,2}$ ]] &&
     (( warning > 0 && critical > warning )) || exit 2
 podman_as_service() {
-    runuser -u forge-ci -- env HOME="$base/home" podman "$@"
+    local account home uid runtime
+    account=$(getent passwd forge-ci) || return 1
+    IFS=: read -r _ _ uid _ _ home _ <<< "$account"
+    [[ -n $home && $uid =~ ^[0-9]+$ ]] || return 1
+    runtime="/run/user/$uid"
+    runuser -u forge-ci -- env HOME="$home" XDG_RUNTIME_DIR="$runtime" \
+        DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" podman "$@"
 }
 report() {
     df -h / "$base"
