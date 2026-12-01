@@ -50,12 +50,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          case "$TARGET_REPO/$TARGET_BRANCH" in
-            libSDRForge/*)
-              module_root=src/sdrforge ;;
-            libMusicForge/*) module_root=src/musicforge ;;
-            libNetworkForge/*) module_root=src/networkforge ;;
-            OpenRoadCode/*) module_root=apps/orcUi ;;
+          case "$TARGET_REPO" in
+            libSDRForge|libMusicForge|libNetworkForge|OpenRoadCode) ;;
             *) exit 1 ;;
           esac
           git check-ref-format "refs/heads/$TARGET_BRANCH"
@@ -96,23 +92,6 @@ jobs:
           token=$(cat /proc/sys/kernel/random/uuid)
           echo "::stop-commands::$token"
           status=0
-          run_validator() {
-            podman --cgroup-manager=cgroupfs run --rm --name "$name" --pull=never --network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges --pids-limit=64 --memory=192m --cpus=0.5 --cgroup-parent="$parent" --userns=keep-id --volume "$work/source:/source:ro" --volume "$GITHUB_WORKSPACE:/engine:ro" --workdir /source "$image" python3 -I -B "$@" || status=1
-          }
-          case "$TARGET_REPO" in
-            libSDRForge|libMusicForge)
-              run_validator /engine/scripts/check_docstrings.py --root "$module_root" ;;
-            *)
-              run_validator /engine/forge_ci/interface_docs.py --root /source ;;
-          esac
-          if true; then
-            run_validator /engine/scripts/check_markdown_links.py --root /source
-            run_validator /engine/scripts/check_mermaid_legends.py --root /source --legend-class forge-diagram-legend
-            size_args=(--root "$module_root" --max-lines 500)
-            case "$TARGET_REPO" in
-              libSDRForge|OpenRoadCode) size_args+=(--exceptions forge-ci-exceptions.toml) ;;
-            esac
-            run_validator /engine/forge_ci/module_size.py "${size_args[@]}"
-          fi
+          podman --cgroup-manager=cgroupfs run --rm --name "$name" --pull=never --network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges --pids-limit=64 --memory=192m --cpus=0.5 --cgroup-parent="$parent" --userns=keep-id --volume "$work/source:/source:ro" --volume "$GITHUB_WORKSPACE:/engine:ro" --workdir /source "$image" bash /engine/scripts/static_gate.sh "$TARGET_REPO" || status=1
           echo "::$token::"
           exit "$status"
