@@ -16,6 +16,7 @@ def build_directory(root: Path, settings: dict[str, Any]) -> Path:
         "compiler",
         "jobs",
         "warnings_as_errors",
+        "sanitizer",
     }:
         raise ValueError("Unknown native build settings")
     directory = settings.get("directory", "build/forge-ci")
@@ -36,6 +37,9 @@ def build_directory(root: Path, settings: dict[str, Any]) -> Path:
         raise ValueError("Invalid compiler selection")
     if type(jobs) is not int or jobs < 1 or type(warnings) is not bool:
         raise ValueError("Invalid build jobs or warnings_as_errors")
+    sanitizer = settings.get("sanitizer", "none")
+    if sanitizer not in ("none", "address", "undefined", "thread", "address,undefined"):
+        raise ValueError("Invalid or incompatible sanitizer profile")
     return target
 
 
@@ -51,6 +55,7 @@ def build(root: Path, settings: dict[str, Any]) -> int:
     cmake = shutil.which("cmake")
     if cmake is None:
         raise ValueError("cmake is required")
+    sanitizer = settings.get("sanitizer", "none")
     configure = [
         cmake,
         "-S",
@@ -61,6 +66,10 @@ def build(root: Path, settings: dict[str, Any]) -> int:
         "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
         f"-DCMAKE_COMPILE_WARNING_AS_ERROR={'ON' if warnings else 'OFF'}",
     ]
+    if sanitizer != "none":
+        flags = f"-fsanitize={sanitizer} -fno-omit-frame-pointer -fno-sanitize-recover=all"
+        for variable in ("CMAKE_C_FLAGS", "CMAKE_CXX_FLAGS", "CMAKE_EXE_LINKER_FLAGS", "CMAKE_SHARED_LINKER_FLAGS"):
+            configure.append(f"-D{variable}={flags}")
     if compiler != "default":
         for language, name in (
             ("C", "gcc" if compiler == "gcc" else "clang"),
