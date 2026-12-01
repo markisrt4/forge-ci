@@ -37,6 +37,11 @@ if [[ ! -e .venv-quality ]]; then
 fi
 test -f .venv-quality/pyvenv.cfg
 test -x .venv-quality/bin/python
+# Termux owns pip through its system package manager.
+if ! .venv-quality/bin/python -c 'import os, sys; sys.exit(not (sys.platform == "android" or "TERMUX_VERSION" in os.environ))'; then
+    .venv-quality/bin/python -m pip install --upgrade pip
+fi
+export PIP_DISABLE_PIP_VERSION_CHECK=1
 .venv-quality/bin/python -m pip install --no-deps --force-reinstall "${wheels[0]}"
 .venv-quality/bin/python -I -c \
     'from importlib.metadata import version; import sys; sys.exit(version("forge-ci") != sys.argv[1])' \

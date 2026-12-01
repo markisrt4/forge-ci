@@ -6,6 +6,8 @@
 - Synchronize with `git fetch origin`, `git switch <existing-branch>` and `git pull --ff-only`.
 - Use `ruff check`, `ruff format` and `python -m pytest`. Run `ruff format --check` in validation checkouts.
 - Prefer hosted Ubuntu CI for unit tests; reserve hardware tests for local execution.
+- Use SSH for Git transport and `gh` for GitHub administration. Keep read-only VPS deploy keys outside validation containers.
+- Upgrade pip during network-enabled provisioning, never offline validation; leave Termux pip to its package manager.
 - Watch dispatched workflows through completion and retrieve their diagnostics.
 - Use `forge-clipboard` and `$TMPDIR` for diagnostic sharing; tolerate unavailable clipboards.
 - Keep strict mypy rollout on its established development branch; do not expand patch-release scope.

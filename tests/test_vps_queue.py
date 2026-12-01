@@ -80,3 +80,27 @@ def test_forge_ci_self_validation(tmp_path: Path) -> None:
     assert queue.claim(db) == (job, "forge-ci", "main", revision)
     queue.finish(db, job, "success")
     db.close()
+
+
+def test_retry_preserves_logs_and_rejects_duplicate(tmp_path: Path) -> None:
+    db = queue.connect(tmp_path / "jobs.sqlite3")
+    other = queue.connect(tmp_path / "jobs.sqlite3")
+    job = queue.enqueue(db, "forge-ci", "main", "d" * 40)
+    assert queue.claim(db) is not None
+    with pytest.raises(ValueError):
+        queue.retry(other, tmp_path, job)
+    queue.finish(db, job, "error")
+    log = tmp_path / f"{job}.log"
+    log.write_text("first failure")
+    queue.retry(other, tmp_path, job)
+    with pytest.raises(ValueError):
+        queue.retry(db, tmp_path, job)
+    assert (tmp_path / f"{job}-attempt-1.log").read_text() == "first failure"
+    assert queue.claim(db) is not None
+    queue.finish(db, job, "error")
+    log.write_text("second failure")
+    queue.retry(other, tmp_path, job)
+    assert (tmp_path / f"{job}-attempt-2.log").read_text() == "second failure"
+    assert not log.exists()
+    db.close()
+    other.close()

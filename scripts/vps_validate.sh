@@ -23,7 +23,7 @@ trap cleanup EXIT
 trap 'exit 2' TERM INT
 export GIT_TERMINAL_PROMPT=0
 git init -q "$work/source" || exit 2
-git -C "$work/source" remote add origin "https://github.com/markisrt4/$repo.git"
+git -C "$work/source" remote add origin "git@github.com:markisrt4/$repo.git"
 git -C "$work/source" -c core.hooksPath=/dev/null fetch --depth 1 --no-tags origin "$revision" || exit 2
 git -C "$work/source" -c core.hooksPath=/dev/null checkout --detach FETCH_HEAD || exit 2
 test "$(git -C "$work/source" rev-parse HEAD)" = "$revision" || exit 2

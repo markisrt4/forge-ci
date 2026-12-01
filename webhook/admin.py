@@ -4,8 +4,7 @@ import argparse
 import time
 from pathlib import Path
 
-from job_queue import connect, enqueue
-from worker_lock import worker_lock
+from job_queue import connect, enqueue, retry
 
 
 def main() -> int:
@@ -31,18 +30,10 @@ def main() -> int:
             return 0
         job = args.job
         if args.command == "retry":
-            with worker_lock(state / "worker.lock"):
-                row = db.execute("SELECT state FROM jobs WHERE id=?", (job,)).fetchone()
-                if row != ("error",):
-                    parser.error("Only infrastructure errors may be retried")
-                logs = state / "logs"
-                log = logs / f"{job}.log"
-                attempt = 1
-                while (logs / f"{job}-attempt-{attempt}.log").exists():
-                    attempt += 1
-                if log.exists():
-                    log.rename(logs / f"{job}-attempt-{attempt}.log")
-                db.execute("UPDATE jobs SET state='queued' WHERE id=?", (job,))
+            try:
+                retry(db, state / "logs", job)
+            except ValueError as exc:
+                parser.error(str(exc))
             print(f"Job {job} requeued")
             return 0
         deadline = time.monotonic() + getattr(args, "timeout", 0)

@@ -72,3 +72,23 @@ def recover_interrupted(db: sqlite3.Connection) -> int:
     """! @brief Mark interrupted jobs as errors while holding the exclusive worker lock."""
     result = db.execute("UPDATE jobs SET state='error' WHERE state='running'")
     return result.rowcount
+
+
+def retry(db: sqlite3.Connection, logs: Path, job_id: int) -> None:
+    """! @brief Archive an infrastructure failure and atomically requeue it."""
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        row = db.execute("SELECT state FROM jobs WHERE id=?", (job_id,)).fetchone()
+        if row != ("error",):
+            raise ValueError("Only infrastructure errors may be retried")
+        log = logs / f"{job_id}.log"
+        attempt = 1
+        while (logs / f"{job_id}-attempt-{attempt}.log").exists():
+            attempt += 1
+        if log.exists():
+            log.rename(logs / f"{job_id}-attempt-{attempt}.log")
+        db.execute("UPDATE jobs SET state='queued' WHERE id=?", (job_id,))
+        db.commit()
+    except BaseException:
+        db.rollback()
+        raise
