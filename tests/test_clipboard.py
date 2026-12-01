@@ -71,8 +71,7 @@ def test_failure_summary_preserves_traceback() -> None:
         b"=== 1 failed, 1 passed in 0.12s ===\n"
     )
     assert summarize(log) == log.replace(
-        b"=== test session starts ===\ncollected 2 items\n"
-        b"tests/test_one.py . [ 50%]\n",
+        b"=== test session starts ===\ncollected 2 items\ntests/test_one.py . [ 50%]\n",
         b"",
     )
 
