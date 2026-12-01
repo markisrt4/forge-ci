@@ -3,6 +3,7 @@
 import os
 import socket
 import unittest
+from pathlib import Path
 from unittest.mock import mock_open, patch
 
 from forge_ci.clipboard import (
@@ -10,6 +11,8 @@ from forge_ci.clipboard import (
     clipboard_command,
     copy,
     relay,
+    probe_relay,
+    remove_owned_socket,
     summarize,
 )
 
@@ -137,3 +140,26 @@ def test_hosted_success_step_filter() -> None:
         "  X Run failing command\n"
     ).encode()
     assert summarize(log) == (b"=== 1 passed in 0.12s ===\n  X Run failing command\n")
+
+
+def test_probe_uses_empty_request() -> None:
+    with patch("forge_ci.clipboard.relay", return_value=True) as send:
+        assert probe_relay("/relay.sock")
+        send.assert_called_once_with(b"", "/relay.sock")
+
+
+def test_cleanup_preserves_replacement(tmp_path: Path) -> None:
+    path = tmp_path / "relay.sock"
+    path.touch()
+    identity = path.stat()
+    path.rename(tmp_path / "old")
+    path.touch()
+    remove_owned_socket(path, identity)
+    assert path.exists()
+
+
+def test_cleanup_removes_owned_path(tmp_path: Path) -> None:
+    path = tmp_path / "relay.sock"
+    path.touch()
+    remove_owned_socket(path, path.stat())
+    assert not path.exists()

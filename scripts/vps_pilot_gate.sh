@@ -36,10 +36,10 @@ if [[ "$repo" == forge-ci ]]; then
     export PATH="$candidate/bin:$PATH"
     PIP_NO_INDEX=1 python -m pip install --no-build-isolation --no-deps . || exit 2
     (cd "$candidate" && forge-ci --help) || exit 2
-    targets=(forge_ci tests scripts/check_markdown_links.py scripts/check_mermaid_legends.py)
+    targets=(forge_ci tests scripts)
     gate "Ruff lint" ruff check --no-fix --no-fix-only "${targets[@]}"
     gate "Ruff formatting" ruff format --check "${targets[@]}"
-    gate "Strict mypy" python -m mypy --strict --cache-dir=/dev/null forge_ci scripts/check_markdown_links.py scripts/check_mermaid_legends.py
+    gate "Strict mypy" python -m mypy --strict --cache-dir=/dev/null forge_ci scripts/check_docstrings.py scripts/check_markdown_links.py scripts/check_mermaid_legends.py
     gate "Unit tests" python -m pytest tests
     (cd "$candidate" && gate "Installed CLI help" forge-ci --help)
     exit 0
@@ -60,3 +60,7 @@ fi
 if [[ "$repo" == OpenRoadCode ]]; then
     xvfb-run -a python -m pytest -q -rs frontends/tk/games/unit_test/test_games_panel_layout.py || exit 2
 fi
+
+# Consumer certification remains disabled until candidate-engine parity is verified.
+echo "Consumer certification unavailable: candidate engine parity is not established." >&2
+exit 2
