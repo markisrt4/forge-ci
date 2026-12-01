@@ -656,7 +656,9 @@ def main() -> int:
         plan.insert(0, verify_command)
         plan.insert(2, [sys.executable, "-I", "-m", "forge_ci.environment_health"])
     if args.action == "setup-tools":
-        plan.append([sys.executable, "-I", "-m", "forge_ci.environment_health", "--record"])
+        plan.append(
+            [sys.executable, "-I", "-m", "forge_ci.environment_health", "--record"]
+        )
     status = 0
     results: list[tuple[str, str, float, int | None]] = []
     blocked = False

@@ -95,7 +95,9 @@ def summarize(data: bytes) -> bytes:
         line
         for line in result
         if not re.fullmatch(r"[.sSxX]+\s+\[\s*\d+%\]", line)
-        and not re.fullmatch(r"\s+✓ (?:Run |Post Run |Set up job$|Complete job$).*", line)
+        and not re.fullmatch(
+            r"\s+✓ (?:Run |Post Run |Set up job$|Complete job$).*", line
+        )
     ]
     return ("\n".join(result) + "\n").encode("utf-8")
 
