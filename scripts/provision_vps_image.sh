@@ -6,7 +6,7 @@ case "${1:-}" in
 esac
 base=/srv/forge-ci
 mountpoint -q /srv/forge-ci
-cd /srv/forge-ci
+cd /
 sudo -u forge-ci -H bash -s -- "$base" "$repo" <<'REMOTE'
 set -euo pipefail
 base=$1
