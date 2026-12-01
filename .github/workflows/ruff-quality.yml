@@ -45,16 +45,41 @@ jobs:
   authorize:
     if: github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
     runs-on: ubuntu-latest
-    permissions: {}
+    permissions:
+      contents: read
     outputs:
       apply: ${{ steps.policy.outputs.apply }}
+      language: ${{ steps.language.outputs.language }}
+      revision: ${{ steps.language.outputs.revision }}
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - id: language
+        env:
+          TARGET_REPO: ${{ inputs.repository }}
+          TARGET_BRANCH: ${{ inputs.branch }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          set -euo pipefail
+          case "$TARGET_REPO" in
+            OpenRoadCode|libSDRForge|libNetworkForge|libMusicForge) ;;
+            *) exit 1 ;;
+          esac
+          git check-ref-format "refs/heads/$TARGET_BRANCH"
+          git -c core.hooksPath=/dev/null clone --depth 1 --single-branch --branch "$TARGET_BRANCH" -- "https://github.com/markisrt4/$TARGET_REPO.git" consumer
+          revision=$(git -C consumer rev-parse HEAD)
+          [[ -z "$EXPECTED_SHA" || "$revision" == "$EXPECTED_SHA" ]]
+          language=$(python3 -c 'from pathlib import Path; from forge_ci.language import repository_language; print(repository_language(Path("consumer")))')
+          echo "language=$language" >> "$GITHUB_OUTPUT"
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
       - id: policy
         env:
           GH_TOKEN: ${{ secrets.FORGE_QUALITY_TOKEN }}
           TARGET_REPO: ${{ inputs.repository }}
           TARGET_BRANCH: ${{ inputs.branch }}
           REQUESTED: ${{ inputs.apply }}
+          LANGUAGE: ${{ steps.language.outputs.language }}
         run: |
           set -euo pipefail
           case "$TARGET_REPO" in
@@ -64,6 +89,7 @@ jobs:
           git check-ref-format "refs/heads/$TARGET_BRANCH"
           echo "apply=false" >> "$GITHUB_OUTPUT"
           [[ "$REQUESTED" == true ]] || exit 0
+          [[ "$LANGUAGE" == python ]] || { echo "Native correction publication is unsupported"; exit 1; }
           case "$TARGET_BRANCH" in
             main|master|release/*) exit 0 ;;
           esac
@@ -74,7 +100,7 @@ jobs:
           echo "apply=true" >> "$GITHUB_OUTPUT"
   quality:
     needs: authorize
-    if: github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
+    if: github.ref == 'refs/heads/main' && github.actor == 'markisrt4' && needs.authorize.outputs.language == 'python'
     runs-on: [self-hosted, linux, x64, forge-quality]
     timeout-minutes: 10
     outputs:
@@ -82,7 +108,7 @@ jobs:
       changed: ${{ steps.ruff.outputs.changed }}
       patch_sha256: ${{ steps.ruff.outputs.patch_sha256 }}
     env:
-      EXPECTED_SHA: ${{ inputs.expected_sha }}
+      EXPECTED_SHA: ${{ needs.authorize.outputs.revision }}
       APPLY_FIXES: ${{ needs.authorize.outputs.apply }}
       TARGET_REPO: ${{ inputs.repository || 'libSDRForge' }}
       TARGET_BRANCH: ${{ inputs.branch || 'feature/noaa-rf-weather-provider' }}
@@ -320,8 +346,15 @@ jobs:
       branch: ${{ inputs.branch }}
       revision: ${{ needs.quality.outputs.original }}
       patch_sha256: ${{ needs.quality.outputs.patch_sha256 }}
+  native:
+    needs: authorize
+    if: needs.authorize.outputs.language != 'python'
+    uses: ./.github/workflows/native-validation.yml
+    with:
+      repository: ${{ inputs.repository }}
+      revision: ${{ needs.authorize.outputs.revision }}
   gate:
-    needs: [quality, publish, static, types, unit, build, specialized]
+    needs: [authorize, native, quality, publish, static, types, unit, build, specialized]
     if: always() && !cancelled() && (inputs.apply || inputs.full_gate)
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -329,7 +362,10 @@ jobs:
     env:
       TARGET_REPO: ${{ inputs.repository }}
       TARGET_BRANCH: ${{ inputs.branch }}
-      REVISION: ${{ needs.publish.outputs.revision || needs.quality.outputs.original }}
+      REVISION: ${{ needs.publish.outputs.revision || needs.quality.outputs.original || needs.authorize.outputs.revision }}
+      LANGUAGE: ${{ needs.authorize.outputs.language }}
+      AUTHORIZATION: ${{ needs.authorize.result }}
+      NATIVE: ${{ needs.native.result }}
       QUALITY: ${{ needs.quality.result }}
       CHANGED: ${{ needs.quality.outputs.changed }}
       PUBLISH: ${{ needs.publish.result }}
@@ -348,6 +384,11 @@ jobs:
           esac
           git check-ref-format "refs/heads/$TARGET_BRANCH"
           [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
+          test "$AUTHORIZATION" = success
+          if [[ "$LANGUAGE" != python ]]; then
+            test "$NATIVE" = success
+            exit 0
+          fi
           test "$QUALITY" = success
           test "$STATIC" = success
           test "$TYPES" = success
@@ -365,7 +406,7 @@ jobs:
             test "$BUILD" = success
           fi
   report:
-    needs: [quality, publish, static, types, unit, build, specialized, gate]
+    needs: [authorize, native, quality, publish, static, types, unit, build, specialized, gate]
     if: >-
       always() && !cancelled() && (inputs.apply || (inputs.report_status && inputs.full_gate)) &&
       github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
@@ -376,7 +417,7 @@ jobs:
       GH_TOKEN: ${{ secrets.FORGE_QUALITY_TOKEN }}
       TARGET_REPO: ${{ inputs.repository }}
       TARGET_BRANCH: ${{ inputs.branch }}
-      REVISION: ${{ needs.publish.outputs.revision || needs.quality.outputs.original || inputs.expected_sha }}
+      REVISION: ${{ needs.publish.outputs.revision || needs.quality.outputs.original || needs.authorize.outputs.revision || inputs.expected_sha }}
       QUALITY_RESULT: ${{ needs.quality.result }}
       PUBLISH_RESULT: ${{ needs.publish.result }}
       CHANGED: ${{ needs.quality.outputs.changed }}
@@ -385,6 +426,8 @@ jobs:
       UNIT_RESULT: ${{ needs.unit.result }}
       BUILD_RESULT: ${{ needs.build.result }}
       GATE_RESULT: ${{ needs.gate.result }}
+      LANGUAGE: ${{ needs.authorize.outputs.language }}
+      NATIVE_RESULT: ${{ needs.native.result }}
     steps:
       - name: Report exact revision status
         shell: bash
@@ -398,7 +441,9 @@ jobs:
           git check-ref-format "refs/heads/$TARGET_BRANCH"
           test -n "$GH_TOKEN"
           state=failure
-          if [[ "$GATE_RESULT" == success && "$QUALITY_RESULT" == success && "$STATIC_RESULT" == success &&
+          if [[ "$LANGUAGE" != python && "$GATE_RESULT" == success && "$NATIVE_RESULT" == success ]]; then
+            state=success
+          elif [[ "$GATE_RESULT" == success && "$QUALITY_RESULT" == success && "$STATIC_RESULT" == success &&
                 "$TYPES_RESULT" == success && "$UNIT_RESULT" == success ]]; then
             if [[ "$CHANGED" == false && "$PUBLISH_RESULT" == skipped ||
                   "$CHANGED" == true && "$PUBLISH_RESULT" == success ]]; then
@@ -413,7 +458,7 @@ jobs:
           test "$state" = success
 
   summary:
-    needs: [authorize, quality, static, types, unit, build, specialized, publish, gate, report]
+    needs: [authorize, native, quality, static, types, unit, build, specialized, publish, gate, report]
     if: always() && !cancelled() && github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
     runs-on: ubuntu-latest
     timeout-minutes: 10
