@@ -1,10 +1,11 @@
 """Test clipboard selection without a graphical session."""
 
 import os
+import socket
 import unittest
 from unittest.mock import mock_open, patch
 
-from forge_ci.clipboard import clipboard_command, copy, summarize
+from forge_ci.clipboard import MAX_RELAY_BYTES, clipboard_command, copy, relay, summarize
 
 
 class ClipboardTest(unittest.TestCase):
@@ -92,3 +93,31 @@ def test_multiple_sessions() -> None:
         b"=== 1 passed in 0.12s ===\n"
     )
     assert summarize(session + session) == b"=== 1 passed in 0.12s ===\n" * 2
+
+
+def test_relay_requires_acknowledgment() -> None:
+    with patch("forge_ci.clipboard.socket.socket") as factory:
+        client = factory.return_value.__enter__.return_value
+        client.recv.return_value = b"1"
+        assert relay(b"log", "/relay.sock")
+        client.shutdown.assert_called_once_with(socket.SHUT_WR)
+        client.recv.return_value = b"0"
+        assert not relay(b"log", "/relay.sock")
+        client.recv.return_value = b""
+        assert not relay(b"log", "/relay.sock")
+
+
+def test_relay_limit() -> None:
+    with patch("forge_ci.clipboard.socket.socket") as factory:
+        assert not relay(b"x" * (MAX_RELAY_BYTES + 1), "/relay.sock")
+        factory.assert_not_called()
+
+
+def test_configured_relay() -> None:
+    with (
+        patch("forge_ci.clipboard.clipboard_command", return_value=None),
+        patch.dict(os.environ, {"FORGE_CLIPBOARD_SOCKET": "/relay.sock"}, clear=True),
+        patch("forge_ci.clipboard.relay", return_value=True) as send,
+    ):
+        assert copy(b"log")
+        send.assert_called_once_with(b"log", "/relay.sock")

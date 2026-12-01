@@ -1,0 +1,16 @@
+[Unit]
+Description=Forge clipboard relay
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+RuntimeDirectory=forge-clipboard
+RuntimeDirectoryMode=0700
+ExecStart=%h/src/forge-ci/.venv-quality/bin/forge-clipboard --listen %t/forge-clipboard/relay.sock
+Restart=on-failure
+RestartSec=2
+UMask=0077
+
+[Install]
+WantedBy=default.target

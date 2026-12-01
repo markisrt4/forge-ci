@@ -86,6 +86,7 @@ def main() -> int:
             "architecture",
             "setup-tools",
             "create-env",
+            "doctor",
         ),
     )
     arguments = sys.argv[1:]
@@ -509,7 +510,10 @@ def main() -> int:
     verify_command = [sys.executable, "-I", "-m", "forge_ci.verify_tools"]
     if not application or "build" in stages:
         verify_command.append("--require-build")
-    if args.action == "setup-tools":
+    if args.action == "doctor":
+        plan = [verify_command, [sys.executable, "-I", "-m", "forge_ci.dependencies"]]
+        plan.append([sys.executable, "-I", "-m", "forge_ci.environment_health"])
+    elif args.action == "setup-tools":
         if sys.prefix == sys.base_prefix:
             parser.error("Activate a dedicated quality virtual environment first")
         pins = [
@@ -523,6 +527,10 @@ def main() -> int:
             [sys.executable, "-m", "pip", "install", *pins],
             verify_command,
         ]
+        if not android:
+            plan.insert(0, [sys.executable, "-m", "pip", "install", "--upgrade",
+                            "pip", "setuptools>=77", "wheel"])
+        plan.append([sys.executable, "-I", "-m", "forge_ci.dependencies"])
     elif args.action == "setup":
         if application:
             parser.error("Application dependencies require the existing project setup")

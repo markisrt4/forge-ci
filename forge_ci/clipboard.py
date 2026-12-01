@@ -10,6 +10,7 @@ import socket
 import stat
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 
@@ -47,7 +48,7 @@ def summarize(data: bytes) -> bytes:
     lines = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", value).splitlines()
     outcome = re.compile(
         r"^(?:=+\s*)?\d+ (?:passed|failed|skipped|error[s]?|xfailed|xpassed|deselected)"
-        r".*\bin \d+(?:\.\d+)?s(?:\s*=+)?$"
+        r".*\bin \d+(?:\.\d+)?s(?: \(\d+:\d+:\d+\))?(?:\s*=+)?$"
     )
     # Only remove known pytest boilerplate from complete runs. Unknown lines
     # (including tracebacks, setup failures and other tools) remain intact.
@@ -89,6 +90,9 @@ def summarize(data: bytes) -> bytes:
     result.extend(pending)
     if not any(outcome.fullmatch(line) for line in lines):
         return data
+    result = [
+        line for line in result if not re.fullmatch(r"[.sSxX]+\s+\[\s*\d+%\]", line)
+    ]
     return ("\n".join(result) + "\n").encode("utf-8")
 
 
@@ -133,9 +137,14 @@ def listen(path: Path) -> int:
                 connection, _ = server.accept()
                 with connection:
                     connection.settimeout(5)
+                    deadline = time.monotonic() + 5
                     data = bytearray()
                     try:
                         while len(data) <= MAX_RELAY_BYTES:
+                            remaining = deadline - time.monotonic()
+                            if remaining <= 0:
+                                raise TimeoutError
+                            connection.settimeout(remaining)
                             chunk = connection.recv(65536)
                             if not chunk:
                                 break
@@ -211,9 +220,19 @@ def main() -> int:
     parser.add_argument("--full", action="store_true", help="Copy unfiltered input")
     parser.add_argument("--listen", type=Path, help="Serve a private clipboard socket")
     parser.add_argument("--summary", action="store_true", help="Print without copying")
+    parser.add_argument("--doctor", action="store_true", help="Report clipboard transport")
     args = parser.parse_args()
+    if args.doctor:
+        print(f"Native backend: {clipboard_command()}")
+        print(f"Relay socket: {os.environ.get('FORGE_CLIPBOARD_SOCKET', 'not configured')}")
+        print(f"SSH session: {bool(os.environ.get('SSH_CONNECTION'))}")
+        return 0
     if args.listen is not None:
-        return listen(args.listen)
+        try:
+            return listen(args.listen)
+        except OSError as exc:
+            print(f"Clipboard listener: {exc}", file=sys.stderr)
+            return 1
     source = str(args.filename) if args.filename is not None else redirected_file()
     try:
         data = (
