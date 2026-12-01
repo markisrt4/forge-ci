@@ -6,12 +6,14 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import socket
 import stat
 import subprocess
 import sys
 import time
 from pathlib import Path
+from types import FrameType
 
 
 def clipboard_command() -> list[str] | None:
@@ -65,9 +67,20 @@ def summarize(data: bytes) -> bytes:
         elif pending:
             pending.append(line)
             if outcome.fullmatch(line):
+                boundary = next(
+                    (
+                        index
+                        for index, item in enumerate(pending)
+                        if re.match(
+                            r"^=+ (?:FAILURES|ERRORS|WARNINGS|short test summary)",
+                            item,
+                        )
+                    ),
+                    len(pending),
+                )
                 result.extend(
                     item
-                    for item in pending
+                    for item in pending[:boundary]
                     if not (
                         progress.fullmatch(item)
                         or verbose_progress.fullmatch(item)
@@ -84,14 +97,27 @@ def summarize(data: bytes) -> bytes:
                         )
                     )
                 )
+                result.extend(pending[boundary:])
                 pending = []
         else:
             result.append(line)
     result.extend(pending)
     if not any(outcome.fullmatch(line) for line in lines):
         return data
+    # Do not apply global progress filters to diagnostic bodies.
+    if any(
+        re.match(r"^=+ (?:FAILURES|ERRORS|WARNINGS|short test summary)", line)
+        for line in lines
+    ):
+        return ("\n".join(result) + "\n").encode("utf-8")
+    # Preserve unknown output, but discard successful hosted job step chatter.
     result = [
-        line for line in result if not re.fullmatch(r"[.sSxX]+\s+\[\s*\d+%\]", line)
+        line
+        for line in result
+        if not re.fullmatch(r"[.sSxX]+\s+\[\s*\d+%\]", line)
+        and not re.fullmatch(
+            r"\s+✓ (?:Run |Post Run |Set up job$|Complete job$).*", line
+        )
     ]
     return ("\n".join(result) + "\n").encode("utf-8")
 
@@ -114,14 +140,38 @@ def relay(data: bytes, path: str) -> bool:
         return False
 
 
+def probe_relay(path: str) -> bool:
+    """Check the relay using the empty health request (requires an updated listener)."""
+    return relay(b"", path)
+
+
+def stop_listener(_signum: int, _frame: FrameType | None) -> None:
+    """Allow normal socket cleanup on service termination."""
+    raise KeyboardInterrupt
+
+
+def remove_owned_socket(path: Path, identity: os.stat_result) -> None:
+    """Remove only the socket created by this listener."""
+    try:
+        current = path.lstat()
+        if (current.st_dev, current.st_ino) == (identity.st_dev, identity.st_ino):
+            path.unlink()
+    except FileNotFoundError:
+        pass
+
+
 def listen(path: Path) -> int:
     """Serve an explicitly configured private local clipboard socket."""
     if clipboard_command() is None:
         print("No native clipboard backend available.", file=sys.stderr)
         return 1
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    info = path.parent.stat()
-    if info.st_uid != os.getuid() or info.st_mode & 0o077:
+    info = path.parent.lstat()
+    if (
+        not stat.S_ISDIR(info.st_mode)
+        or info.st_uid != os.getuid()
+        or info.st_mode & 0o077
+    ):
         print("Relay requires a private socket directory.", file=sys.stderr)
         return 1
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
@@ -130,6 +180,8 @@ def listen(path: Path) -> int:
             server.bind(str(path))
         finally:
             os.umask(previous)
+        identity = path.lstat()
+        previous_handler = signal.signal(signal.SIGTERM, stop_listener)
         try:
             server.listen(4)
             print(f"Clipboard relay listening: {path}", file=sys.stderr)
@@ -149,8 +201,11 @@ def listen(path: Path) -> int:
                             if not chunk:
                                 break
                             data.extend(chunk)
-                        success = len(data) <= MAX_RELAY_BYTES and copy_native(
-                            bytes(data)
+                        success = (
+                            clipboard_command() is not None
+                            if not data
+                            else len(data) <= MAX_RELAY_BYTES
+                            and copy_native(bytes(data))
                         )
                         connection.sendall(b"1" if success else b"0")
                     except OSError:
@@ -158,7 +213,8 @@ def listen(path: Path) -> int:
         except KeyboardInterrupt:
             return 0
         finally:
-            path.unlink()
+            signal.signal(signal.SIGTERM, previous_handler)
+            remove_owned_socket(path, identity)
 
 
 def copy_native(data: bytes) -> bool:
@@ -223,13 +279,37 @@ def main() -> int:
     parser.add_argument(
         "--doctor", action="store_true", help="Report clipboard transport"
     )
+    parser.add_argument(
+        "--probe",
+        action="store_true",
+        help="Check an updated relay without copying text",
+    )
     args = parser.parse_args()
+    if args.probe:
+        path = os.environ.get("FORGE_CLIPBOARD_SOCKET")
+        if path and probe_relay(path):
+            print("Relay acknowledged health request.")
+            return 0
+        print(
+            "Relay unavailable: check SSH forwarding and local listener.",
+            file=sys.stderr,
+        )
+        return 1
     if args.doctor:
         print(f"Native backend: {clipboard_command()}")
         print(
             f"Relay socket: {os.environ.get('FORGE_CLIPBOARD_SOCKET', 'not configured')}"
         )
         print(f"SSH session: {bool(os.environ.get('SSH_CONNECTION'))}")
+        path = os.environ.get("FORGE_CLIPBOARD_SOCKET")
+        if path:
+            try:
+                info = Path(path).stat()
+                print(f"Relay socket exists: {stat.S_ISSOCK(info.st_mode)}")
+            except OSError as exc:
+                print(f"Relay socket unavailable: {exc}")
+                return 1
+            print("Use --probe after updating both relay endpoints.")
         return 0
     if args.listen is not None:
         try:

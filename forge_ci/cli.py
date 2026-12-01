@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import IO, Any
 
 from forge_ci.aggregate import prerequisite, stage_name, validation_summary
-from forge_ci.clipboard import copy
+from forge_ci.clipboard import copy, summarize
 from forge_ci.environment import provision
 from forge_ci.github_tools import main as github_main
 from forge_ci.policy import (
@@ -30,7 +30,7 @@ from forge_ci.policy import (
     TOOL_VERSIONS,
     missing_stages,
 )
-from forge_ci.publish import publish
+from forge_ci.publish import Publication
 from forge_ci.python_adapter import commands
 from forge_ci.test_discovery import discover
 from forge_ci.types_fix import fix_types
@@ -142,19 +142,9 @@ def main(*, _config: dict[str, Any] | None = None) -> int:
         return fix_types(root, forwarded, push=args.push, android=android)
     if args.include_existing and not args.push:
         parser.error("--include-existing requires fix --push")
-    if args.push:
-        try:
-            with (root / "forge-ci.toml").open("rb") as stream:
-                push_config = tomllib.load(stream)
-            if push_config.get("language") in ("c", "cpp", "mixed"):
-                parser.error("Native correction publication is not implemented yet")
-        except (OSError, tomllib.TOMLDecodeError) as exc:
-            parser.error(str(exc))
-        if args.action != "fix" or forwarded or args.extra:
-            parser.error("--push requires fix without extra or forwarded arguments")
-        return publish(
-            root, include_existing=args.include_existing, fail_fast=args.fail_fast
-        )
+    if args.push and (args.action != "fix" or forwarded or args.extra):
+        parser.error("--push requires fix without extra or forwarded arguments")
+
     if args.action == "init":
         if args.extra or not (root / "pyproject.toml").is_file():
             parser.error("init requires a Python project and no dependency extras")
@@ -165,11 +155,21 @@ def main(*, _config: dict[str, Any] | None = None) -> int:
             parser.error(str(exc))
         return 0
     try:
-        if _config is None:
-            with (root / "forge-ci.toml").open("rb") as stream:
-                config = tomllib.load(stream)
-        else:
+        if _config is not None:
             config = _config
+        else:
+            config_path = root / "forge-ci.toml"
+            if not config_path.exists() and args.action in {
+                "doctor",
+                "setup-tools",
+                "create-env",
+            }:
+                config = {"schema_version": 1, "language": "python"}
+            else:
+                with config_path.open("rb") as stream:
+                    config = tomllib.load(stream)
+        if args.push and config.get("language") in ("c", "cpp", "mixed"):
+            parser.error("Native correction publication is not implemented yet")
         if config.get("language") == "mixed":
             if (
                 type(config.get("schema_version")) is not int
@@ -645,7 +645,10 @@ def main(*, _config: dict[str, Any] | None = None) -> int:
         print(f"Quality interpreter: {interpreter}")
         return 0
     verify_command = [sys.executable, "-I", "-m", "forge_ci.verify_tools"]
-    if not application or "build" in stages:
+    if args.action == "build" or (
+        args.action in {"validate", "fix", "setup", "setup-tools", "doctor"}
+        and (not application or "build" in stages)
+    ):
         verify_command.append("--require-build")
     if args.action == "doctor":
         plan = [verify_command, [sys.executable, "-I", "-m", "forge_ci.dependencies"]]
@@ -791,6 +794,39 @@ def main(*, _config: dict[str, Any] | None = None) -> int:
             environment.setdefault(variable, "1")
     if strict and args.action in {"validate", "fix"}:
         plan.insert(0, verify_command)
+        dependency = [sys.executable, "-I", "-m", "forge_ci.dependencies"]
+        plan.remove(dependency)
+        plan[1:1] = [
+            dependency,
+            [sys.executable, "-I", "-m", "forge_ci.environment_health"],
+        ]
+    if strict and args.action in {
+        "check",
+        "format",
+        "types",
+        "types-report",
+        "test",
+        "build",
+        "docs",
+        "docs-build",
+        "size",
+        "architecture",
+    }:
+        plan[:0] = [
+            verify_command,
+            [sys.executable, "-I", "-m", "forge_ci.dependencies"],
+            [sys.executable, "-I", "-m", "forge_ci.environment_health"],
+        ]
+    if args.action == "setup-tools" or (strict and args.action == "setup"):
+        plan.append(
+            [sys.executable, "-I", "-m", "forge_ci.environment_health", "--record"]
+        )
+    publication = None
+    if args.push:
+        try:
+            publication = Publication(root, include_existing=args.include_existing)
+        except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+            parser.error(str(exc))
     status = 0
     results: list[tuple[str, str, float, int | None]] = []
     blocked = False
@@ -830,6 +866,27 @@ def main(*, _config: dict[str, Any] | None = None) -> int:
             if blocked:
                 results.append((name, "SKIP", 0.0, None))
                 continue
+            if (
+                publication is not None
+                and publication.corrected is None
+                and not (
+                    prerequisite(command, args.action)
+                    or "--fix" in command
+                    or command[:2] == ["ruff", "format"]
+                    and "--check" not in command
+                )
+            ):
+                try:
+                    publication.capture()
+                except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+                    message = f"Publication stopped: {exc}"
+                    print(message, file=sys.stderr)
+                    log.write((message + "\n").encode())
+                    status = 1
+                    blocked = True
+                    results.append(("Publication snapshot", "FAIL", 0.0, 1))
+                    results.append((name, "SKIP", 0.0, None))
+                    continue
             heading = "+ " + " ".join(command)
             print(heading, flush=True)
             log.write((heading + "\n").encode())
@@ -907,13 +964,24 @@ def main(*, _config: dict[str, Any] | None = None) -> int:
                 status = 1
                 results.append((name, "FAIL", time.monotonic() - started, 127))
                 blocked = args.fail_fast or prerequisite(command, args.action)
+        if publication is not None and not status:
+            try:
+                status = publication.finish()
+            except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+                message = (
+                    f"Publication stopped: {exc}. Inspect git status before retrying."
+                )
+                print(message, file=sys.stderr)
+                log.write((message + "\n").encode())
+                status = 1
+            results.append(("Publication", "FAIL" if status else "PASS", 0.0, status))
         summary_text = validation_summary(results, status)
         print(summary_text, flush=True)
         log.write((summary_text + "\n").encode())
         log.flush()
         if status and clipboard:
             log.seek(0)
-            summary = b"".join(line for line in log if b" PASSED " not in line)
+            summary = summarize(log.read())
             if not copy(summary):
                 print(
                     "Clipboard unavailable; diagnostic output remains available.",

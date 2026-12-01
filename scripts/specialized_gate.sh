@@ -28,7 +28,7 @@ if [[ "$repo" != OpenRoadCode ]]; then
     exit 0
 fi
 python ci/check_ui_boundaries.py
-python ci/run_tests.py integration
+python -I -c 'from forge_ci.cli import main; raise SystemExit(main())' --suite integration test
 ORC_LOG_DIR="$isolated/logging" python -m pytest -q common/logging/unit_test
 cmake -S apps/map_renderer/component_test -B build/logging -DPython3_EXECUTABLE="$(command -v python)"
 cmake --build build/logging --parallel 1

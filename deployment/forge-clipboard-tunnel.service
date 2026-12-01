@@ -1,0 +1,16 @@
+[Unit]
+Description=Forge clipboard SSH reverse tunnel
+Requires=forge-clipboard.service
+After=forge-clipboard.service network-online.target
+PartOf=forge-clipboard.service
+
+[Service]
+Type=simple
+EnvironmentFile=%h/.config/forge-ci/clipboard-tunnel.env
+ExecStart=/usr/bin/ssh -NT -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ControlMaster=no -o ControlPath=none -o ForwardAgent=no -o ForwardX11=no -R ${FORGE_REMOTE_SOCKET}:%t/forge-clipboard/relay.sock ${FORGE_SSH_HOST}
+Restart=always
+RestartSec=5
+UMask=0077
+
+[Install]
+WantedBy=default.target

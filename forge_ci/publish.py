@@ -2,7 +2,6 @@
 
 import os
 import subprocess
-import sys
 from pathlib import Path
 
 
@@ -36,11 +35,12 @@ def snapshot(root: Path) -> tuple[bytes, bytes]:
     return changes, git(root, "diff", "--binary", "HEAD", "--")
 
 
-def publish(
-    root: Path, *, include_existing: bool = False, fail_fast: bool = False
-) -> int:
-    """Correct, validate and publish to the configured upstream."""
-    try:
+class Publication:
+    """Guard a single correction and validation transaction."""
+
+    def __init__(self, root: Path, *, include_existing: bool = False) -> None:
+        self.root = root
+        self.include_existing = include_existing
         original = identity(root)
         if include_existing:
             snapshot(root)
@@ -57,19 +57,30 @@ def publish(
         )
         if remote == "." or not target.startswith("refs/heads/"):
             raise ValueError("A remote branch upstream is required")
-        base = [sys.executable, "-m", "forge_ci", "--repo", str(root)]
-        if fail_fast:
-            base.append("--fail-fast")
-        for action in ("fix", "validate"):
-            result = subprocess.run([*base, action], cwd=root, check=False)
-            if result.returncode:
-                return 1
-            if identity(root) != original:
-                raise ValueError("Branch or revision changed during correction")
-            if action == "fix":
-                corrected = snapshot(root)
-            elif snapshot(root) != corrected:
-                raise ValueError("Files changed during validation")
+        self.original = original
+        self.remote = remote
+        self.target = target
+        self.corrected: tuple[bytes, bytes] | None = None
+
+    def capture(self) -> None:
+        """Record the exact contents before read-only validation."""
+        if identity(self.root) != self.original:
+            raise ValueError("Branch or revision changed during correction")
+        self.corrected = snapshot(self.root)
+
+    def finish(self) -> int:
+        """Publish only the contents captured before successful validation."""
+        root = self.root
+        original = self.original
+        corrected = self.corrected
+        if (
+            corrected is None
+            or identity(root) != original
+            or snapshot(root) != corrected
+        ):
+            raise ValueError("Files or branch changed during validation")
+        if original[1] != git(root, "rev-parse", "@{upstream}").strip():
+            raise ValueError("Upstream changed during validation")
         if not corrected[0]:
             print("No corrections to publish.")
             return 0
@@ -81,7 +92,7 @@ def publish(
             raise ValueError("Unstaged changes appeared before commit")
         message = (
             "chore: publish validated working tree changes"
-            if include_existing
+            if self.include_existing
             else "style: apply deterministic quality corrections"
         )
         git(root, "commit", "-m", message)
@@ -90,12 +101,8 @@ def publish(
         if git(root, "diff", "--binary", "HEAD^", "HEAD", "--") != corrected[1]:
             raise ValueError("Commit differs from validated corrections")
         subprocess.run(
-            ["git", "push", "--", remote, f"HEAD:{target}"], cwd=root, check=True
+            ["git", "push", "--", self.remote, f"HEAD:{self.target}"],
+            cwd=root,
+            check=True,
         )
         return 0
-    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
-        print(
-            f"Publication stopped: {exc}. Inspect git status before retrying.",
-            file=sys.stderr,
-        )
-        return 1
