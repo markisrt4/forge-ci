@@ -169,8 +169,7 @@ def main() -> int:
             config = tomllib.load(stream)
         if config.get("language") in ("c", "cpp"):
             from forge_ci.native_adapter import format_sources
-            from forge_ci.native_build import build as native_build
-            from forge_ci.native_quality import analyze, test_native
+            from forge_ci.native_matrix import expand, run
             from forge_ci.native_tools import doctor as native_doctor
 
             if (
@@ -183,7 +182,7 @@ def main() -> int:
             if (
                 not isinstance(native, dict)
                 or "source_roots" not in native
-                or native.keys() - {"source_roots", "build"}
+                or native.keys() - {"source_roots", "build", "matrix"}
             ):
                 parser.error("Native configuration requires source_roots")
             roots = native["source_roots"]
@@ -208,25 +207,18 @@ def main() -> int:
                 settings = native.get("build", {})
                 if not isinstance(settings, dict):
                     parser.error("Native build settings must be a table")
-                if args.action == "build":
-                    return native_build(root, settings)
+                matrix = native.get("matrix")
+                if matrix is not None and not isinstance(matrix, dict):
+                    parser.error("Native matrix must be a table")
+                variants = expand(root, settings, matrix) if matrix is not None else [settings]
                 if args.action == "doctor":
                     return native_doctor(config["language"], full=True)
-                if args.action == "types":
-                    return analyze(root, roots, settings)
-                if args.action == "test":
-                    return test_native(root, settings)
                 if args.action == "validate":
                     status = format_sources(root, roots)
                     if status:
                         return status
-                    status = native_build(root, settings)
-                    if status:
-                        return status
-                    status = analyze(root, roots, settings)
-                    if status:
-                        return status
-                    return test_native(root, settings)
+                if args.action in {"build", "types", "test", "validate"}:
+                    return run(root, roots, variants, args.action)
                 return format_sources(root, roots, fix=args.action != "check")
             except (
                 TypeError,
