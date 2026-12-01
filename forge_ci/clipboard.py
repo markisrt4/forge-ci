@@ -257,7 +257,7 @@ def main() -> int:
         print(f"{lines:,} lines submitted to clipboard transport.", file=sys.stderr)
         if source is not None:
             print(
-                f"To copy full log: forge-clipboard --full < {shlex.quote(source)}",
+                f"To copy full log:\nforge-clipboard --full < {shlex.quote(source)}",
                 file=sys.stderr,
             )
         return 0
