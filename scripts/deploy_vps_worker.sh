@@ -29,6 +29,9 @@ sudo install -m 0644 webhook/{admin,worker,job_queue,worker_lock}.py "$target/we
 sudo install -m 0755 scripts/{vps_validate,vps_pilot_gate,static_gate,specialized_gate,vps_matrix}.sh "$target/scripts/"
 sudo install -m 0644 scripts/{check_docstrings,check_markdown_links,check_mermaid_legends}.py "$target/scripts/"
 sudo install -m 0644 forge_ci/*.py "$target/forge_ci/"
+sudo install -m 0644 pyproject.toml "$target/"
+sudo install -m 0644 scripts/install_quality_doxygen.sh "$target/scripts/"
+git rev-parse HEAD | sudo tee "$target/REVISION" >/dev/null
 sudo install -m 0755 deployment/forge-vps-admin /usr/local/bin/forge-vps-admin
 sudo install -m 0644 deployment/forge-ci-worker.service /etc/systemd/system/
 sudo systemctl daemon-reload
