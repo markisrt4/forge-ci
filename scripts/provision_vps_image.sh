@@ -4,19 +4,34 @@ case "${1:-}" in
     libnetworkforge|libmusicforge|libsdrforge|openroadcode) repo=$1 ;;
     *) echo "Specify a supported lowercase repository name" >&2; exit 2 ;;
 esac
+python_version=${2:-}
+if [[ -n "$python_version" ]]; then
+    case "$repo:$python_version" in
+        openroadcode:3.12|lib*:3.11|lib*:3.12|lib*:3.13) ;;
+        *) echo "Unsupported matrix version" >&2; exit 2 ;;
+    esac
+fi
 base=/srv/forge-ci
 mountpoint -q /srv/forge-ci
 cd /
-sudo -u forge-ci -H bash -s -- "$base" "$repo" <<'REMOTE'
+sudo -u forge-ci -H bash -s -- "$base" "$repo" "$python_version" <<'REMOTE'
 set -euo pipefail
 base=$1
 repo=$2
 source="localhost/forge-types-cache:$repo"
 target="localhost/forge-validation:$repo"
+python_version=$3
+if [[ -n "$python_version" ]]; then
+    source="$source-py$python_version"
+    target="$target-py$python_version"
+fi
 podman image exists "$source" || {
     echo "Missing cached base image: $source" >&2
     exit 2
 }
+if [[ -n "$python_version" ]]; then
+    podman run --rm --pull=never --network=none --entrypoint /opt/quality/bin/python "$source" -I -c 'import sys; assert ".".join(map(str, sys.version_info[:2])) == sys.argv[1]' "$python_version"
+fi
 work=$(mktemp -d "$base/work/image-build.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 version=0.8.1
