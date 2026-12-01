@@ -1,7 +1,7 @@
 """Conservative incremental native validation policy."""
 
-from pathlib import PurePosixPath
 from collections.abc import Sequence
+from pathlib import PurePosixPath
 
 
 def requires_full_gate(paths: Sequence[str]) -> bool:
