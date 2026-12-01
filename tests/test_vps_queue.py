@@ -71,3 +71,12 @@ def test_worker_lock_excludes_second_owner(tmp_path: Path) -> None:
         pytest.fail("Second worker acquired the lock")
     with module.worker_lock(path):
         assert path.is_file()
+
+
+def test_forge_ci_self_validation(tmp_path: Path) -> None:
+    db = queue.connect(tmp_path / "jobs.sqlite3")
+    revision = "c" * 40
+    job = queue.enqueue(db, "forge-ci", "main", revision)
+    assert queue.claim(db) == (job, "forge-ci", "main", revision)
+    queue.finish(db, job, "success")
+    db.close()

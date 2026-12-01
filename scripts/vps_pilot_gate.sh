@@ -26,6 +26,15 @@ python -I -c 'import sys; assert ".".join(map(str, sys.version_info[:2])) == sys
 python --version || exit 2
 ruff --version || exit 2
 python -I -c 'import importlib.metadata as m; assert m.version("mypy") == "2.4.1"' || exit 2
+if [[ "$repo" == forge-ci ]]; then
+    targets=(forge_ci tests scripts/check_markdown_links.py scripts/check_mermaid_legends.py)
+    gate "Ruff lint" ruff check --no-fix --no-fix-only "${targets[@]}"
+    gate "Ruff formatting" ruff format --check "${targets[@]}"
+    gate "Strict mypy" python -m mypy --strict --cache-dir=/dev/null forge_ci scripts/check_markdown_links.py scripts/check_mermaid_legends.py
+    gate "Unit tests" python -m pytest tests
+    gate "CLI help" python -m forge_ci --help
+    exit 0
+fi
 gate "Static validation" bash /engine/scripts/static_gate.sh "$repo"
 gate "Ruff lint" ruff check --extend-select E4,E7,E9,F,B,I --line-length 100 --no-fix --no-fix-only .
 gate "Ruff formatting" ruff format --line-length 100 --check .

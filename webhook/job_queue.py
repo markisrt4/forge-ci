@@ -5,7 +5,7 @@ import sqlite3
 from pathlib import Path
 
 REPOSITORIES = frozenset(
-    {"OpenRoadCode", "libSDRForge", "libNetworkForge", "libMusicForge"}
+    {"OpenRoadCode", "libSDRForge", "libNetworkForge", "libMusicForge", "forge-ci"}
 )
 
 

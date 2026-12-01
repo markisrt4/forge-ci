@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 case "${1:-}" in
-    libnetworkforge|libmusicforge|libsdrforge|openroadcode) repo=$1 ;;
+    libnetworkforge|libmusicforge|libsdrforge|openroadcode|forge-ci) repo=$1 ;;
     *) echo "Specify a supported lowercase repository name" >&2; exit 2 ;;
 esac
 python_version=${2:-}
 if [[ -n "$python_version" ]]; then
     case "$repo:$python_version" in
-        openroadcode:3.12|lib*:3.11|lib*:3.12|lib*:3.13) ;;
+        forge-ci:3.13|openroadcode:3.12|lib*:3.11|lib*:3.12|lib*:3.13) ;;
         *) echo "Unsupported matrix version" >&2; exit 2 ;;
     esac
 fi
@@ -31,6 +31,10 @@ podman image exists "$source" || {
 }
 if [[ -n "$python_version" ]]; then
     podman run --rm --pull=never --network=none --entrypoint /opt/quality/bin/python "$source" -I -c 'import sys; assert ".".join(map(str, sys.version_info[:2])) == sys.argv[1]' "$python_version"
+fi
+if [[ "$repo" == forge-ci ]]; then
+    podman tag "$source" "$target"
+    exit 0
 fi
 work=$(mktemp -d "$base/work/image-build.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
