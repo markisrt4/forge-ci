@@ -171,17 +171,35 @@ def main(*, _config: dict[str, Any] | None = None) -> int:
         else:
             config = _config
         if config.get("language") == "mixed":
-            if type(config.get("schema_version")) is not int or config["schema_version"] != 1:
+            if (
+                type(config.get("schema_version")) is not int
+                or config["schema_version"] != 1
+            ):
                 parser.error("Invalid mixed configuration schema")
-            if args.action in {"check", "format", "fix", "types", "test", "build", "validate", "docs", "docs-build", "doctor"}:
+            if args.action in {
+                "check",
+                "format",
+                "fix",
+                "types",
+                "test",
+                "build",
+                "validate",
+                "docs",
+                "docs-build",
+                "doctor",
+            }:
                 if forwarded or args.extra or args.static_only or args.suite:
-                    parser.error("Mixed quality actions do not accept additional options")
+                    parser.error(
+                        "Mixed quality actions do not accept additional options"
+                    )
                 native_config = {
                     "schema_version": 1,
                     "language": "cpp",
                     "native": config.get("native"),
                 }
-                python_config = {key: value for key, value in config.items() if key != "native"}
+                python_config = {
+                    key: value for key, value in config.items() if key != "native"
+                }
                 python_config["language"] = "python"
                 python_status = main(_config=python_config)
                 if python_status and args.fail_fast:
