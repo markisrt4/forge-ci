@@ -9,7 +9,7 @@ mountpoint -q /srv/forge-ci || {
     exit 1
 }
 sudo -v
-(cd /srv/forge-ci && sudo -u forge-ci -H "$base/venvs/quality/bin/python" --version) || {
+(cd / && sudo -u forge-ci -H "$base/venvs/quality/bin/python" --version) || {
     echo "Worker quality Python unavailable: $base/venvs/quality/bin/python" >&2
     exit 1
 }
