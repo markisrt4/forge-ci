@@ -19,7 +19,7 @@ on:
     inputs:
       repository:
         type: choice
-        options: [libSDRForge, libMusicForge, libNetworkForge, OpenRoadCode]
+        options: [libSDRForge, libMusicForge, libNetworkForge, libWeatherForge, OpenRoadCode]
         required: true
       branch:
         type: string
@@ -51,7 +51,7 @@ jobs:
         run: |
           set -euo pipefail
           case "$TARGET_REPO" in
-            libSDRForge|libMusicForge|libNetworkForge|OpenRoadCode) ;;
+            libSDRForge|libMusicForge|libNetworkForge|libWeatherForge|OpenRoadCode) ;;
             *) exit 1 ;;
           esac
           git check-ref-format "refs/heads/$TARGET_BRANCH"

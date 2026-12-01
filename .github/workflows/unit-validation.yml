@@ -19,7 +19,7 @@ on:
     inputs:
       repository:
         type: choice
-        options: [libSDRForge, libMusicForge, libNetworkForge, OpenRoadCode]
+        options: [libSDRForge, libMusicForge, libNetworkForge, libWeatherForge, OpenRoadCode]
         required: true
       branch:
         type: string
@@ -56,7 +56,7 @@ jobs:
         run: |
           set -euo pipefail
           case "$TARGET_REPO/$TARGET_BRANCH" in
-            libSDRForge/*|libMusicForge/*|libNetworkForge/*|OpenRoadCode/*) ;;
+            libSDRForge/*|libMusicForge/*|libNetworkForge/*|libWeatherForge/*|OpenRoadCode/*) ;;
             *) echo "Unsupported repository/branch"; exit 1 ;;
           esac
           git check-ref-format "refs/heads/$TARGET_BRANCH"
@@ -83,7 +83,7 @@ jobs:
           python -m pip install ruff==0.17.6
           bash scripts/apply_candidate.sh source "$PATCH_SHA256"
       - name: Install existing pinned quality environment
-        if: env.VALIDATE_REVISION == 'true'
+        if: env.VALIDATE_REVISION == 'true' && inputs.repository != 'libWeatherForge'
         working-directory: source
         shell: bash
         run: |
@@ -95,6 +95,8 @@ jobs:
       - name: Provision shared Forge CI
         id: provision
         uses: ./.github/actions/provision-quality
+        with:
+          install-project: ${{ inputs.repository == 'libWeatherForge' }}
       - name: Unit tests
         if: env.VALIDATE_REVISION == 'true'
         working-directory: source

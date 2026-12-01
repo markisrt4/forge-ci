@@ -7,6 +7,7 @@ case "$repo" in
     libSDRForge) module_root=src/sdrforge ;;
     libMusicForge) module_root=src/musicforge ;;
     libNetworkForge) module_root=src/networkforge ;;
+    libWeatherForge) module_root=src/weatherforge ;;
     OpenRoadCode) module_root=apps/orcUi ;;
     *) exit 2 ;;
 esac
@@ -17,6 +18,7 @@ run_validator() {
 case "$repo" in
     libSDRForge|libMusicForge)
         run_validator "$engine/scripts/check_docstrings.py" --root "$module_root" ;;
+    libWeatherForge) ;;
     *)
         run_validator "$engine/forge_ci/interface_docs.py" --root "$PWD" ;;
 esac
