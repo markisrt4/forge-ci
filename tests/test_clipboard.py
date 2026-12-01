@@ -4,7 +4,7 @@ import os
 import unittest
 from unittest.mock import mock_open, patch
 
-from forge_ci.clipboard import clipboard_command, copy
+from forge_ci.clipboard import clipboard_command, copy, summarize
 
 
 class ClipboardTest(unittest.TestCase):
@@ -43,3 +43,53 @@ class ClipboardTest(unittest.TestCase):
             self.assertTrue(copy(b"log"))
             terminal.assert_called_once_with("/dev/tty", "wb")
             terminal().write.assert_called_once_with(b"\x1b]52;c;bG9n\x07")
+
+
+def test_success_summary() -> None:
+    log = (
+        b"=== test session starts ===\n"
+        b"platform linux -- Python 3.13\n"
+        b"collected 2 items\n"
+        b"tests/test_one.py . [ 50%]\n"
+        b"tests/test_two.py::test_two PASSED [100%]\n"
+        b"=== 2 passed in 0.12s ===\n"
+        b"PASS: Unit tests\n"
+    )
+    assert summarize(log) == b"=== 2 passed in 0.12s ===\nPASS: Unit tests\n"
+
+
+def test_failure_summary_preserves_traceback() -> None:
+    log = (
+        b"=== test session starts ===\n"
+        b"collected 2 items\n"
+        b"tests/test_one.py . [ 50%]\n"
+        b"tests/test_two.py F [100%]\n"
+        b"=== FAILURES ===\n"
+        b">       assert False\n"
+        b"E       AssertionError\n"
+        b"FAILED tests/test_two.py::test_two\n"
+        b"=== 1 failed, 1 passed in 0.12s ===\n"
+    )
+    assert summarize(log) == log.replace(
+        b"=== test session starts ===\ncollected 2 items\n"
+        b"tests/test_one.py . [ 50%]\n",
+        b"",
+    )
+
+
+def test_incomplete_and_non_test_output() -> None:
+    for log in (
+        b"=== test session starts ===\ncollected 2 items\n",
+        b"error: missing dependency\n",
+        b"\xff",
+    ):
+        assert summarize(log) == log
+
+
+def test_multiple_sessions() -> None:
+    session = (
+        b"=== test session starts ===\n"
+        b"tests/test_one.py . [100%]\n"
+        b"=== 1 passed in 0.12s ===\n"
+    )
+    assert summarize(session + session) == b"=== 1 passed in 0.12s ===\n" * 2
