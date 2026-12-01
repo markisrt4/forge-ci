@@ -167,7 +167,11 @@ def listen(path: Path) -> int:
         return 1
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     info = path.parent.lstat()
-    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+    if (
+        not stat.S_ISDIR(info.st_mode)
+        or info.st_uid != os.getuid()
+        or info.st_mode & 0o077
+    ):
         print("Relay requires a private socket directory.", file=sys.stderr)
         return 1
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
@@ -200,7 +204,8 @@ def listen(path: Path) -> int:
                         success = (
                             clipboard_command() is not None
                             if not data
-                            else len(data) <= MAX_RELAY_BYTES and copy_native(bytes(data))
+                            else len(data) <= MAX_RELAY_BYTES
+                            and copy_native(bytes(data))
                         )
                         connection.sendall(b"1" if success else b"0")
                     except OSError:
@@ -275,7 +280,9 @@ def main() -> int:
         "--doctor", action="store_true", help="Report clipboard transport"
     )
     parser.add_argument(
-        "--probe", action="store_true", help="Check an updated relay without copying text"
+        "--probe",
+        action="store_true",
+        help="Check an updated relay without copying text",
     )
     args = parser.parse_args()
     if args.probe:
@@ -283,7 +290,10 @@ def main() -> int:
         if path and probe_relay(path):
             print("Relay acknowledged health request.")
             return 0
-        print("Relay unavailable: check SSH forwarding and local listener.", file=sys.stderr)
+        print(
+            "Relay unavailable: check SSH forwarding and local listener.",
+            file=sys.stderr,
+        )
         return 1
     if args.doctor:
         print(f"Native backend: {clipboard_command()}")

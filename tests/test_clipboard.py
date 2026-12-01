@@ -10,8 +10,8 @@ from forge_ci.clipboard import (
     MAX_RELAY_BYTES,
     clipboard_command,
     copy,
-    relay,
     probe_relay,
+    relay,
     remove_owned_socket,
     summarize,
 )
