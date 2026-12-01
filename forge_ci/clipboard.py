@@ -140,7 +140,9 @@ def listen(path: Path) -> int:
                             if not chunk:
                                 break
                             data.extend(chunk)
-                        success = len(data) <= MAX_RELAY_BYTES and copy_native(bytes(data))
+                        success = len(data) <= MAX_RELAY_BYTES and copy_native(
+                            bytes(data)
+                        )
                         connection.sendall(b"1" if success else b"0")
                     except OSError:
                         continue
