@@ -210,7 +210,9 @@ def main() -> int:
                 matrix = native.get("matrix")
                 if matrix is not None and not isinstance(matrix, dict):
                     parser.error("Native matrix must be a table")
-                variants = expand(root, settings, matrix) if matrix is not None else [settings]
+                variants = (
+                    expand(root, settings, matrix) if matrix is not None else [settings]
+                )
                 if args.action == "doctor":
                     return native_doctor(config["language"], full=True)
                 if args.action == "validate":

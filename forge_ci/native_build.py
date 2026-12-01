@@ -67,8 +67,15 @@ def build(root: Path, settings: dict[str, Any]) -> int:
         f"-DCMAKE_COMPILE_WARNING_AS_ERROR={'ON' if warnings else 'OFF'}",
     ]
     if sanitizer != "none":
-        flags = f"-fsanitize={sanitizer} -fno-omit-frame-pointer -fno-sanitize-recover=all"
-        for variable in ("CMAKE_C_FLAGS", "CMAKE_CXX_FLAGS", "CMAKE_EXE_LINKER_FLAGS", "CMAKE_SHARED_LINKER_FLAGS"):
+        flags = (
+            f"-fsanitize={sanitizer} -fno-omit-frame-pointer -fno-sanitize-recover=all"
+        )
+        for variable in (
+            "CMAKE_C_FLAGS",
+            "CMAKE_CXX_FLAGS",
+            "CMAKE_EXE_LINKER_FLAGS",
+            "CMAKE_SHARED_LINKER_FLAGS",
+        ):
             configure.append(f"-D{variable}={flags}")
     if compiler != "default":
         for language, name in (

@@ -12,22 +12,29 @@ from forge_ci.native_quality import test_native as run_tests
 
 
 def test_matrix_paths(tmp_path: Path) -> None:
-    variants = expand(tmp_path, {}, {
-        "compilers": ["gcc", "clang"],
-        "configurations": ["Debug", "Release"],
-        "sanitizers": ["none", "undefined"],
-    })
+    variants = expand(
+        tmp_path,
+        {},
+        {
+            "compilers": ["gcc", "clang"],
+            "configurations": ["Debug", "Release"],
+            "sanitizers": ["none", "undefined"],
+        },
+    )
     assert len(variants) == 8
     assert len({variant["directory"] for variant in variants}) == 8
 
 
-@pytest.mark.parametrize("matrix", [
-    {"compilers": []},
-    {"compilers": ["gcc", "gcc"]},
-    {"compilers": ["../gcc"]},
-    {"sanitizers": ["address,thread"]},
-    {"unknown": ["none"]},
-])
+@pytest.mark.parametrize(
+    "matrix",
+    [
+        {"compilers": []},
+        {"compilers": ["gcc", "gcc"]},
+        {"compilers": ["../gcc"]},
+        {"sanitizers": ["address,thread"]},
+        {"unknown": ["none"]},
+    ],
+)
 def test_invalid_matrix(tmp_path: Path, matrix: dict[str, object]) -> None:
     with pytest.raises(ValueError):
         expand(tmp_path, {}, matrix)
@@ -43,7 +50,9 @@ def test_matrix_continues_after_failure(tmp_path: Path) -> None:
 @pytest.mark.parametrize("compiler", ["gcc", "clang"])
 def test_real_ubsan(tmp_path: Path, compiler: str) -> None:
     cxx = "g++" if compiler == "gcc" else "clang++"
-    if not all(shutil.which(tool) for tool in ("cmake", "ctest", "make", compiler, cxx)):
+    if not all(
+        shutil.which(tool) for tool in ("cmake", "ctest", "make", compiler, cxx)
+    ):
         pytest.skip("Native compiler toolchain unavailable")
     (tmp_path / "CMakeLists.txt").write_text(
         "cmake_minimum_required(VERSION 3.24)\n"
