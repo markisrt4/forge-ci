@@ -36,14 +36,18 @@ def probe(name: str) -> Tool:
     return Tool(name, path, lines[0] if result.returncode == 0 and lines else None)
 
 
-def doctor(language: str, *, full: bool = False) -> int:
+def doctor(language: str, *, full: bool = False, docs: bool = False) -> int:
     """Report required formatting and prospective build dependencies."""
     if language not in {"c", "cpp"}:
         raise ValueError("Unsupported native language")
     compiler_names = ("gcc", "clang") if language == "c" else ("g++", "clang++")
     names = ("clang-format", "clang-tidy", "cmake", "ctest", *compiler_names)
+    if docs:
+        names = (*names, "doxygen")
     tools = {name: probe(name) for name in names}
     required = {"clang-format"}
+    if docs:
+        required.add("doxygen")
     if full:
         required.update({"clang-tidy", "cmake", "ctest"})
     for name, tool in tools.items():
