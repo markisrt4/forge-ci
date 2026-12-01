@@ -1,0 +1,9 @@
+set -eu
+. "$HOME/.config/forge-ci/termux.env"
+# Restrict the remote socket to a simple home-relative filename.
+case "$FORGE_REMOTE_SOCKET" in
+    ''|*[!a-zA-Z0-9._-]*|.|..) echo "Invalid remote socket filename" >&2; exit 1 ;;
+esac
+sv up forge-clipboard
+sv up forge-clipboard-tunnel
+exec ssh -t "$FORGE_SSH_HOST" "export FORGE_CLIPBOARD_SOCKET=\"\$HOME/$FORGE_REMOTE_SOCKET\"; cd \"\$HOME/src/forge-ci\" && . .venv-quality/bin/activate && exec bash -i"

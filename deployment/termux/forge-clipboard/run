@@ -1,0 +1,4 @@
+set -eu
+. "$HOME/.config/forge-ci/termux.env"
+export PATH="$PREFIX/bin:$PATH"
+exec "$FORGE_CLIPBOARD_CLI" --listen "$HOME/.local/state/forge-ci/relay.sock"
