@@ -18,3 +18,7 @@
   the intended package. Preserve source distribution contents with MANIFEST.in.
 - Validate wheel and source distribution contents and installation, including
   offline builds using the provisioned Forge CI environment.
+
+## Deployment privacy
+
+Never commit machine-specific mount identifiers, hostnames, IP addresses, personal filesystem paths, runner identifiers, or credentials. Use portable service paths and host-local configuration (including systemd drop-ins). Keep credentials separate. Audit tracked changes for private infrastructure details before committing.
