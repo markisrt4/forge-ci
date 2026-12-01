@@ -26,13 +26,6 @@ RUN /opt/quality/bin/python -m pip check
 RUN /opt/quality/bin/python -I -c "import setuptools.build_meta; import wheel"
 EOF
 case "$repo" in
-    libmusicforge|libsdrforge)
-        cat >> "$work/Containerfile" <<'EOF'
-RUN /opt/quality/bin/python -m pip install --no-cache-dir hatchling==1.27.0
-RUN /opt/quality/bin/python -m pip check
-RUN /opt/quality/bin/python -I -c "import hatchling.build"
-EOF
-        ;;
     openroadcode)
         cat >> "$work/Containerfile" <<'EOF'
 RUN apt-get update && apt-get install -y --no-install-recommends tk8.6 xvfb xauth && rm -rf /var/lib/apt/lists/*
