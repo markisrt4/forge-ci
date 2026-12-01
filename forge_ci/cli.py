@@ -160,7 +160,9 @@ def main() -> int:
     try:
         config_path = root / "forge-ci.toml"
         if not config_path.exists() and args.action in {
-            "doctor", "setup-tools", "create-env"
+            "doctor",
+            "setup-tools",
+            "create-env",
         }:
             config = {"schema_version": 1, "language": "python"}
         else:
