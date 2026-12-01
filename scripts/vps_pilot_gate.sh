@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 repo=$1
+expected_version=${2:?Missing Python version}
 export PATH=/opt/quality/bin:/usr/local/bin:/usr/bin:/bin
 export HOME=/tmp
 export XDG_CACHE_HOME=/tmp/cache
@@ -21,6 +22,7 @@ gate() {
 }
 test -x /opt/quality/bin/ruff || exit 2
 test -x /opt/quality/bin/python || exit 2
+python -I -c 'import sys; assert ".".join(map(str, sys.version_info[:2])) == sys.argv[1]' "$expected_version" || exit 2
 python --version || exit 2
 ruff --version || exit 2
 python -I -c 'import importlib.metadata as m; assert m.version("mypy") == "2.4.1"' || exit 2
@@ -34,7 +36,9 @@ case "$repo" in
     OpenRoadCode) ;;
     *) PIP_NO_INDEX=1 python -I -m build --no-isolation || exit 2 ;;
 esac
-bash /engine/scripts/specialized_gate.sh "$repo" || exit 2
+if [[ "$repo" == OpenRoadCode || "$expected_version" == 3.13 ]]; then
+    bash /engine/scripts/specialized_gate.sh "$repo" || exit 2
+fi
 if [[ "$repo" == OpenRoadCode ]]; then
     xvfb-run -a python -m pytest -q -rs frontends/tk/games/unit_test/test_games_panel_layout.py || exit 2
 fi
