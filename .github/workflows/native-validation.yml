@@ -45,6 +45,14 @@ jobs:
           test "$(git -C source rev-parse HEAD)" = "$REVISION"
           token=$(cat /proc/sys/kernel/random/uuid)
           echo "::stop-commands::$token"
+          language=$(python -c 'from pathlib import Path; from forge_ci.language import repository_language; print(repository_language(Path("source")))')
+          if [[ "$language" == mixed ]]; then
+            python -m pip install ruff==0.17.6 mypy==2.4.1 pytest==9.2.0 'build>=1.2'
+            python -m pip install ./source
+          elif [[ "$language" != c && "$language" != cpp ]]; then
+            echo "Unexpected language for native validation"
+            exit 1
+          fi
           status=0
           forge-ci --repo source validate || status=$?
           echo "::$token::"
