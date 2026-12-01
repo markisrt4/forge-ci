@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-base=/mnt/HC_Volume_102785261/forge-ci
-cd /mnt/HC_Volume_102785261
+base=/srv/forge-ci
+cd /srv/forge-ci
 exec sudo -u forge-ci -H "$base/venvs/quality/bin/python" \
     /opt/forge-ci-independent/webhook/admin.py \
     --state "$base/independent" "$@"
