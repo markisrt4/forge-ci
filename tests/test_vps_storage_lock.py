@@ -1,0 +1,33 @@
+"""Exercise shared and exclusive storage lock semantics without VPS hardware."""
+
+import subprocess
+from pathlib import Path
+
+
+def test_storage_lock_contention(tmp_path: Path) -> None:
+    """Readers coexist and an exclusive writer must wait for readers."""
+    source = Path(__file__).resolve().parents[1] / "scripts" / "vps_storage_lock.sh"
+    lock = tmp_path / "storage.lock"
+    lock.touch()
+    helper = tmp_path / "helper.sh"
+    helper.write_text(source.read_text().replace("/srv/forge-ci/storage.lock", str(lock)))
+    command = (
+        'source "$1"; forge_storage_lock shared; '
+        'flock -sn "$2" true && ! flock -xn "$2" true'
+    )
+    result = subprocess.run(
+        ["bash", "-ec", command, "bash", str(helper), str(lock)],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert result.returncode == 0, result.stderr
+    result = subprocess.run(
+        ["bash", "-ec", 'source "$1"; forge_storage_lock try-exclusive', "bash", str(helper)],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert result.returncode == 0, result.stderr

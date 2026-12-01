@@ -20,3 +20,12 @@ must enforce the offline window. The maintenance lock only serializes
 maintenance invocations. Tagged images, volumes, environments, credentials,
 job records and logs are not pruned. No automatic workspace or log deletion
 is enabled until lifecycle-aware retention is implemented.
+
+## Storage coordination
+
+Deploy both maintenance and the independent worker to initialize the persistent
+storage lock. Independent validation holds a shared lock; individual image
+build and provisioning commands hold exclusive locks. The lock file must never
+be removed or replaced while services are running. The existing offline-window
+requirement remains mandatory because legacy GitHub Actions jobs do not yet
+participate. Do not enable scheduled destructive cleanup.
