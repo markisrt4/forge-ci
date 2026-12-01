@@ -169,6 +169,7 @@ def main() -> int:
             config = tomllib.load(stream)
         if config.get("language") in ("c", "cpp"):
             from forge_ci.native_adapter import format_sources
+            from forge_ci.native_docs import documentation
             from forge_ci.native_matrix import expand, run
             from forge_ci.native_tools import doctor as native_doctor
 
@@ -182,7 +183,7 @@ def main() -> int:
             if (
                 not isinstance(native, dict)
                 or "source_roots" not in native
-                or native.keys() - {"source_roots", "build", "matrix"}
+                or native.keys() - {"source_roots", "build", "matrix", "documentation"}
             ):
                 parser.error("Native configuration requires source_roots")
             roots = native["source_roots"]
@@ -195,6 +196,8 @@ def main() -> int:
                 "format",
                 "fix",
                 "doctor",
+                "docs",
+                "docs-build",
                 "build",
                 "types",
                 "test",
@@ -213,14 +216,22 @@ def main() -> int:
                 variants = (
                     expand(root, settings, matrix) if matrix is not None else [settings]
                 )
+                docs = native.get("documentation")
+                if docs is not None and (not isinstance(docs, dict) or docs.keys() != {"config"} or not isinstance(docs["config"], str)):
+                    parser.error("Native documentation requires a config path")
                 if args.action == "doctor":
-                    return native_doctor(config["language"], full=True)
+                    return native_doctor(config["language"], full=True, docs=docs is not None)
+                if args.action in {"docs", "docs-build"}:
+                    return documentation(root, roots, docs["config"] if docs is not None else "Doxyfile")
                 if args.action == "validate":
                     status = format_sources(root, roots)
                     if status:
                         return status
                 if args.action in {"build", "types", "test", "validate"}:
-                    return run(root, roots, variants, args.action)
+                    status = run(root, roots, variants, args.action)
+                    if not status and args.action == "validate" and docs is not None:
+                        return documentation(root, roots, docs["config"])
+                    return status
                 return format_sources(root, roots, fix=args.action != "check")
             except (
                 TypeError,
