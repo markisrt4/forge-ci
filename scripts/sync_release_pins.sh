@@ -29,7 +29,7 @@ registry = {
     "OpenRoadCode": [
         ("scripts/install_forge_ci.sh", r"(?<=version=)\d+\.\d+\.\d+"),
         ("ci/quality_gate.py", r'(?<=installed != ")\d+\.\d+\.\d+'),
-        ("ci/unit_test/test_quality_gate.py", r'(?<=lambda name: ")\d+\.\d+\.\d+'),
+        ("ci/unit_test/test_quality_gate.py", r'(?<=commands = \[\]\n    monkeypatch.setattr\(quality_gate, "version", lambda name: ")\d+\.\d+\.\d+'),
     ],
 }
 for library in ("libSDRForge", "libNetworkForge", "libMusicForge"):
