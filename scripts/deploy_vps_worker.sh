@@ -3,9 +3,22 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 target=/opt/forge-ci-independent
 base=/mnt/HC_Volume_102785261/forge-ci
-mountpoint -q /mnt/HC_Volume_102785261
-test -x "$base/venvs/quality/bin/python"
-test -z "$(git status --porcelain --untracked-files=no)"
+echo "=== Deployment preflight ==="
+mountpoint -q /mnt/HC_Volume_102785261 || {
+    echo "Required storage mount unavailable" >&2
+    exit 1
+}
+test -x "$base/venvs/quality/bin/python" || {
+    echo "Worker quality Python unavailable: $base/venvs/quality/bin/python" >&2
+    exit 1
+}
+changes=$(git status --porcelain --untracked-files=no)
+if [[ -n "$changes" ]]; then
+    echo "Deployment requires a clean tracked working tree:" >&2
+    printf '%s\n' "$changes" >&2
+    exit 1
+fi
+echo "Deployment preflight passed"
 for script in scripts/vps_validate.sh scripts/vps_pilot_gate.sh deployment/forge-vps-admin; do
     bash -n "$script"
 done
