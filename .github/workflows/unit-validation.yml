@@ -100,6 +100,9 @@ jobs:
         working-directory: source
         shell: bash
         run: |
+          set -euo pipefail
+          export PATH="$PWD/.venv-quality/bin:$PATH"
+          ruff --version
           .venv-quality/bin/python -I -c 'from forge_ci.cli import main; raise SystemExit(main())' test -- -q --junitxml=unit-test-results.xml
       - name: Upload unit test results
         if: always()
