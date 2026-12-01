@@ -67,8 +67,14 @@ def summarize(data: bytes) -> bytes:
                         progress.fullmatch(item)
                         or re.fullmatch(r"=+ test session starts =+", item)
                         or item.startswith(
-                            ("platform ", "rootdir: ", "configfile: ", "testpaths: ",
-                             "plugins: ", "collected ")
+                            (
+                                "platform ",
+                                "rootdir: ",
+                                "configfile: ",
+                                "testpaths: ",
+                                "plugins: ",
+                                "collected ",
+                            )
                         )
                     )
                 )
