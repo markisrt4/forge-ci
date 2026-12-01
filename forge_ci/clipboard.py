@@ -51,6 +51,9 @@ def summarize(data: bytes) -> bytes:
     # Only remove known pytest boilerplate from complete runs. Unknown lines
     # (including tracebacks, setup failures and other tools) remain intact.
     progress = re.compile(r"^\S+\.py\s+[.sSxX]+\s+\[\s*\d+%\]$")
+    verbose_progress = re.compile(
+        r"^\S+\.py::\S+\s+(?:PASSED|SKIPPED|XFAIL)\s+\[\s*\d+%\]$"
+    )
     result: list[str] = []
     pending: list[str] = []
     for line in lines:
@@ -65,6 +68,7 @@ def summarize(data: bytes) -> bytes:
                     for item in pending
                     if not (
                         progress.fullmatch(item)
+                        or verbose_progress.fullmatch(item)
                         or re.fullmatch(r"=+ test session starts =+", item)
                         or item.startswith(
                             (
