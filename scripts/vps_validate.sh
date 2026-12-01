@@ -34,11 +34,11 @@ podman --cgroup-manager=cgroupfs image exists "$image" || {
 }
 image=$(podman --cgroup-manager=cgroupfs image inspect --format '{{.Id}}' "$image") || exit 2
 parent=$(cut -d: -f3 /proc/self/cgroup)
-[[ "$parent" == /system.slice/forge-ci-worker.service* ]] || exit 2
+[[ "$parent" == /system.slice/forge-ci-worker.service/* ]] || exit 2
 test "$(cat /sys/fs/cgroup/system.slice/forge-ci-worker.service/memory.max)" = 1073741824 || exit 2
 status=0
 podman --cgroup-manager=cgroupfs run --rm --name "$name" --pull=never \
-    --network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+    --timeout=6900 --network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges \
     --pids-limit=128 --memory=768m --cpus=1 --cgroup-parent=/system.slice/forge-ci-worker.service \
     --userns=keep-id --tmpfs /tmp:rw,nosuid,nodev,size=256m \
     --volume "$work/source:/source:rw" --volume "$engine:/engine:ro" \
