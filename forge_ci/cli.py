@@ -16,6 +16,7 @@ from contextlib import ExitStack
 from pathlib import Path
 from typing import IO
 
+from forge_ci.aggregate import prerequisite, stage_name, validation_summary
 from forge_ci.clipboard import copy
 from forge_ci.environment import provision
 from forge_ci.github_tools import main as github_main
@@ -39,6 +40,10 @@ def main() -> int:
     """Execute a configured repository's quality gates."""
     arguments = sys.argv[1:]
     action_index = 2 if arguments[:1] == ["--repo"] else 0
+    if arguments[action_index : action_index + 1] == ["report"]:
+        from forge_ci.run_report import main as report_main
+
+        return report_main(arguments[action_index + 1 :])
     if arguments[action_index : action_index + 1] in (
         ["open-pr"],
         ["watch-ci"],
@@ -47,7 +52,12 @@ def main() -> int:
         return github_main(arguments)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=Path, default=Path.cwd())
+    parser.add_argument(
+        "--fail-fast", action="store_true", help="Stop after the first failed stage"
+    )
     parser.add_argument("--extra", action="append", default=[])
+    parser.add_argument("--static-only", action="store_true")
+    parser.add_argument("--suite", choices=("unit", "integration", "all"))
     parser.add_argument(
         "--push", action="store_true", help="Validate and publish corrections"
     )
@@ -82,6 +92,10 @@ def main() -> int:
     separator = arguments.index("--") if "--" in arguments else len(arguments)
     args = parser.parse_args(arguments[:separator])
     forwarded = arguments[separator + 1 :]
+    if args.static_only and args.action != "validate":
+        parser.error("--static-only requires validate")
+    if args.suite and args.action != "test":
+        parser.error("--suite requires test")
     if forwarded and args.action not in {
         "check",
         "format",
@@ -90,7 +104,9 @@ def main() -> int:
         "types-fix",
         "test",
     }:
-        parser.error("Forwarded arguments require check, format, fix, types or test")
+        parser.error(
+            "Forwarded arguments require check, format, fix, types, types-fix or test"
+        )
     if (
         forwarded
         and args.action != "test"
@@ -128,7 +144,9 @@ def main() -> int:
     if args.push:
         if args.action != "fix" or forwarded or args.extra:
             parser.error("--push requires fix without extra or forwarded arguments")
-        return publish(root, include_existing=args.include_existing)
+        return publish(
+            root, include_existing=args.include_existing, fail_fast=args.fail_fast
+        )
     if args.action == "init":
         if args.extra or not (root / "pyproject.toml").is_file():
             parser.error("init requires a Python project and no dependency extras")
@@ -452,7 +470,7 @@ def main() -> int:
                     str(doxyfile),
                 ]
             )
-        if strict and args.action == "validate":
+        if strict and args.action in {"validate", "fix"}:
             if not (docs_root or documentation.get("interface_contracts")) or not size:
                 parser.error(
                     "Policy requires Doxygen validation and quality.module_root"
@@ -463,7 +481,7 @@ def main() -> int:
                 parser.error("Policy requires Markdown and Mermaid validation")
             if documentation.get("mermaid_legend_class") != "forge-diagram-legend":
                 parser.error("Policy requires the forge-diagram-legend class")
-        if args.action == "validate" and "stages" in quality:
+        if args.action in {"validate", "fix"} and "stages" in quality:
             if "docs" in stages and not docs:
                 parser.error("Explicit docs stage requires a documentation validator")
             if "size" in stages and not size:
@@ -547,9 +565,11 @@ def main() -> int:
         if not size:
             parser.error("Configure quality.module_root first")
         plan = size
-    elif args.action == "validate":
+    elif args.action in {"validate", "fix"}:
         plan = [[sys.executable, "-I", "-m", "forge_ci.dependencies"]] if strict else []
         for stage in stages:
+            if args.static_only and stage in {"test", "build"}:
+                continue
             if stage == "docs":
                 plan.extend(docs)
             elif stage == "size":
@@ -557,6 +577,12 @@ def main() -> int:
             else:
                 plan.extend(commands(stage, android=android))
         plan.extend(architecture)
+        if args.action == "fix":
+            corrections = commands("fix", android=android)
+            if forwarded:
+                for command in corrections:
+                    command[-1:] = ["--", *forwarded]
+            plan = corrections + plan
     else:
         plan = (
             docs
@@ -572,9 +598,9 @@ def main() -> int:
             if command[:3] == [sys.executable, "-m", "mypy"]:
                 command.append("--strict")
     for command in plan:
-        if command[:2] == ["ruff", "check"] and args.action != "fix":
+        if command[:2] == ["ruff", "check"] and "--fix" not in command:
             command[2:2] = ["--no-fix", "--no-fix-only"]
-    if forwarded:
+    if forwarded and args.action != "fix":
         if args.action in {"test", "types"}:
             plan[0].extend(forwarded)
         else:
@@ -582,8 +608,8 @@ def main() -> int:
                 command[-1:] = ["--", *forwarded]
     for command in plan:
         if command[:3] == [sys.executable, "-m", "pytest"]:
-            if discovery == "colocated" and not forwarded:
-                suites = discover(root)
+            if args.suite or (discovery == "colocated" and not forwarded):
+                suites = discover(root, args.suite or "all")
                 if not suites:
                     parser.error("No colocated test suites found")
                 command.extend(suites)
@@ -607,9 +633,11 @@ def main() -> int:
             "NUMEXPR_NUM_THREADS",
         ):
             environment.setdefault(variable, "1")
-    if strict and args.action == "validate":
+    if strict and args.action in {"validate", "fix"}:
         plan.insert(0, verify_command)
     status = 0
+    results: list[tuple[str, str, float, int | None]] = []
+    blocked = False
     clipboard = diagnostics.get("clipboard_on_failure", True)
     with ExitStack() as stack:
         log: IO[bytes]
@@ -617,10 +645,8 @@ def main() -> int:
             state_home = os.environ.get("XDG_STATE_HOME")
             if state_home:
                 directory = Path(state_home) / "forge-ci"
-            elif android:
-                directory = Path(tempfile.gettempdir()) / "forge-ci"
             else:
-                directory = Path.home() / ".local" / "state" / "forge-ci"
+                directory = Path(tempfile.gettempdir()) / "forge-ci"
             directory.mkdir(parents=True, exist_ok=True, mode=0o700)
             if retention:
                 cutoff = time.time() - retention * 86400
@@ -644,6 +670,10 @@ def main() -> int:
         else:
             log = stack.enter_context(tempfile.TemporaryFile())
         for command in plan:
+            name = stage_name(command)
+            if blocked:
+                results.append((name, "SKIP", 0.0, None))
+                continue
             heading = "+ " + " ".join(command)
             print(heading, flush=True)
             log.write((heading + "\n").encode())
@@ -706,24 +736,25 @@ def main() -> int:
                         message = f"Pytest exceeded {deadline} seconds\n"
                         print(message, end="", file=sys.stderr)
                         log.write(message.encode())
-                    if result or expired.is_set():
+                    failed = bool(result or expired.is_set())
+                    results.append(
+                        (name, "FAIL" if failed else "PASS", elapsed, result)
+                    )
+                    if failed:
                         status = 1
-                        if (
-                            args.action in {"docs-build", "setup", "setup-tools"}
-                            or "forge_ci.verify_tools" in command
-                        ):
-                            break
+                        blocked = args.fail_fast or prerequisite(command, args.action)
             except OSError as exc:
                 message = str(exc)
                 print(message, file=sys.stderr)
                 log.write((message + "\n").encode())
                 log.flush()
                 status = 1
-                if (
-                    args.action in {"docs-build", "setup", "setup-tools"}
-                    or "forge_ci.verify_tools" in command
-                ):
-                    break
+                results.append((name, "FAIL", time.monotonic() - started, 127))
+                blocked = args.fail_fast or prerequisite(command, args.action)
+        summary_text = validation_summary(results, status)
+        print(summary_text, flush=True)
+        log.write((summary_text + "\n").encode())
+        log.flush()
         if status and clipboard:
             log.seek(0)
             summary = b"".join(line for line in log if b" PASSED " not in line)

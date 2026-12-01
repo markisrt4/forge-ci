@@ -1,0 +1,249 @@
+"""Collect a bounded, sanitized GitHub Actions validation report."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import tempfile
+from pathlib import Path
+from typing import Any
+
+from forge_ci.clipboard import copy
+
+ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+SECRET = re.compile(
+    r"(?i)(github_pat_[\w]+|gh[pousr]_[\w]+|"
+    r"(?:authorization|password|token|secret|api[_-]?key)\s*[:=]\s*[^\s]+)"
+)
+TIMESTAMP = re.compile(r"^\d{4}-\d\d-\d\dT\S+\s+")
+
+
+def sanitize(value: str) -> str:
+    """Remove terminal controls and common credential patterns."""
+    value = ANSI.sub("", value)
+    for key, secret in os.environ.items():
+        if len(secret) >= 8 and re.search(r"(?i)token|password|secret|api_key", key):
+            value = value.replace(secret, "[REDACTED]")
+    value = re.sub(r"(?i)bearer\s+[^\s]+", "[REDACTED]", value)
+    value = re.sub(r"https?://[^/\s@]+@", "https://[REDACTED]@", value)
+    value = SECRET.sub("[REDACTED]", value)
+    return "".join(c for c in value if c in "\n\t" or c.isprintable())
+
+
+def gh(*args: str) -> str:
+    """Read GitHub metadata using the caller's existing credentials."""
+    return subprocess.check_output(["gh", *args], text=True, timeout=120)
+
+
+def collect(repo: str, run_id: int) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Collect job conclusions and failed-step log excerpts."""
+    run = json.loads(
+        gh(
+            "run",
+            "view",
+            str(run_id),
+            "-R",
+            repo,
+            "--json",
+            "status,conclusion,displayTitle,url,jobs",
+        )
+    )
+    errors: dict[str, set[str]] = {}
+    ordered = sorted(
+        run["jobs"],
+        key=lambda item: (item["name"] in {"gate", "report"}, item["name"]),
+    )
+    for job in ordered:
+        if job["conclusion"] not in {
+            "failure",
+            "timed_out",
+            "cancelled",
+            "action_required",
+        }:
+            continue
+        name = sanitize(job["name"])
+        if name == "summary":
+            continue
+        if name in {"gate", "report"} and errors:
+            continue
+        failed = [
+            s["name"] for s in job.get("steps", []) if s["conclusion"] == "failure"
+        ]
+        try:
+            raw = gh("api", f"repos/{repo}/actions/jobs/{job['databaseId']}/logs")
+            lines = [sanitize(TIMESTAMP.sub("", line)) for line in raw.splitlines()]
+            lifecycle = [
+                line
+                for line in lines
+                if line.startswith(("##[notice]Lifecycle:", "##[error]Lifecycle:"))
+            ]
+            selected = [
+                line
+                for line in lines
+                if re.search(
+                    r"(?i)error:|warning:|^FAILED |^E\s+|invalid-syntax|"
+                    r"##\[error\]|traceback|assertionerror|would reformat",
+                    line,
+                )
+            ]
+            if lifecycle:
+                selected = lifecycle
+            elif not selected:
+                selected = lines[-40:]
+        except (OSError, subprocess.SubprocessError):
+            selected = ["Failed-job logs unavailable"]
+        for line in [
+            f"Failed steps: {', '.join(failed) or 'unknown'}",
+            *selected[-200:],
+        ]:
+            if line.strip() and not line.startswith(
+                "##[error]Process completed with exit code"
+            ):
+                errors.setdefault(sanitize(line)[:2000], set()).add(name)
+    return run, [
+        {"message": line, "jobs": sorted(jobs)} for line, jobs in errors.items()
+    ]
+
+
+def write_report(
+    directory: Path, run: dict[str, Any], errors: list[dict[str, Any]]
+) -> str:
+    """Write human-readable and machine-readable reports."""
+    directory.mkdir(parents=True, exist_ok=True)
+    jobs = [
+        {"name": sanitize(j["name"]), "conclusion": j["conclusion"]}
+        for j in sorted(run["jobs"], key=lambda item: item["name"])
+    ]
+    summary = (
+        "\n".join(
+            [
+                "FORGE CI VALIDATION SUMMARY",
+                sanitize(run["displayTitle"]),
+                f"Result: {run['conclusion'] or run['status']}",
+                sanitize(run["url"]),
+                f"Unique diagnostic entries: {len(errors)}",
+                "",
+                *(f"{j['conclusion'] or 'pending':12} {j['name']}" for j in jobs),
+            ]
+        )
+        + "\n"
+    )
+    diagnostics = (
+        "\n".join(f"[{', '.join(e['jobs'])}] {e['message']}" for e in errors) + "\n"
+    )
+    if not errors:
+        diagnostics = (
+            "No errors detected.\n"
+            if run["conclusion"] == "success"
+            else "No actionable diagnostics available.\n"
+        )
+    (directory / "summary.txt").write_text(summary, encoding="utf-8")
+    (directory / "summary.md").write_text(
+        "## Forge CI validation\n\n````\n" + summary.replace("`", "'") + "````\n",
+        encoding="utf-8",
+    )
+    (directory / "summary.json").write_text(
+        json.dumps(
+            {
+                "title": sanitize(run["displayTitle"]),
+                "status": run["status"],
+                "conclusion": run["conclusion"],
+                "jobs": jobs,
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    (directory / "errors.txt").write_text(diagnostics, encoding="utf-8")
+    (directory / "errors.json").write_text(
+        json.dumps(errors, indent=2), encoding="utf-8"
+    )
+    return summary + "\n" + diagnostics
+
+
+def main(arguments: list[str] | None = None) -> int:
+    """Watch or retrieve a centralized validation report."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--run", required=True, type=int)
+    parser.add_argument("--target-repo", default="markisrt4/forge-ci")
+    parser.add_argument("--watch", action="store_true")
+    parser.add_argument("--clipboard", action="store_true")
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args(arguments)
+    try:
+        if args.watch:
+            subprocess.run(
+                [
+                    "gh",
+                    "run",
+                    "watch",
+                    str(args.run),
+                    "-R",
+                    args.target_repo,
+                    "--exit-status",
+                ],
+                check=False,
+            )
+        directory = args.output or Path(tempfile.mkdtemp(prefix="forge-ci-report-"))
+        run = json.loads(
+            gh(
+                "run",
+                "view",
+                str(args.run),
+                "-R",
+                args.target_repo,
+                "--json",
+                "status,conclusion",
+            )
+        )
+        with tempfile.TemporaryDirectory(prefix="forge-ci-download-") as staging:
+            try:
+                gh(
+                    "run",
+                    "download",
+                    str(args.run),
+                    "-R",
+                    args.target_repo,
+                    "-n",
+                    "forge-ci-report",
+                    "-D",
+                    staging,
+                )
+                source = Path(staging)
+                names = (
+                    "summary.txt",
+                    "summary.md",
+                    "summary.json",
+                    "errors.txt",
+                    "errors.json",
+                )
+                files = {
+                    name: sanitize((source / name).read_text(encoding="utf-8"))
+                    for name in names
+                }
+                directory.mkdir(parents=True, exist_ok=True)
+                for name, data in files.items():
+                    (directory / name).write_text(data, encoding="utf-8")
+                if "Failed-job logs unavailable" in files["errors.txt"]:
+                    run, errors = collect(args.target_repo, args.run)
+                    report = write_report(directory, run, errors)
+                else:
+                    report = files["summary.txt"] + "\n" + files["errors.txt"]
+            except (OSError, subprocess.SubprocessError, ValueError):
+                run, errors = collect(args.target_repo, args.run)
+                report = write_report(directory, run, errors)
+        print(report)
+        print(f"Report directory: {directory}")
+        if args.clipboard and not copy(report.encode()):
+            print("Clipboard unavailable; report saved.")
+        return 0 if run["conclusion"] == "success" else 1
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        print(sanitize(str(exc)))
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -6,6 +6,9 @@ on:
         description: Publish a versioned GitHub release
         type: boolean
         default: false
+concurrency:
+  group: forge-release
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
@@ -20,26 +23,8 @@ jobs:
         with:
           python-version: '3.13'
       - run: python -m pip install build ruff==0.17.6 mypy==2.4.1 pytest==9.2.0
-      - run: ruff check forge_ci tests scripts/check_markdown_links.py scripts/check_mermaid_legends.py
-      - run: ruff format --check forge_ci tests scripts/check_markdown_links.py scripts/check_mermaid_legends.py
-      - run: python -m mypy --strict forge_ci scripts/check_docstrings.py scripts/check_markdown_links.py scripts/check_mermaid_legends.py
-      - run: python -m build --wheel
-      - run: python -m pip install dist/*.whl
-      - run: python -m pytest tests
-      - name: Verify installed package outside checkout
-        working-directory: ${{ runner.temp }}
-        run: |
-          python -I -c 'import forge_ci, forge_ci_engine.check_docstrings'
-          forge-ci --help
-          python -I -m forge_ci.provision --help
-          python -I -m forge_ci.native_packages --help
-          python -I -c 'from importlib.resources import files; assert files("forge_ci_engine").joinpath("install_quality_doxygen.sh").is_file()'
-      - name: Record package digest
-        run: |
-          bash -n scripts/bootstrap_quality.sh scripts/install_quality_doxygen.sh
-          cp scripts/bootstrap_quality.sh dist/
-          cd dist
-          sha256sum *.whl bootstrap_quality.sh > SHA256SUMS
+      - name: Validate and package
+        run: bash scripts/package_candidate.sh "$GITHUB_WORKSPACE/dist"
       - uses: actions/upload-artifact@v6
         with:
           name: forge-ci-wheel-${{ github.sha }}
@@ -52,11 +37,23 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: write
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v7
         with:
           name: forge-ci-wheel-${{ github.sha }}
           path: dist
+      - name: Check distribution credentials
+        env:
+          GH_TOKEN: ${{ secrets.FORGE_RELEASE_TOKEN }}
+        run: |
+          test -n "$GH_TOKEN"
+          for repo in forge-ci forge-ci-dist OpenRoadCode libSDRForge libNetworkForge libMusicForge; do
+            gh api "repos/markisrt4/$repo" --jq '.permissions.push' | grep -x true
+          done
       - name: Publish verified release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -71,6 +68,89 @@ jobs:
           version="${wheels[0]#forge_ci-}"
           version="${version%%-*}"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          gh release create "v$version" "${wheels[0]}" bootstrap_quality.sh SHA256SUMS \
-            --target "$REVISION" --title "Forge CI $version" \
-            --notes "Validated wheel built from $REVISION."
+          tag="v$version"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" "${wheels[0]}" bootstrap_quality.sh SHA256SUMS \
+              --target "$REVISION" --title "Forge CI $version" \
+              --notes "Validated wheel built from $REVISION."
+          fi
+          test "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" = "$REVISION"
+          work=$(mktemp -d)
+          trap 'rm -rf -- "$work"' EXIT
+          gh release download "$tag" --dir "$work"
+          for asset in "${wheels[0]}" bootstrap_quality.sh SHA256SUMS; do
+            cmp "$asset" "$work/$asset"
+          done
+          (cd "$work" && sha256sum -c SHA256SUMS)
+
+      - name: Publish public distribution
+        env:
+          GH_TOKEN: ${{ secrets.FORGE_RELEASE_TOKEN }}
+          GH_REPO: markisrt4/forge-ci-dist
+          REVISION: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum -c SHA256SUMS
+          wheels=(forge_ci-*.whl)
+          test "${#wheels[@]}" -eq 1
+          version="${wheels[0]#forge_ci-}"
+          version="${version%%-*}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="v$version"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" "${wheels[0]}" bootstrap_quality.sh SHA256SUMS \
+              --title "Forge CI $version" --notes "Validated private source revision $REVISION."
+          fi
+          work=$(mktemp -d)
+          trap 'rm -rf -- "$work"' EXIT
+          gh release download "$tag" --dir "$work"
+          for asset in "${wheels[0]}" bootstrap_quality.sh SHA256SUMS; do
+            cmp "$asset" "$work/$asset"
+          done
+          (cd "$work" && sha256sum -c SHA256SUMS)
+          printf 'Verified public distribution: %s\n' "$tag" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Synchronize registered version pins
+        env:
+          GH_TOKEN: ${{ secrets.FORGE_RELEASE_TOKEN }}
+        run: |
+          set -euo pipefail
+          version=$(python3 -I -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          test -f "dist/forge_ci-$version-py3-none-any.whl"
+          bash scripts/sync_release_pins.sh "$version"
+
+      - name: Validate synchronized consumers
+        env:
+          GH_TOKEN: ${{ secrets.FORGE_RELEASE_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          failed=0
+          for repo in OpenRoadCode libSDRForge libNetworkForge libMusicForge; do
+            branch=main
+            [[ "$repo" != OpenRoadCode ]] || branch=master
+            sha=$(gh api "repos/markisrt4/$repo/commits/$branch" --jq .sha)
+            request="release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$repo"
+            gh workflow run ruff-quality.yml --ref main \
+              -f repository="$repo" -f branch="$branch" -f expected_sha="$sha" \
+              -f request_id="$request" -f apply=false -f full_gate=true -f report_status=true
+            id=
+            for attempt in {1..40}; do
+              id=$(gh run list --workflow ruff-quality.yml --limit 100 --json databaseId,displayTitle \
+                --jq ".[] | select(.displayTitle | endswith(\"$request\")) | .databaseId")
+              [[ -z "$id" ]] || break
+              sleep 3
+            done
+            if [[ -z "$id" ]]; then
+              echo "$repo: validation run not found" >> "$GITHUB_STEP_SUMMARY"
+              failed=1
+            elif gh run watch "$id" --exit-status; then
+              echo "$repo: validation $id passed" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "$repo: validation $id failed" >> "$GITHUB_STEP_SUMMARY"
+              failed=1
+            fi
+          done
+          exit "$failed"

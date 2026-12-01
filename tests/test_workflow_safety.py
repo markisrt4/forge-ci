@@ -1,0 +1,71 @@
+"""Exercise trusted workflow safety without remote writes."""
+
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+
+WORKFLOW = Path(__file__).resolve().parents[1] / ".github/workflows/ruff-quality.yml"
+
+
+@pytest.mark.parametrize(
+    ("branch", "default", "protected", "requested", "allowed"),
+    [
+        ("main", "main", "false", "true", False),
+        ("master", "main", "false", "true", False),
+        ("release/v1", "main", "false", "true", False),
+        ("stable", "stable", "false", "true", False),
+        ("feature/test", "main", "true", "true", False),
+        ("feature/test", "main", "false", "false", False),
+        ("feature/test", "main", "false", "true", True),
+        ("feature/test", "main", "null", "true", False),
+    ],
+)
+def test_authorization(tmp_path, branch, default, protected, requested, allowed):
+    """Execute the actual workflow policy with a mocked GitHub API."""
+    workflow = WORKFLOW.read_text()
+    policy = workflow.split("  authorize:\n", 1)[1].split("  quality:\n", 1)[0]
+    script = policy.split("        run: |\n", 1)[1]
+    script = "\n".join(line[10:] for line in script.splitlines())
+    gh = tmp_path / "gh"
+    gh.write_text(
+        '#!/bin/sh\ncase "$*" in\n'
+        '*default_branch*) echo "$MOCK_DEFAULT";;\n'
+        '*protected*) echo "$MOCK_PROTECTED";;\n'
+        "*) exit 1;;\nesac\n"
+    )
+    gh.chmod(0o700)
+    output = tmp_path / "output"
+    env = {
+        **os.environ,
+        "PATH": f"{tmp_path}:{os.environ['PATH']}",
+        "TARGET_REPO": "libNetworkForge",
+        "TARGET_BRANCH": branch,
+        "REQUESTED": requested,
+        "MOCK_DEFAULT": default,
+        "MOCK_PROTECTED": protected,
+        "GITHUB_OUTPUT": str(output),
+    }
+    subprocess.run(["bash", "-c", script], env=env, check=True)
+    assert output.read_text().splitlines()[-1] == f"apply={str(allowed).lower()}"
+
+
+def test_publish_requires_all_validation_jobs():
+    """Guard the actual workflow dependency graph and success conditions."""
+    workflow = WORKFLOW.read_text()
+    publish = workflow.split("  publish:\n", 1)[1].split("    runs-on:", 1)[0]
+    assert (
+        "needs: [authorize, quality, static, types, unit, build, specialized]"
+        in publish
+    )
+    for job in ("authorize", "quality", "static", "types", "unit", "specialized"):
+        assert f"needs.{job}.result == 'success'" in publish
+    assert "needs.build.result == 'success'" in publish
+    assert (
+        "inputs.repository == 'OpenRoadCode' && needs.build.result == 'skipped'"
+        in publish
+    )
+    assert "needs.authorize.outputs.apply == 'true'" in publish
+    assert "needs.quality.outputs.changed == 'true'" in publish
+    assert "!cancelled()" in publish

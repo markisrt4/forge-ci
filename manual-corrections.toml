@@ -3,9 +3,19 @@ schema_version = 1
 [repositories.libSDRForge]
 adapter = "python"
 enabled = true
-branches = ["feature/noaa-rf-weather-provider"]
+branches = ["*"]
 
 [repositories.OpenRoadCode]
 adapter = "python"
 enabled = true
-branches = ["feature/navigation-upgrades"]
+branches = ["*"]
+
+[repositories.libNetworkForge]
+adapter = "python"
+enabled = true
+branches = ["*"]
+
+[repositories.libMusicForge]
+adapter = "python"
+enabled = true
+branches = ["*"]

@@ -1,0 +1,23 @@
+name: Provision shared Forge CI
+description: Install the centrally pinned quality engine in the consumer environment
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      working-directory: source
+      run: |
+        set -euo pipefail
+        version=0.8.1
+        work=$(mktemp -d)
+        trap 'rm -rf -- "$work"' EXIT
+        base="https://github.com/markisrt4/forge-ci-dist/releases/download/v$version"
+        for asset in bootstrap_quality.sh SHA256SUMS; do
+          curl --fail --silent --show-error --location --retry 3 --retry-all-errors --retry-max-time 60 --connect-timeout 15 --max-time 120 "$base/$asset" --output "$work/$asset"
+        done
+        (
+          cd "$work"
+          grep -E '^[0-9a-f]{64}  bootstrap_quality[.]sh$' SHA256SUMS | sha256sum -c -
+        )
+        bash "$work/bootstrap_quality.sh" "$version" "$PWD"
+        .venv-quality/bin/python -I -c 'from forge_ci.cli import main; from importlib.metadata import version; assert version("forge-ci") == "0.8.1"'
+        .venv-quality/bin/python -m pip check

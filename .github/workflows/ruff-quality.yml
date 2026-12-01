@@ -1,7 +1,12 @@
 name: Forge CI validation
+run-name: Forge CI / ${{ inputs.repository }} / ${{ inputs.branch }} / ${{ inputs.expected_sha }} / ${{ inputs.request_id || github.run_id }}
 on:
   workflow_dispatch:
     inputs:
+      request_id:
+        description: Optional unique manual dispatch correlation identifier
+        type: string
+        required: false
       repository:
         description: Repository to inspect
         type: choice
@@ -12,7 +17,7 @@ on:
           - libMusicForge
         required: true
       branch:
-        description: Existing feature branch or default branch (preview only)
+        description: Existing repository branch
         type: string
         required: true
       expected_sha:
@@ -20,7 +25,7 @@ on:
         type: string
         required: false
       report_status:
-        description: Publish validation status for a current feature branch
+        description: Publish validation status for the exact tested revision
         type: boolean
         default: false
       full_gate:
@@ -28,7 +33,7 @@ on:
         type: boolean
         default: true
       apply:
-        description: Commit validated corrections on explicitly authorized feature branches
+        description: Commit validated corrections on authorized unprotected branches
         type: boolean
         default: false
 permissions:
@@ -37,7 +42,38 @@ concurrency:
   group: ruff-${{ inputs.repository || 'libSDRForge' }}-${{ inputs.branch || 'feature/noaa-rf-weather-provider' }}
   cancel-in-progress: false
 jobs:
+  authorize:
+    if: github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
+    runs-on: ubuntu-latest
+    permissions: {}
+    outputs:
+      apply: ${{ steps.policy.outputs.apply }}
+    steps:
+      - id: policy
+        env:
+          GH_TOKEN: ${{ secrets.FORGE_QUALITY_TOKEN }}
+          TARGET_REPO: ${{ inputs.repository }}
+          TARGET_BRANCH: ${{ inputs.branch }}
+          REQUESTED: ${{ inputs.apply }}
+        run: |
+          set -euo pipefail
+          case "$TARGET_REPO" in
+            OpenRoadCode|libSDRForge|libNetworkForge|libMusicForge) ;;
+            *) exit 1 ;;
+          esac
+          git check-ref-format "refs/heads/$TARGET_BRANCH"
+          echo "apply=false" >> "$GITHUB_OUTPUT"
+          [[ "$REQUESTED" == true ]] || exit 0
+          case "$TARGET_BRANCH" in
+            main|master|release/*) exit 0 ;;
+          esac
+          encoded=$(jq -rn --arg branch "$TARGET_BRANCH" '$branch|@uri')
+          default=$(gh api "repos/markisrt4/$TARGET_REPO" --jq .default_branch)
+          protected=$(gh api "repos/markisrt4/$TARGET_REPO/branches/$encoded" --jq .protected)
+          [[ -n "$default" && "$protected" == false && "$TARGET_BRANCH" != "$default" ]] || exit 0
+          echo "apply=true" >> "$GITHUB_OUTPUT"
   quality:
+    needs: authorize
     if: github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
     runs-on: [self-hosted, linux, x64, forge-quality]
     timeout-minutes: 10
@@ -47,7 +83,7 @@ jobs:
       patch_sha256: ${{ steps.ruff.outputs.patch_sha256 }}
     env:
       EXPECTED_SHA: ${{ inputs.expected_sha }}
-      APPLY_FIXES: ${{ inputs.apply }}
+      APPLY_FIXES: ${{ needs.authorize.outputs.apply }}
       TARGET_REPO: ${{ inputs.repository || 'libSDRForge' }}
       TARGET_BRANCH: ${{ inputs.branch || 'feature/noaa-rf-weather-provider' }}
     steps:
@@ -63,20 +99,15 @@ jobs:
             libSDRForge|OpenRoadCode|libNetworkForge|libMusicForge) ;;
             *) exit 1 ;;
           esac
-          case "$TARGET_BRANCH" in
-            feature/*) ;;
-            main|master)
-              test "$APPLY_FIXES" != true
-              case "$TARGET_REPO/$TARGET_BRANCH" in
-                OpenRoadCode/master|libSDRForge/main|libMusicForge/main|libNetworkForge/main) ;;
-                *) exit 1 ;;
-              esac
-              ;;
-            *) echo "Only feature branches are supported"; exit 1 ;;
-          esac
+          git check-ref-format "refs/heads/$TARGET_BRANCH"
+          if [[ "$APPLY_FIXES" == true ]]; then
+            case "$TARGET_BRANCH" in
+              main|master|release/*) exit 1 ;;
+            esac
+          fi
           if [[ "$APPLY_FIXES" == true ]]; then
             case "$TARGET_REPO/$TARGET_BRANCH" in
-              libSDRForge/feature/noaa-rf-weather-provider|OpenRoadCode/feature/navigation-upgrades) ;;
+              libSDRForge/*|OpenRoadCode/*|libNetworkForge/*|libMusicForge/*) ;;
               *) echo "Write mode requires an authorized feature branch"; exit 1 ;;
             esac
             [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
@@ -93,8 +124,8 @@ jobs:
           PY
           fi
           git check-ref-format "refs/heads/$TARGET_BRANCH"
-          base=/mnt/HC_Volume_102785261/forge-ci
-          mountpoint -q /mnt/HC_Volume_102785261
+          base=/srv/forge-ci
+          mountpoint -q /srv/forge-ci
           work=$(mktemp -d "$base/work/ruff-preview.XXXXXX")
           trap 'rm -rf -- "$work"' EXIT
           export GIT_TERMINAL_PROMPT=0
@@ -112,9 +143,10 @@ jobs:
           original=$(git rev-parse HEAD)
           echo "$original"
           if [[ -n "$EXPECTED_SHA" && "$original" != "$EXPECTED_SHA" ]]; then
-            echo "::notice::Lifecycle: superseded (branch advanced before validation)"
+            echo "::notice::Lifecycle: superseded (expected revision does not match branch HEAD)"
             exit 1
           fi
+          echo "original=$original" >> "$GITHUB_OUTPUT"
           if [[ "$APPLY_FIXES" == true ]]; then
             test -f pyproject.toml
           fi
@@ -133,22 +165,14 @@ jobs:
             echo "changed=false" >> "$GITHUB_OUTPUT"
             exit "$status"
           fi
-          status=0
-          ruff check --extend-select E4,E7,E9,F,B,I --line-length 100 --fix --no-fix-only --no-unsafe-fixes . || status=$?
-          ruff format --line-length 100 .
-          if [[ "$TARGET_REPO/$TARGET_BRANCH" == libSDRForge/feature/noaa-rf-weather-provider ]]; then
-            test -d src/sdrforge
-            test -f scripts/doxygen_vocabulary.json
-            test -z "$(find src scripts -type l -print -quit)"
-            python3 -I -B "$GITHUB_WORKSPACE/scripts/check_docstrings.py" --root src/sdrforge --fix --vocabulary scripts/doxygen_vocabulary.json
-            ruff format --line-length 100 .
-            python3 -I -B "$GITHUB_WORKSPACE/scripts/check_docstrings.py" --root src/sdrforge
-          fi
+          token=$(cat /proc/sys/kernel/random/uuid)
+          echo "::stop-commands::$token"
+          bash "$GITHUB_WORKSPACE/scripts/apply_candidate.sh" "$PWD" "" "$TARGET_REPO"
           git diff --stat
           git diff --no-ext-diff --no-textconv
           ruff check --extend-select E4,E7,E9,F,B,I --line-length 100 --no-fix --no-fix-only .
           ruff format --line-length 100 --check .
-          test "$status" -le 1
+          echo "::$token::"
           echo "original=$original" >> "$GITHUB_OUTPUT"
           echo "changed=false" >> "$GITHUB_OUTPUT"
           if [[ "$APPLY_FIXES" == true ]] && ! git diff --quiet; then
@@ -157,8 +181,15 @@ jobs:
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
   publish:
-    needs: quality
-    if: (inputs.apply) && needs.quality.outputs.changed == 'true' && github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
+    needs: [authorize, quality, static, types, unit, build, specialized]
+    if: >-
+      always() && !cancelled() && needs.authorize.result == 'success' &&
+      needs.quality.result == 'success' && needs.static.result == 'success' &&
+      needs.types.result == 'success' && needs.unit.result == 'success' &&
+      needs.specialized.result == 'success' &&
+      ((inputs.repository == 'OpenRoadCode' && needs.build.result == 'skipped') ||
+       (inputs.repository != 'OpenRoadCode' && needs.build.result == 'success')) &&
+      needs.authorize.outputs.apply == 'true' && needs.quality.outputs.changed == 'true' && github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -177,7 +208,7 @@ jobs:
         run: |
           set -euo pipefail
           case "$TARGET_REPO/$TARGET_BRANCH" in
-            libSDRForge/feature/noaa-rf-weather-provider|OpenRoadCode/feature/navigation-upgrades) ;;
+            libSDRForge/*|OpenRoadCode/*|libNetworkForge/*|libMusicForge/*) ;;
             *) exit 1 ;;
           esac
           python3 -I -B - "$GITHUB_WORKSPACE" "$TARGET_REPO" "$TARGET_BRANCH" <<'PY'
@@ -195,16 +226,7 @@ jobs:
           cd source
           test "$(git rev-parse HEAD)" = "$ORIGINAL"
           export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
-          ruff check --extend-select E4,E7,E9,F,B,I --line-length 100 --fix --no-fix-only --no-unsafe-fixes .
-          ruff format --line-length 100 .
-          if [[ "$TARGET_REPO/$TARGET_BRANCH" == libSDRForge/feature/noaa-rf-weather-provider ]]; then
-            test -d src/sdrforge
-            test -f scripts/doxygen_vocabulary.json
-            test -z "$(find src scripts -type l -print -quit)"
-            python3 -I -B "$GITHUB_WORKSPACE/scripts/check_docstrings.py" --root src/sdrforge --fix --vocabulary scripts/doxygen_vocabulary.json
-            ruff format --line-length 100 .
-            python3 -I -B "$GITHUB_WORKSPACE/scripts/check_docstrings.py" --root src/sdrforge
-          fi
+          bash "$GITHUB_WORKSPACE/scripts/apply_candidate.sh" "$PWD" "$PATCH_SHA256" "$TARGET_REPO"
           [[ "$PATCH_SHA256" =~ ^[0-9a-f]{64}$ ]]
           digest=$(git diff --binary --no-ext-diff --no-textconv | sha256sum | cut -d ' ' -f1)
           test "$digest" = "$PATCH_SHA256"
@@ -217,18 +239,26 @@ jobs:
           PY
           ruff check --extend-select E4,E7,E9,F,B,I --line-length 100 --no-fix --no-fix-only .
           ruff format --line-length 100 --check .
-          git -c core.hooksPath=/dev/null -c user.name=forge-ci -c user.email=forge-ci@users.noreply.github.com commit -m "style: apply safe Ruff corrections"
+          git -c core.hooksPath=/dev/null -c user.name=forge-ci -c user.email=forge-ci@users.noreply.github.com commit -m "chore(quality): apply deterministic corrections"
       - name: Push validated commit
         id: push
         shell: bash
         env:
           QUALITY_TOKEN: ${{ secrets.FORGE_QUALITY_TOKEN }}
+          TARGET_REPO: ${{ inputs.repository }}
           ORIGINAL: ${{ needs.quality.outputs.original }}
           TARGET_BRANCH: ${{ inputs.branch || 'feature/noaa-rf-weather-provider' }}
         run: |
           set -euo pipefail
           cd source
           test -n "$QUALITY_TOKEN"
+          case "$TARGET_BRANCH" in
+            main|master|release/*) exit 1 ;;
+          esac
+          encoded=$(jq -rn --arg branch "$TARGET_BRANCH" '$branch|@uri')
+          default=$(GH_TOKEN="$QUALITY_TOKEN" gh api "repos/markisrt4/$TARGET_REPO" --jq .default_branch)
+          protected=$(GH_TOKEN="$QUALITY_TOKEN" gh api "repos/markisrt4/$TARGET_REPO/branches/$encoded" --jq .protected)
+          [[ -n "$default" && "$protected" == false && "$TARGET_BRANCH" != "$default" ]]
           test "$(git ls-remote --heads origin "refs/heads/$TARGET_BRANCH" | cut -f1)" = "$ORIGINAL"
           auth=$(printf 'x-access-token:%s' "$QUALITY_TOKEN" | base64 -w0)
           echo "::add-mask::$auth"
@@ -236,56 +266,62 @@ jobs:
           GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth" git -c core.hooksPath=/dev/null push origin "HEAD:refs/heads/$TARGET_BRANCH"
           echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
   static:
-    needs: [quality, publish]
+    needs: quality
     if: >-
       always() && !cancelled() && (inputs.apply || inputs.full_gate) &&
-      needs.quality.result == 'success' &&
-      needs.quality.outputs.original != '' &&
-      ((needs.quality.outputs.changed == 'false' && needs.publish.result == 'skipped') ||
-       (needs.quality.outputs.changed == 'true' && needs.publish.result == 'success'))
+      needs.quality.outputs.original != ''
     uses: ./.github/workflows/static-validation.yml
     with:
       repository: ${{ inputs.repository }}
       branch: ${{ inputs.branch }}
-      revision: ${{ needs.publish.outputs.revision || needs.quality.outputs.original }}
+      revision: ${{ needs.quality.outputs.original }}
+      patch_sha256: ${{ needs.quality.outputs.patch_sha256 }}
   types:
-    needs: [quality, publish]
+    needs: quality
     if: >-
       always() && !cancelled() && (inputs.apply || inputs.full_gate) &&
-      needs.quality.result == 'success' && needs.quality.outputs.original != '' &&
-      ((needs.quality.outputs.changed == 'false' && needs.publish.result == 'skipped') ||
-       (needs.quality.outputs.changed == 'true' && needs.publish.result == 'success'))
+      needs.quality.outputs.original != ''
     uses: ./.github/workflows/types-validation.yml
     with:
       repository: ${{ inputs.repository }}
       branch: ${{ inputs.branch }}
-      revision: ${{ needs.publish.outputs.revision || needs.quality.outputs.original }}
+      revision: ${{ needs.quality.outputs.original }}
+      patch_sha256: ${{ needs.quality.outputs.patch_sha256 }}
   unit:
-    needs: [quality, publish]
+    needs: quality
     if: >-
       always() && !cancelled() && (inputs.apply || inputs.full_gate) &&
-      needs.quality.result == 'success' && needs.quality.outputs.original != '' &&
-      ((needs.quality.outputs.changed == 'false' && needs.publish.result == 'skipped') ||
-       (needs.quality.outputs.changed == 'true' && needs.publish.result == 'success'))
+      needs.quality.outputs.original != ''
     uses: ./.github/workflows/unit-validation.yml
     with:
       repository: ${{ inputs.repository }}
       branch: ${{ inputs.branch }}
-      revision: ${{ needs.publish.outputs.revision || needs.quality.outputs.original }}
+      revision: ${{ needs.quality.outputs.original }}
+      patch_sha256: ${{ needs.quality.outputs.patch_sha256 }}
   build:
-    needs: [quality, publish]
+    needs: quality
     if: >-
       always() && !cancelled() && inputs.repository != 'OpenRoadCode' && (inputs.apply || inputs.full_gate) &&
-      needs.quality.result == 'success' && needs.quality.outputs.original != '' &&
-      ((needs.quality.outputs.changed == 'false' && needs.publish.result == 'skipped') ||
-       (needs.quality.outputs.changed == 'true' && needs.publish.result == 'success'))
+      needs.quality.outputs.original != ''
     uses: ./.github/workflows/build-validation.yml
     with:
       repository: ${{ inputs.repository }}
       branch: ${{ inputs.branch }}
-      revision: ${{ needs.publish.outputs.revision || needs.quality.outputs.original }}
+      revision: ${{ needs.quality.outputs.original }}
+      patch_sha256: ${{ needs.quality.outputs.patch_sha256 }}
+  specialized:
+    needs: quality
+    if: >-
+      always() && !cancelled() && (inputs.apply || inputs.full_gate) &&
+      needs.quality.outputs.original != ''
+    uses: ./.github/workflows/specialized-validation.yml
+    with:
+      repository: ${{ inputs.repository }}
+      branch: ${{ inputs.branch }}
+      revision: ${{ needs.quality.outputs.original }}
+      patch_sha256: ${{ needs.quality.outputs.patch_sha256 }}
   gate:
-    needs: [quality, publish, static, types, unit, build]
+    needs: [quality, publish, static, types, unit, build, specialized]
     if: always() && !cancelled() && (inputs.apply || inputs.full_gate)
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -301,6 +337,7 @@ jobs:
       TYPES: ${{ needs.types.result }}
       UNIT: ${{ needs.unit.result }}
       BUILD: ${{ needs.build.result }}
+      SPECIALIZED: ${{ needs.specialized.result }}
     steps:
       - name: Require all applicable validation jobs
         run: |
@@ -310,24 +347,12 @@ jobs:
             *) exit 1 ;;
           esac
           git check-ref-format "refs/heads/$TARGET_BRANCH"
-          if [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]; then
-            remote_status=0
-            current=$(git ls-remote --exit-code --heads "https://github.com/markisrt4/$TARGET_REPO.git" "refs/heads/$TARGET_BRANCH") || remote_status=$?
-            case "$remote_status" in
-              0) ;;
-              2) echo "::notice::Lifecycle: obsolete (branch deleted)"; exit 1 ;;
-              *) echo "::error::Lifecycle: infrastructure failure (remote lookup failed)"; exit 1 ;;
-            esac
-            current_sha=$(printf '%s\n' "$current" | cut -f1)
-            if [[ "$current_sha" != "$REVISION" ]]; then
-              echo "::notice::Lifecycle: superseded (branch advanced during validation)"
-              exit 1
-            fi
-          fi
+          [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
           test "$QUALITY" = success
           test "$STATIC" = success
           test "$TYPES" = success
           test "$UNIT" = success
+          test "$SPECIALIZED" = success
           if [[ "$CHANGED" == true ]]; then
             test "$PUBLISH" = success
           else
@@ -340,7 +365,7 @@ jobs:
             test "$BUILD" = success
           fi
   report:
-    needs: [quality, publish, static, types, unit, build, gate]
+    needs: [quality, publish, static, types, unit, build, specialized, gate]
     if: >-
       always() && !cancelled() && (inputs.apply || (inputs.report_status && inputs.full_gate)) &&
       github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
@@ -358,6 +383,7 @@ jobs:
       STATIC_RESULT: ${{ needs.static.result }}
       TYPES_RESULT: ${{ needs.types.result }}
       UNIT_RESULT: ${{ needs.unit.result }}
+      BUILD_RESULT: ${{ needs.build.result }}
       GATE_RESULT: ${{ needs.gate.result }}
     steps:
       - name: Report exact revision status
@@ -365,17 +391,12 @@ jobs:
         run: |
           set -euo pipefail
           case "$TARGET_REPO/$TARGET_BRANCH" in
-            libSDRForge/feature/*|OpenRoadCode/feature/*|libMusicForge/feature/*|libNetworkForge/feature/*) ;;
+            libSDRForge/*|OpenRoadCode/*|libMusicForge/*|libNetworkForge/*) ;;
             *) exit 1 ;;
           esac
           [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
           git check-ref-format "refs/heads/$TARGET_BRANCH"
           test -n "$GH_TOKEN"
-          current=$(gh api "repos/markisrt4/$TARGET_REPO/git/ref/heads/$TARGET_BRANCH" --jq .object.sha) || { echo "Cannot report: branch missing or inaccessible"; exit 1; }
-          if [[ "$current" != "$REVISION" ]]; then
-            echo "::notice::Lifecycle: superseded; no status published"
-            exit 1
-          fi
           state=failure
           if [[ "$GATE_RESULT" == success && "$QUALITY_RESULT" == success && "$STATIC_RESULT" == success &&
                 "$TYPES_RESULT" == success && "$UNIT_RESULT" == success ]]; then
@@ -387,6 +408,43 @@ jobs:
           gh api --method POST "repos/markisrt4/$TARGET_REPO/statuses/$REVISION" \
             -f state="$state" \
             -f context="Forge CI / validation" \
-            -f description="Ruff: $QUALITY_RESULT; static: $STATIC_RESULT; types: $TYPES_RESULT; unit: $UNIT_RESULT" \
+            -f description="Ruff: $QUALITY_RESULT; static: $STATIC_RESULT; types: $TYPES_RESULT; unit: $UNIT_RESULT; build: $BUILD_RESULT" \
             -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           test "$state" = success
+
+  summary:
+    needs: [authorize, quality, static, types, unit, build, specialized, publish, gate, report]
+    if: always() && !cancelled() && github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Collect validation report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VALIDATION_RESULT: ${{ needs.gate.result }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from forge_ci.run_report import collect, write_report
+
+          run, errors = collect(os.environ["GITHUB_REPOSITORY"], int(os.environ["GITHUB_RUN_ID"]))
+          run["conclusion"] = os.environ["VALIDATION_RESULT"]
+          run["jobs"] = [job for job in run["jobs"] if job["name"] != "summary"]
+          write_report(Path("forge-ci-report"), run, errors)
+          PY
+          cat forge-ci-report/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload consolidated report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: forge-ci-report
+          path: forge-ci-report/
+          if-no-files-found: error

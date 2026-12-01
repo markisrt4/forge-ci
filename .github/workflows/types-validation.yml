@@ -2,6 +2,10 @@ name: Hosted strict mypy
 on:
   workflow_call:
     inputs:
+      patch_sha256:
+        type: string
+        required: false
+        default: ''
       repository:
         type: string
         required: true
@@ -26,27 +30,36 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: types-${{ inputs.repository }}-${{ inputs.branch }}
+  group: types-${{ inputs.repository }}-${{ inputs.branch }}-${{ inputs.revision }}
   cancel-in-progress: false
 jobs:
   validate:
     if: github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ${{ fromJSON(inputs.repository == 'OpenRoadCode' && '["3.12"]' || '["3.11","3.12","3.13"]') }}
     env:
       TARGET_REPO: ${{ inputs.repository }}
       TARGET_BRANCH: ${{ inputs.branch }}
       REVISION: ${{ inputs.revision }}
+      PATCH_SHA256: ${{ inputs.patch_sha256 }}
       QUALITY_SKIP_DOXYGEN: '1'
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - name: Checkout exact supported revision
         shell: bash
         run: |
           set -euo pipefail
           case "$TARGET_REPO/$TARGET_BRANCH" in
-            libSDRForge/feature/*|libSDRForge/main|libMusicForge/main|libMusicForge/feature/*|libNetworkForge/main|libNetworkForge/feature/*|OpenRoadCode/master|OpenRoadCode/feature/*) ;;
+            libSDRForge/*|libMusicForge/*|libNetworkForge/*|OpenRoadCode/*) ;;
             *) exit 1 ;;
           esac
+          git check-ref-format "refs/heads/$TARGET_BRANCH"
           [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
           git init source
           git -C source remote add origin "https://github.com/markisrt4/$TARGET_REPO.git"
@@ -55,7 +68,14 @@ jobs:
           test "$(git -C source rev-parse HEAD)" = "$REVISION"
       - uses: actions/setup-python@v7
         with:
-          python-version: ${{ inputs.repository == 'OpenRoadCode' && '3.12' || '3.13' }}
+          python-version: ${{ matrix.python-version }}
+      - name: Reproduce verified correction candidate
+        if: inputs.patch_sha256 != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install ruff==0.17.6
+          bash scripts/apply_candidate.sh source "$PATCH_SHA256"
       - name: Install pinned quality environment
         working-directory: source
         shell: bash
@@ -65,6 +85,8 @@ jobs:
             OpenRoadCode|libNetworkForge) bash ci/setup_quality_env.sh ;;
             libSDRForge|libMusicForge) bash scripts/setup_quality_env.sh ;;
           esac
+      - name: Provision shared Forge CI
+        uses: ./.github/actions/provision-quality
       - name: Strict mypy
         working-directory: source
         shell: bash

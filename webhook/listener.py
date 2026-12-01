@@ -1,4 +1,4 @@
-"""Dispatch quality checks for signed pushes to the approved pilot branch."""
+"""Dispatch quality checks for signed pushes to authorized repository branches."""
 
 import hashlib
 import hmac
@@ -47,9 +47,17 @@ class Handler(BaseHTTPRequestHandler):
             if event != "push":
                 return self.reply(204)
             data = json.loads(body)
+            repository = data["repository"]["full_name"]
+            ref = data["ref"]
             if (
-                data["repository"]["full_name"] != "markisrt4/libSDRForge"
-                or data["ref"] != "refs/heads/feature/noaa-rf-weather-provider"
+                repository
+                not in {
+                    "markisrt4/OpenRoadCode",
+                    "markisrt4/libSDRForge",
+                    "markisrt4/libMusicForge",
+                    "markisrt4/libNetworkForge",
+                }
+                or not ref.startswith("refs/heads/")
                 or data.get("deleted")
                 or data.get("sender", {}).get("login") != "markisrt4"
             ):
@@ -77,9 +85,11 @@ class Handler(BaseHTTPRequestHandler):
                     {
                         "ref": "main",
                         "inputs": {
-                            "repository": "libSDRForge",
-                            "branch": "feature/noaa-rf-weather-provider",
+                            "repository": repository.split("/", 1)[1],
+                            "branch": ref.removeprefix("refs/heads/"),
                             "apply": "true",
+                            "full_gate": "true",
+                            "report_status": "true",
                             "expected_sha": sha,
                         },
                     }
