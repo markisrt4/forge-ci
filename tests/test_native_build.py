@@ -69,3 +69,26 @@ def test_sanitizer_cache_isolation(tmp_path: Path) -> None:
     assert "-fsanitize=undefined" in json.loads(database.read_text())[0]["command"]
     assert build(tmp_path, {"compiler": "gcc", "sanitizer": "none"}) == 0
     assert "-fsanitize=" not in json.loads(database.read_text())[0]["command"]
+
+
+@pytest.mark.parametrize("sanitizer", ["address", "thread", "address,undefined"])
+def test_sanitizer_build(tmp_path: Path, sanitizer: str) -> None:
+    if not all(shutil.which(tool) for tool in ("cmake", "make", "gcc", "g++")):
+        pytest.skip("Native toolchain unavailable")
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.24)\n"
+        "project(example LANGUAGES C CXX)\n"
+        "add_executable(example main.cpp helper.c)\n"
+    )
+    (tmp_path / "main.cpp").write_text(
+        'extern "C" int helper(void);\nint main() { return helper(); }\n'
+    )
+    (tmp_path / "helper.c").write_text("int helper(void) { return 0; }\n")
+    with patch.dict("os.environ", {"CFLAGS": "-DFORGE_C=1", "CXXFLAGS": "-DFORGE_CPP=1"}):
+        assert build(tmp_path, {"compiler": "gcc", "sanitizer": sanitizer}) == 0
+    database = tmp_path / "build/forge-ci/compile_commands.json"
+    commands = json.loads(database.read_text())
+    assert len(commands) == 2
+    assert all(f"-fsanitize={sanitizer}" in entry["command"] for entry in commands)
+    assert any("-DFORGE_C=1" in entry["command"] for entry in commands)
+    assert any("-DFORGE_CPP=1" in entry["command"] for entry in commands)
