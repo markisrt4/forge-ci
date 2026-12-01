@@ -30,6 +30,13 @@ jobs:
           python-version: '3.13'
       - name: Install quality tools
         run: python -m pip install -e . ruff==0.17.6 mypy==2.4.1 pytest==9.2.0 build
+      - name: Install native quality tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang clang-format clang-tidy gcc g++ cmake make doxygen
+          cmake --version
+          doxygen --version
+          clang-tidy --version
       - name: Correct and validate
         id: candidate
         shell: bash
@@ -41,7 +48,18 @@ jobs:
           ruff check forge_ci tests scripts
           ruff format --check forge_ci tests scripts
           git diff --binary > "$RUNNER_TEMP/correction.patch"
-          python -m pytest -q
+          python -m pytest -q -rs --junitxml="$RUNNER_TEMP/self-tests.xml"
+          python - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          report = ET.parse(Path(os.environ["RUNNER_TEMP"]) / "self-tests.xml")
+          skipped = [case.attrib["name"] for case in report.iter("testcase")
+                     if "test_native_" in case.attrib.get("classname", "")
+                     and case.find("skipped") is not None]
+          if skipped:
+              raise SystemExit(f"Native integration tests skipped: {skipped}")
+          PY
           python -m mypy --strict forge_ci scripts/check_docstrings.py scripts/check_markdown_links.py scripts/check_mermaid_legends.py
           python -m build --wheel --outdir "$RUNNER_TEMP/wheels"
           git diff --binary | cmp "$RUNNER_TEMP/correction.patch" -
