@@ -19,8 +19,21 @@ podman image exists "$source" || {
 }
 work=$(mktemp -d "$base/work/image-build.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
+version=0.8.1
+wheel="forge_ci-${version}-py3-none-any.whl"
+release="https://github.com/markisrt4/forge-ci-dist/releases/download/v$version"
+for asset in "$wheel" SHA256SUMS; do
+    curl --fail --silent --show-error --location --retry 3 --connect-timeout 15 --max-time 120 "$release/$asset" --output "$work/$asset"
+done
+(
+    cd "$work"
+    grep -F "  $wheel" SHA256SUMS | sha256sum -c -
+)
 cat > "$work/Containerfile" <<EOF
 FROM $source
+COPY $wheel /tmp/$wheel
+RUN /opt/quality/bin/python -m pip install --no-index --no-deps --force-reinstall /tmp/$wheel && rm /tmp/$wheel
+RUN /opt/quality/bin/python -I -c "from forge_ci.cli import main; from importlib.metadata import version; assert version('forge-ci') == '$version'"
 RUN /opt/quality/bin/python -m pip install --no-cache-dir setuptools==80.9.0 wheel==0.45.1
 RUN /opt/quality/bin/python -m pip check
 RUN /opt/quality/bin/python -I -c "import setuptools.build_meta; import wheel"
