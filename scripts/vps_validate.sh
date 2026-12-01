@@ -10,8 +10,8 @@ case "$repo" in
 esac
 git check-ref-format "refs/heads/$branch" || exit 2
 [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || exit 2
-base=/mnt/HC_Volume_102785261/forge-ci
-mountpoint -q /mnt/HC_Volume_102785261 || exit 2
+base=/srv/forge-ci
+mountpoint -q /srv/forge-ci || exit 2
 engine=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 work=$(mktemp -d "$base/work/independent.XXXXXXXX")
 name="forge-vps-${work##*.}"
