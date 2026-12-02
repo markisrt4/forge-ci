@@ -16,7 +16,7 @@ if [[ -n "$docs_root" ]]; then
     test -d "$docs_root"
     test -z "$(find "$docs_root" -type l -print -quit)"
     test "$(realpath "$docs_root")" = "$PWD/$docs_root"
-    python3 -I -B "$engine_dir/check_docstrings.py" --root "$docs_root" --fix
+    python3 -I -B "$engine_dir/../forge_ci_engine/check_docstrings.py" --root "$docs_root" --fix
 fi
 ruff check --extend-select E4,E7,E9,F,B,I --line-length 100 --fix --no-fix-only --no-unsafe-fixes .
 ruff format --line-length 100 .

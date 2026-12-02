@@ -11,14 +11,14 @@ from forge_ci import github_tools
 @pytest.mark.parametrize(
     "origin",
     [
-        "https://github.com/markisrt4/OpenRoadCode.git",
-        "git@github.com:markisrt4/OpenRoadCode.git",
-        "ssh://git@github.com/markisrt4/OpenRoadCode",
+        "https://github.com/example-org/consumer.git",
+        "git@github.com:example-org/consumer.git",
+        "ssh://git@github.com/example-org/consumer",
     ],
 )
 def test_repository(origin: str, tmp_path: Path) -> None:
     with patch.object(github_tools, "capture", return_value=origin):
-        assert github_tools.repository(tmp_path) == "markisrt4/OpenRoadCode"
+        assert github_tools.repository(tmp_path) == "example-org/consumer"
 
 
 def test_reject_non_github_origin(tmp_path: Path) -> None:

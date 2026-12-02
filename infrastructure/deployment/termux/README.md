@@ -7,7 +7,7 @@ pkg install termux-services openssh termux-api
 cd ~/src/forge-ci
 source .venv-quality/bin/activate
 python -m pip install --no-deps -e .
-bash deployment/termux/install.sh
+bash infrastructure/deployment/termux/install.sh
 ```
 
 Open a new Termux session to start the service supervisor. Stop any manually

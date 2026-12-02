@@ -1,5 +1,6 @@
 """Read trusted repository activation policy."""
 
+import re
 import tomllib
 from pathlib import Path
 
@@ -25,4 +26,15 @@ def permits(path: Path, repository: str, branch: str) -> bool:
         return branch not in {"main", "master"} and not branch.startswith("release/")
     return branch in branches or (
         "feature/*" in branches and branch.startswith("feature/") and len(branch) > 8
+    )
+
+
+def valid_repository(repository: str) -> bool:
+    """Check that a value can identify exactly one GitHub repository."""
+    owner, separator, name = repository.partition("/")
+    return (
+        bool(separator)
+        and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}", owner) is not None
+        and re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", name) is not None
+        and name not in {".", ".."}
     )

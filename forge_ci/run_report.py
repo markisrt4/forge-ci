@@ -11,8 +11,10 @@ import tempfile
 import time
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from forge_ci.clipboard import copy
+from forge_ci.registry import valid_repository
 
 ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 SECRET = re.compile(
@@ -199,18 +201,25 @@ def main(arguments: list[str] | None = None) -> int:
     group.add_argument("--run", type=int)
     group.add_argument("--dispatch", metavar="REPOSITORY")
     parser.add_argument("--branch")
-    parser.add_argument("--target-repo", default="markisrt4/forge-ci")
+    parser.add_argument(
+        "--target-repo", default=os.environ.get("FORGE_CI_TARGET_REPOSITORY")
+    )
     parser.add_argument("--watch", action="store_true")
     parser.add_argument("--clipboard", action="store_true")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args(arguments)
+    if not args.target_repo or not valid_repository(args.target_repo):
+        parser.error("set --target-repo to a GitHub owner/repository")
     try:
         if args.dispatch:
             if not args.branch:
                 parser.error("--dispatch requires --branch")
+            consumer = f"{args.target_repo.split('/', 1)[0]}/{args.dispatch}"
+            if not valid_repository(consumer):
+                parser.error("--dispatch requires a consumer repository name")
             revision = gh(
                 "api",
-                f"repos/markisrt4/{args.dispatch}/commits/{args.branch}",
+                f"repos/{consumer}/commits/{quote(args.branch, safe='')}",
                 "--jq",
                 ".sha",
             ).strip()

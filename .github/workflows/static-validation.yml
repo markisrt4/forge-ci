@@ -34,7 +34,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   validate:
-    if: github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
+    if: github.ref == 'refs/heads/main' && vars.FORGE_CI_ACTOR != '' && github.actor == vars.FORGE_CI_ACTOR
     runs-on: [self-hosted, linux, x64, forge-quality]
     timeout-minutes: 5
     env:
@@ -61,7 +61,7 @@ jobs:
           work=$(mktemp -d "$base/work/static.XXXXXX")
           trap 'rm -rf -- "$work"' EXIT
           git init "$work/source"
-          git -C "$work/source" remote add origin "https://github.com/markisrt4/$TARGET_REPO.git"
+          git -C "$work/source" remote add origin "https://github.com/$GITHUB_REPOSITORY_OWNER/$TARGET_REPO.git"
           git -C "$work/source" -c core.hooksPath=/dev/null fetch --depth 1 --no-tags origin "$REVISION"
           git -C "$work/source" -c core.hooksPath=/dev/null checkout --detach FETCH_HEAD
           if [[ "$(git -C "$work/source" rev-parse HEAD)" != "$REVISION" ]]; then

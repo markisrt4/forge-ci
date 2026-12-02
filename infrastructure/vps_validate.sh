@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Independent read-only validation pilot. Never publish GitHub status or changes.
 set -euo pipefail
+: "${FORGE_CI_OWNER:?Set the consumer repository owner}"
+[[ "$FORGE_CI_OWNER" =~ ^[A-Za-z0-9-]+$ ]]
 repo=$1
 branch=$2
 revision=$3
@@ -13,7 +15,7 @@ git check-ref-format "refs/heads/$branch" || exit 2
 base=/srv/forge-ci
 mountpoint -q /srv/forge-ci || exit 2
 engine=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-source "$engine/scripts/vps_storage_lock.sh"
+source "$engine/infrastructure/vps_storage_lock.sh"
 forge_workload_lock exclusive || exit 2
 forge_storage_lock shared || exit 2
 # A previous interrupted validation must be reconciled before admission.
@@ -51,11 +53,11 @@ trap cleanup EXIT
 trap 'exit 2' TERM INT
 export GIT_TERMINAL_PROMPT=0
 git init -q "$work/source" || exit 2
-git -C "$work/source" remote add origin "git@github.com:markisrt4/$repo.git"
+git -C "$work/source" remote add origin "git@github.com:$FORGE_CI_OWNER/$repo.git"
 git -C "$work/source" -c core.hooksPath=/dev/null fetch --depth 1 --no-tags origin "$revision" || exit 2
 git -C "$work/source" -c core.hooksPath=/dev/null checkout --detach FETCH_HEAD || exit 2
 test "$(git -C "$work/source" rev-parse HEAD)" = "$revision" || exit 2
-matrix=$(bash "$engine/scripts/vps_matrix.sh" "$repo") || exit 2
+matrix=$(bash "$engine/infrastructure/vps_matrix.sh" "$repo") || exit 2
 images=()
 versions=()
 while read -r version tag; do
@@ -81,7 +83,7 @@ podman --cgroup-manager=cgroupfs run --rm --name "$name" --pull=never \
     --pids-limit=128 --memory=768m --cpus=1 --cgroup-parent=/system.slice/forge-ci-worker.service \
     --userns=keep-id --tmpfs /tmp:rw,nosuid,nodev,size=256m \
     --volume "$work/source:/source:rw" --volume "$engine:/engine:ro" \
-    --workdir /source "$image" bash /engine/scripts/vps_pilot_gate.sh "$repo" "$version" || status=$?
+    --workdir /source "$image" bash /engine/infrastructure/vps_pilot_gate.sh "$repo" "$version" || status=$?
 case "$status" in
     0) ;;
     1) echo "Validation diagnostics failed"; exit 1 ;;

@@ -24,3 +24,14 @@
 ## Deployment privacy
 
 Never commit machine-specific mount identifiers, hostnames, IP addresses, personal filesystem paths, runner identifiers, or credentials. Use portable service paths and host-local configuration (including systemd drop-ins). Keep credentials separate. Audit tracked changes for private infrastructure details before committing.
+
+- Keep consumer entry points in `scripts/`, packaged resources in
+  `forge_ci_engine/`, contributor tooling in `development/` and host
+  administration and service templates in `infrastructure/`.
+- Use the existing repository registry schema for consumer authorization.
+  Require explicit activation and validate every dispatch target before use.
+- Read deployment identity, credentials and machine settings from trusted
+  external configuration. Use fictional identities in examples and tests.
+- Check workflow, service, script and package references whenever moving files.
+  Keep preexisting release artifacts immutable and report sensitive history
+  findings through a private channel.

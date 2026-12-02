@@ -10,10 +10,10 @@ trap 'rm -rf -- "$work"' EXIT
 revision=$(git rev-parse HEAD)
 test -z "$(git status --porcelain --untracked-files=no)"
 export SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)"
-ruff check forge_ci tests scripts
-ruff format --check forge_ci tests scripts
-python -m mypy --strict forge_ci scripts/check_docstrings.py scripts/check_markdown_links.py scripts/check_mermaid_legends.py
-for script in scripts/*.sh; do
+ruff check forge_ci tests scripts forge_ci_engine development infrastructure webhook
+ruff format --check forge_ci tests scripts forge_ci_engine development infrastructure webhook
+python -m mypy --strict forge_ci forge_ci_engine/check_docstrings.py forge_ci_engine/check_markdown_links.py forge_ci_engine/check_mermaid_legends.py
+for script in scripts/*.sh forge_ci_engine/*.sh development/*.sh infrastructure/*.sh; do
     bash -n "$script"
 done
 python -m build --wheel --outdir "$out"

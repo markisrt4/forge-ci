@@ -26,8 +26,8 @@ environment=$(sudo systemctl show "$unit" -p Environment --value)
     echo "Existing job hook requires manual review" >&2
     exit 1
 }
-sudo bash scripts/init_vps_storage_lock.sh
-source scripts/vps_storage_lock.sh
+sudo bash infrastructure/init_vps_storage_lock.sh
+source infrastructure/vps_storage_lock.sh
 forge_workload_lock try-exclusive
 forge_storage_lock try-exclusive
 uid=$(id -u forge-ci)
@@ -41,9 +41,9 @@ target=/opt/forge-ci-runner
 dropin="/etc/systemd/system/$unit.d"
 sudo install -d -m 0755 "$target" "$dropin"
 [[ ! -e "$dropin/forge-coordination.conf" ]] || exit 1
-sudo install -m 0644 scripts/runner_job_lock.py scripts/runner_cgroup.py "$target/"
-sudo install -m 0755 deployment/runner-job-started.sh "$target/"
-sudo install -m 0644 deployment/runner-coordination.conf "$dropin/forge-coordination.conf"
+sudo install -m 0644 infrastructure/runner_job_lock.py infrastructure/runner_cgroup.py "$target/"
+sudo install -m 0755 infrastructure/deployment/runner-job-started.sh "$target/"
+sudo install -m 0644 infrastructure/deployment/runner-coordination.conf "$dropin/forge-coordination.conf"
 if ! sudo systemctl daemon-reload || ! sudo systemd-analyze verify "$unit"; then
     sudo rm -f "$dropin/forge-coordination.conf"
     sudo systemctl daemon-reload

@@ -32,7 +32,7 @@ def test_dispatch_watches_exact_run(monkeypatch, tmp_path):
                 "status": "completed",
                 "conclusion": "success",
                 "displayTitle": "Validation",
-                "url": "https://github.com/markisrt4/forge-ci/actions/runs/123",
+                "url": "https://github.com/example-org/central-ci/actions/runs/123",
                 "jobs": [],
             }
         )
@@ -46,6 +46,8 @@ def test_dispatch_watches_exact_run(monkeypatch, tmp_path):
             [
                 "--dispatch",
                 "OpenRoadCode",
+                "--target-repo",
+                "example-org/central-ci",
                 "--branch",
                 "feature/native-adsb-map",
                 "--output",
@@ -71,7 +73,14 @@ def test_missing_dispatch_id_does_not_watch(monkeypatch):
     monkeypatch.setattr(run_report.time, "sleep", sleep)
     assert (
         run_report.main(
-            ["--dispatch", "OpenRoadCode", "--branch", "feature/native-adsb-map"]
+            [
+                "--dispatch",
+                "consumer",
+                "--branch",
+                "feature/change",
+                "--target-repo",
+                "example-org/central-ci",
+            ]
         )
         == 1
     )

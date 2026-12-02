@@ -6,7 +6,7 @@ from runpy import run_path
 import pytest
 
 _TOOL = run_path(
-    str(Path(__file__).resolve().parents[1] / "scripts/check_docstrings.py")
+    str(Path(__file__).resolve().parents[1] / "forge_ci_engine/check_docstrings.py")
 )
 fix = _TOOL["documentation_fixes"]
 apply = _TOOL["apply_fixes"]

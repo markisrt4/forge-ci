@@ -36,10 +36,10 @@ if [[ "$repo" == forge-ci ]]; then
     export PATH="$candidate/bin:$PATH"
     PIP_NO_INDEX=1 python -m pip install --no-build-isolation --no-deps . || exit 2
     (cd "$candidate" && forge-ci --help) || exit 2
-    targets=(forge_ci tests scripts)
+    targets=(forge_ci tests scripts forge_ci_engine development infrastructure webhook)
     gate "Ruff lint" ruff check --no-fix --no-fix-only "${targets[@]}"
     gate "Ruff formatting" ruff format --check "${targets[@]}"
-    gate "Strict mypy" python -m mypy --strict --cache-dir=/dev/null forge_ci scripts/check_docstrings.py scripts/check_markdown_links.py scripts/check_mermaid_legends.py
+    gate "Strict mypy" python -m mypy --strict --cache-dir=/dev/null forge_ci forge_ci_engine/check_docstrings.py forge_ci_engine/check_markdown_links.py forge_ci_engine/check_mermaid_legends.py
     gate "Unit tests" python -m pytest tests
     (cd "$candidate" && gate "Installed CLI help" forge-ci --help)
     exit 0
@@ -48,7 +48,7 @@ fi
 candidate=$(mktemp -d "${TMPDIR:-/tmp}/forge-consumer.XXXXXXXX") || exit 2
 trap 'rm -rf -- "$candidate"' EXIT
 mkdir "$candidate/engine"
-cp -R /engine/forge_ci /engine/scripts /engine/pyproject.toml "$candidate/engine/"
+cp -R /engine/forge_ci /engine/forge_ci_engine /engine/scripts /engine/pyproject.toml "$candidate/engine/"
 echo "Candidate engine revision: $(cat /engine/REVISION)"
 # Retain the image's dependency environment and executable paths; overlay only
 # the candidate package in an isolated virtual environment.

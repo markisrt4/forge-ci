@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+: "${FORGE_CI_OWNER:?Set the consumer repository owner}"
+[[ "$FORGE_CI_OWNER" =~ ^[A-Za-z0-9-]+$ ]]
 repo=${1:?Repository required}
 version=${2:?Python version required}
 revision=${3:?Exact revision required}
@@ -12,11 +14,12 @@ source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/vps_storage_lock.sh"
 forge_workload_lock exclusive || exit 2
 forge_storage_lock exclusive
 cd /
-sudo -u forge-ci -H bash -s -- "$repo" "$version" "$revision" <<'REMOTE'
+sudo -u forge-ci -H bash -s -- "$repo" "$version" "$revision" "$FORGE_CI_OWNER" <<'REMOTE'
 set -euo pipefail
 repo=$1
 version=$2
 revision=$3
+FORGE_CI_OWNER=$4
 work=$(mktemp -d /srv/forge-ci/work/base-build.XXXXXXXX)
 trap 'rm -rf -- "$work"' EXIT
 export GIT_TERMINAL_PROMPT=0
@@ -32,7 +35,7 @@ EOF
     exit 0
 fi
 git init -q "$work/seed"
-git -C "$work/seed" fetch --depth 1 "git@github.com:markisrt4/$repo.git" "$revision"
+git -C "$work/seed" fetch --depth 1 "git@github.com:$FORGE_CI_OWNER/$repo.git" "$revision"
 git -C "$work/seed" checkout --detach FETCH_HEAD
 test "$(git -C "$work/seed" rev-parse HEAD)" = "$revision"
 rm -rf "$work/seed/.git"

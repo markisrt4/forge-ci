@@ -44,6 +44,7 @@ def test_authorization(
         **os.environ,
         "PATH": f"{tmp_path}:{os.environ['PATH']}",
         "TARGET_REPO": repository,
+        "GITHUB_REPOSITORY_OWNER": "example-org",
         "TARGET_BRANCH": branch,
         "REQUESTED": requested,
         "LANGUAGE": "python",

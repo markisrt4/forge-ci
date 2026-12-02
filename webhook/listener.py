@@ -10,6 +10,17 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
+from forge_ci.registry import permits, valid_repository
+
+central_repository = os.environ["FORGE_CI_TARGET_REPOSITORY"]
+sender = os.environ["FORGE_CI_ACTOR"]
+registry = Path(os.environ["FORGE_CI_REGISTRY"])
+if not valid_repository(central_repository) or not re.fullmatch(
+    r"[A-Za-z0-9-]+(?:\[bot\])?", sender
+):
+    raise RuntimeError("Invalid dispatch configuration")
+owner = central_repository.split("/", 1)[0]
+
 credentials = Path(os.environ["CREDENTIALS_DIRECTORY"])
 secret = (credentials / "webhook-secret").read_bytes().strip()
 token = (credentials / "dispatch-token").read_text().strip()
@@ -50,17 +61,17 @@ class Handler(BaseHTTPRequestHandler):
             repository = data["repository"]["full_name"]
             ref = data["ref"]
             if (
-                repository
-                not in {
-                    "markisrt4/OpenRoadCode",
-                    "markisrt4/libSDRForge",
-                    "markisrt4/libMusicForge",
-                    "markisrt4/libNetworkForge",
-                }
+                not isinstance(repository, str)
+                or not valid_repository(repository)
+                or repository.split("/", 1)[0].lower() != owner.lower()
                 or not ref.startswith("refs/heads/")
                 or data.get("deleted")
-                or data.get("sender", {}).get("login") != "markisrt4"
+                or data.get("sender", {}).get("login") != sender
             ):
+                return self.reply(204)
+            repository_name = repository.split("/", 1)[1]
+            branch = ref.removeprefix("refs/heads/")
+            if not permits(registry, repository_name, branch):
                 return self.reply(204)
             sha = data["after"]
             if not re.fullmatch(r"[0-9a-f]{40}", sha):
@@ -80,13 +91,13 @@ class Handler(BaseHTTPRequestHandler):
             ).fetchone():
                 return self.reply(204)
             request = urllib.request.Request(
-                "https://api.github.com/repos/markisrt4/forge-ci/actions/workflows/ruff-quality.yml/dispatches",
+                f"https://api.github.com/repos/{central_repository}/actions/workflows/ruff-quality.yml/dispatches",
                 data=json.dumps(
                     {
                         "ref": "main",
                         "inputs": {
-                            "repository": repository.split("/", 1)[1],
-                            "branch": ref.removeprefix("refs/heads/"),
+                            "repository": repository_name,
+                            "branch": branch,
                             "apply": "true",
                             "full_gate": "true",
                             "report_status": "true",

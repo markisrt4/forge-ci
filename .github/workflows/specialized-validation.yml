@@ -34,7 +34,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   validate:
-    if: github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
+    if: github.ref == 'refs/heads/main' && vars.FORGE_CI_ACTOR != '' && github.actor == vars.FORGE_CI_ACTOR
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -58,7 +58,7 @@ jobs:
           git check-ref-format "refs/heads/$TARGET_BRANCH"
           [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
           git init source
-          git -C source remote add origin "https://github.com/markisrt4/$TARGET_REPO.git"
+          git -C source remote add origin "https://github.com/$GITHUB_REPOSITORY_OWNER/$TARGET_REPO.git"
           git -C source -c core.hooksPath=/dev/null fetch --depth 1 --no-tags origin "$REVISION"
           git -C source -c core.hooksPath=/dev/null checkout --detach FETCH_HEAD
           cd source
@@ -91,6 +91,8 @@ jobs:
       - name: Provision shared Forge CI
         id: provision
         uses: ./.github/actions/provision-quality
+        env:
+          FORGE_CI_DIST_REPOSITORY: ${{ vars.FORGE_CI_DIST_REPOSITORY }}
         with:
           install-project: ${{ inputs.repository == 'libWeatherForge' }}
       - name: Generate library documentation

@@ -15,7 +15,9 @@ export PYTHONNOUSERSITE=1
 
 artifact_dir="$(mktemp -d)"
 trap 'rm -rf "$artifact_dir"' EXIT
-base="https://github.com/markisrt4/forge-ci-dist/releases/download/v$version"
+: "${FORGE_CI_DIST_REPOSITORY:?Set the distribution owner/repository}"
+[[ "$FORGE_CI_DIST_REPOSITORY" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$ ]]
+base="https://github.com/$FORGE_CI_DIST_REPOSITORY/releases/download/v$version"
 for asset in "forge_ci-$version-py3-none-any.whl" SHA256SUMS; do
     curl --fail --silent --show-error --location \
         "$base/$asset" --output "$artifact_dir/$asset"

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.runner_cgroup import workload_empty
+from infrastructure.runner_cgroup import workload_empty
 
 
 @pytest.mark.parametrize(

@@ -3,7 +3,7 @@
 set -euo pipefail
 : "${PREFIX:?Run this installer locally in Termux}"
 : "${HOME:?}"
-root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 cli="$root/.venv-quality/bin/forge-clipboard"
 [[ -x "$cli" ]] || { echo "Install Forge CI in .venv-quality first." >&2; exit 1; }
 "$cli" --help | grep -q -- '--listen' || exit 1

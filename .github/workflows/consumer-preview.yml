@@ -16,7 +16,7 @@ permissions:
   contents: read
 jobs:
   preview:
-    if: github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
+    if: github.ref == 'refs/heads/main' && vars.FORGE_CI_ACTOR != '' && github.actor == vars.FORGE_CI_ACTOR
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -41,7 +41,7 @@ jobs:
           set -euo pipefail
           case "$TARGET" in libMusicForge|libNetworkForge) ;; *) exit 2 ;; esac
           [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
-          git clone --depth 1 --branch feature/forge-ci-integration "https://github.com/markisrt4/$TARGET.git" consumer
+          git clone --depth 1 --branch feature/forge-ci-integration "https://github.com/$GITHUB_REPOSITORY_OWNER/$TARGET.git" consumer
           test "$(git -C consumer rev-parse HEAD)" = "$REVISION"
       - name: Validate consumer without write credentials
         working-directory: consumer

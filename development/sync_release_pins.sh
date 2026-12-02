@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Synchronize only registered release pins after distribution verification.
 set -euo pipefail
+: "${FORGE_CI_OWNER:?Set the consumer repository owner}"
+[[ "$FORGE_CI_OWNER" =~ ^[A-Za-z0-9-]+$ ]]
 version=$1
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 work=$(mktemp -d)
@@ -9,7 +11,7 @@ gh auth setup-git
 for repo in forge-ci OpenRoadCode libSDRForge libNetworkForge libMusicForge; do
     branch=main
     [[ "$repo" != OpenRoadCode ]] || branch=master
-    full="markisrt4/$repo"
+    full="$FORGE_CI_OWNER/$repo"
     test "$(gh api "repos/$full" --jq .default_branch)" = "$branch"
     git clone --quiet --depth 1 --branch "$branch" "https://github.com/$full.git" "$work/$repo"
     (

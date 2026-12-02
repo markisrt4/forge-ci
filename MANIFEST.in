@@ -1,0 +1,6 @@
+include forge_ci_engine/install_quality_doxygen.sh
+prune development
+prune infrastructure
+prune scripts
+prune tests
+prune webhook

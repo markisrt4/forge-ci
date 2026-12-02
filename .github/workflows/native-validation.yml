@@ -2,6 +2,12 @@ name: Forge CI native validation
 on:
   workflow_call:
     inputs:
+      engine_revision:
+        required: true
+        type: string
+      engine_repository:
+        required: true
+        type: string
       repository:
         required: true
         type: string
@@ -17,8 +23,8 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          repository: markisrt4/forge-ci
-          ref: ${{ github.sha }}
+          repository: ${{ inputs.engine_repository }}
+          ref: ${{ inputs.engine_revision }}
           persist-credentials: false
           path: engine
       - uses: actions/setup-python@v6
@@ -41,7 +47,7 @@ jobs:
             *) exit 1 ;;
           esac
           [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
-          git -c core.hooksPath=/dev/null clone --no-checkout "https://github.com/markisrt4/$TARGET_REPO.git" source
+          git -c core.hooksPath=/dev/null clone --no-checkout "https://github.com/$GITHUB_REPOSITORY_OWNER/$TARGET_REPO.git" source
           git -C source checkout --detach "$REVISION"
           test "$(git -C source rev-parse HEAD)" = "$REVISION"
           token=$(cat /proc/sys/kernel/random/uuid)

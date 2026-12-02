@@ -11,7 +11,7 @@ Group=forge-ci
 WorkingDirectory=/opt/forge-ci-independent
 Environment=PATH=/usr/local/bin:/usr/bin:/bin
 ExecStartPre=/bin/sh -ec 'echo +cpu +memory +pids > /sys/fs/cgroup/system.slice/forge-ci-worker.service/cgroup.subtree_control'
-ExecStart=/srv/forge-ci/venvs/quality/bin/python /opt/forge-ci-independent/webhook/worker.py --state /srv/forge-ci/independent --executor /opt/forge-ci-independent/scripts/vps_validate.sh
+ExecStart=/srv/forge-ci/venvs/quality/bin/python /opt/forge-ci-independent/webhook/worker.py --state /srv/forge-ci/independent --executor /opt/forge-ci-independent/infrastructure/vps_validate.sh
 Delegate=cpu cpuset io memory pids
 DelegateSubgroup=supervisor
 MemoryMax=1G

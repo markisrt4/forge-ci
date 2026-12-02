@@ -17,13 +17,14 @@ source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/vps_storage_lock.sh"
 forge_workload_lock exclusive || exit 2
 forge_storage_lock exclusive
 cd /
-sudo -u forge-ci -H bash -s -- "$base" "$repo" "$python_version" <<'REMOTE'
+sudo -u forge-ci -H bash -s -- "$base" "$repo" "$python_version" "${FORGE_CI_DIST_REPOSITORY:-}" <<'REMOTE'
 set -euo pipefail
 base=$1
 repo=$2
 source="localhost/forge-types-cache:$repo"
 target="localhost/forge-validation:$repo"
 python_version=$3
+FORGE_CI_DIST_REPOSITORY=$4
 if [[ -n "$python_version" ]]; then
     source="$source-py$python_version"
     target="$target-py$python_version"
@@ -43,7 +44,9 @@ work=$(mktemp -d "$base/work/image-build.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 version=0.8.1
 wheel="forge_ci-${version}-py3-none-any.whl"
-release="https://github.com/markisrt4/forge-ci-dist/releases/download/v$version"
+: "${FORGE_CI_DIST_REPOSITORY:?Set the distribution owner/repository}"
+[[ "$FORGE_CI_DIST_REPOSITORY" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$ ]]
+release="https://github.com/$FORGE_CI_DIST_REPOSITORY/releases/download/v$version"
 for asset in "$wheel" SHA256SUMS; do
     echo "Downloading verified release asset: $asset"
     curl --fail --silent --show-error --location --retry 3 --retry-all-errors \

@@ -17,13 +17,13 @@ run_validator() {
 }
 case "$repo" in
     libSDRForge|libMusicForge)
-        run_validator "$engine/scripts/check_docstrings.py" --root "$module_root" ;;
+        run_validator "$engine/forge_ci_engine/check_docstrings.py" --root "$module_root" ;;
     libWeatherForge) ;;
     *)
         run_validator "$engine/forge_ci/interface_docs.py" --root "$PWD" ;;
 esac
-run_validator "$engine/scripts/check_markdown_links.py" --root "$PWD"
-run_validator "$engine/scripts/check_mermaid_legends.py" --root "$PWD" --legend-class forge-diagram-legend
+run_validator "$engine/forge_ci_engine/check_markdown_links.py" --root "$PWD"
+run_validator "$engine/forge_ci_engine/check_mermaid_legends.py" --root "$PWD" --legend-class forge-diagram-legend
 size_args=(--root "$module_root" --max-lines 500)
 case "$repo" in
     libSDRForge|OpenRoadCode) size_args+=(--exceptions forge-ci-exceptions.toml) ;;

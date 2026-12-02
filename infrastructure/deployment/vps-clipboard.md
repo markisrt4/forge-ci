@@ -3,7 +3,7 @@
 As the ordinary VPS login user, from the Forge CI checkout, run:
 
 ```bash
-bash scripts/setup_vps_clipboard.sh
+bash infrastructure/setup_vps_clipboard.sh
 source ~/.bashrc
 forge-clipboard --probe
 ```

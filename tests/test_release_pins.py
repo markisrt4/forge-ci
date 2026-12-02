@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 EDITOR = (
-    (Path(__file__).resolve().parents[1] / "scripts/sync_release_pins.sh")
+    (Path(__file__).resolve().parents[1] / "development/sync_release_pins.sh")
     .read_text()
     .split("<<'PY'\n", 1)[1]
     .split("\nPY\n", 1)[0]

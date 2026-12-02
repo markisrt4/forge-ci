@@ -1,6 +1,6 @@
 # VPS maintenance
 
-Deploy from a clean trusted checkout with `bash scripts/deploy_vps_maintenance.sh`.
+Deploy from a clean trusted checkout with `bash infrastructure/deploy_vps_maintenance.sh`.
 The daily systemd timer runs reporting only. Inspect reports using
 `sudo journalctl -u forge-ci-maintenance.service`.
 
