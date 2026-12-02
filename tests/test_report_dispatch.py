@@ -9,6 +9,7 @@ from forge_ci import run_report
 def test_dispatch_watches_exact_run(monkeypatch, tmp_path):
     """Watch the returned run rather than selecting the latest workflow."""
     calls = []
+    statuses = iter(["queued", "queued", "in_progress", "completed"])
 
     def gh(*args):
         calls.append(args)
@@ -16,6 +17,11 @@ def test_dispatch_watches_exact_run(monkeypatch, tmp_path):
             return json.dumps({"workflow_run_id": 123})
         if args[0] == "api":
             return "a" * 40
+        if args[1] == "view" and args[-1] == "status,conclusion":
+            status = next(statuses, "completed")
+            return json.dumps(
+                {"status": status, "conclusion": "success" if status == "completed" else ""}
+            )
         if args[1] == "download":
             raise OSError("No artifact")
         return json.dumps(
@@ -28,9 +34,9 @@ def test_dispatch_watches_exact_run(monkeypatch, tmp_path):
             }
         )
 
-    watch = Mock()
+    sleep = Mock()
     monkeypatch.setattr(run_report, "gh", gh)
-    monkeypatch.setattr(run_report.subprocess, "run", watch)
+    monkeypatch.setattr(run_report.time, "sleep", sleep)
     monkeypatch.setattr(run_report, "copy", Mock(return_value=True))
     assert (
         run_report.main(
@@ -48,10 +54,9 @@ def test_dispatch_watches_exact_run(monkeypatch, tmp_path):
     assert "inputs[expected_sha]=" + "a" * 40 in calls[1]
     assert "return_run_details=true" in calls[1]
     assert "inputs[apply]=false" in calls[1]
-    command = watch.call_args.args[0]
-    assert command[:4] == ["gh", "run", "watch", "123"]
-    assert "--compact" in command
-    assert "--exit-status" in command
+    assert sleep.call_count == 3
+    assert all(call[2] == "123" for call in calls if call[:2] == ("run", "view"))
+    assert calls[6][:2] == ("run", "view")
     assert (tmp_path / "summary.txt").is_file()
 
 
@@ -67,4 +72,5 @@ def test_missing_dispatch_id_does_not_watch(monkeypatch):
         )
         == 1
     )
-    watch.assert_not_called()
+    sleep.assert_not_called()
+    assert gh.call_count == 2
