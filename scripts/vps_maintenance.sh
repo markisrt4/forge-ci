@@ -46,7 +46,7 @@ report() {
 report
 [[ $mode != --report ]] || exit 0
 echo "Dangling image candidates (tagged images and volumes are protected):"
-podman_as_service images --filter dangling=true
+podman_as_service images --filter dangling=true --filter until=24h
 [[ $mode == --apply ]] || exit 0
 # An idle snapshot is not a lock. Require an administrator-controlled offline
 # window; never stop services automatically or run cleanup from the timer.
@@ -67,5 +67,5 @@ forge_workload_lock try-exclusive || { echo "Workload busy; refusing cleanup" >&
 forge_storage_lock try-exclusive || { echo "Storage busy; refusing cleanup" >&2; exit 1; }
 running=$(podman_as_service ps -q)
 [[ -z $running ]] || { echo "Containers running; refusing cleanup" >&2; exit 1; }
-podman_as_service image prune -f
+podman_as_service image prune -f --filter until=24h
 report

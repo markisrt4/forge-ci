@@ -13,3 +13,10 @@ also releases its locks independently of the worker. Keep offline maintenance
 and the existing service conflict until those failure modes are addressed.
 Do not install the hook over an existing job-start hook without reviewing it.
 The recovery drop-in is portable and does not change resource limits.
+
+## Controlled pilot deployment
+
+Drain and stop the runner, worker and webhook and prevent manual provisioning.
+Run `FORGE_OFFLINE_MAINTENANCE=confirmed bash scripts/deploy_vps_runner_pilot.sh RUNNER_UNIT` with the actual existing runner unit. The installer preserves the service conflict and refuses existing job-start hooks. It does not start services or migrate the independent worker. Review the runner installation's .env file for existing hooks before running the installer. Restore the runner and webhook only for pilot testing. To roll back, stop the runner and remove the installed forge-coordination.conf drop-in, reload systemd and restore the prior services.
+
+Do not enable simultaneous services based on this pilot. A host-level durable ownership mechanism and orphan cleanup verification are still required.
