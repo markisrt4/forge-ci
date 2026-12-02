@@ -7,6 +7,7 @@ if [[ ! -x "$python" ]]; then
     echo "Missing quality environment: $python" >&2
     exit 1
 fi
+"$python" -m pip install --no-deps -e "$root"
 "$python" -c 'import forge_ci.clipboard'
 destination="$HOME/.local/bin/forge-clipboard"
 mkdir -p -- "$(dirname -- "$destination")"
