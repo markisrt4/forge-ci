@@ -167,13 +167,41 @@ def write_report(
 def main(arguments: list[str] | None = None) -> int:
     """Watch or retrieve a centralized validation report."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--run", required=True, type=int)
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--run", type=int)
+    group.add_argument("--dispatch", metavar="REPOSITORY")
+    parser.add_argument("--branch")
     parser.add_argument("--target-repo", default="markisrt4/forge-ci")
     parser.add_argument("--watch", action="store_true")
     parser.add_argument("--clipboard", action="store_true")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args(arguments)
     try:
+        if args.dispatch:
+            if not args.branch:
+                parser.error("--dispatch requires --branch")
+            revision = gh(
+                "api",
+                f"repos/markisrt4/{args.dispatch}/commits/{args.branch}",
+                "--jq",
+                ".sha",
+            ).strip()
+            response = gh(
+                "workflow", "run", "ruff-quality.yml",
+                "-R", args.target_repo, "--ref", "main",
+                "-f", f"repository={args.dispatch}",
+                "-f", f"branch={args.branch}",
+                "-f", f"expected_sha={revision}",
+                "-f", "apply=false", "-f", "full_gate=true",
+            )
+            match = re.search(r"/actions/runs/(\d+)", response)
+            if not match:
+                raise ValueError("Dispatch did not return a run URL; inspect Actions.")
+            args.run = int(match[1])
+            args.watch = True
+            args.clipboard = True
+            print(f"{args.dispatch}/{args.branch} @ {revision[:12]}")
+            print(f"Workflow run: {args.run}", flush=True)
         if args.watch:
             subprocess.run(
                 [
@@ -183,6 +211,9 @@ def main(arguments: list[str] | None = None) -> int:
                     str(args.run),
                     "-R",
                     args.target_repo,
+                    "--compact",
+                    "--interval",
+                    "15",
                     "--exit-status",
                 ],
                 check=False,
