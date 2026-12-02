@@ -32,4 +32,6 @@ participate. Do not enable scheduled destructive cleanup.
 
 ### Workload coordination rollout
 
-Independent validation, provisioning and offline cleanup acquire the exclusive workload lock before the storage lock. Both lock files retain their inode across deployment. Initialization requires a root-owned mount root without group or other write permissions. Do not remove the host-specific runner/worker conflict yet: legacy GitHub runner jobs do not acquire the workload lock. Keep destructive maintenance offline until runner coordination and cancellation behavior are verified.
+Independent validation, provisioning and offline cleanup acquire the exclusive workload lock before the storage lock. Both lock files retain their inode across deployment. Initialization uses a dedicated root-owned /var/lib/forge-ci-locks directory without group or other write permissions. Do not remove the host-specific runner/worker conflict yet: legacy GitHub runner jobs do not acquire the workload lock. Keep destructive maintenance offline until runner coordination and cancellation behavior are verified.
+
+Migration from the original storage lock requires an administrator-controlled offline window: stop and drain all runner, worker, webhook and provisioning operations before deploying both maintenance and worker scripts. Never run old and new lock paths concurrently. Leave the old inode untouched.

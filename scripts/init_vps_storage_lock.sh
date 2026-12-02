@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 mountpoint -q /srv/forge-ci
-# The mount root must not be writable by the service account.
-[[ $(stat -c %u /srv/forge-ci) == 0 ]]
-mode=$(stat -c %a /srv/forge-ci)
+# Keep coordination inodes outside the service-owned storage tree.
+root=/var/lib/forge-ci-locks
+if [[ ! -e "$root" ]]; then
+    mkdir -m 0755 "$root"
+fi
+[[ -d "$root" && ! -L "$root" && $(stat -c %u "$root") == 0 ]]
+mode=$(stat -c %a "$root")
 (( (8#$mode & 0022) == 0 ))
 for name in storage workload; do
-    path="/srv/forge-ci/$name.lock"
+    path="$root/$name.lock"
     # Never replace an existing lock inode.
     if [[ ! -e "$path" ]]; then
         (umask 022; set -o noclobber; : > "$path") || exit 1

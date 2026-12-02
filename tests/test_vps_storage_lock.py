@@ -11,7 +11,7 @@ def test_storage_lock_contention(tmp_path: Path) -> None:
     lock.touch()
     helper = tmp_path / "helper.sh"
     helper.write_text(
-        source.read_text().replace("/srv/forge-ci/storage.lock", str(lock))
+        source.read_text().replace("/var/lib/forge-ci-locks/storage.lock", str(lock))
     )
     command = (
         'source "$1"; forge_storage_lock shared; '
@@ -48,7 +48,7 @@ def test_workload_lock_contention(tmp_path: Path) -> None:
     lock.touch()
     helper = tmp_path / "helper.sh"
     helper.write_text(
-        source.read_text().replace("/srv/forge-ci/workload.lock", str(lock))
+        source.read_text().replace("/var/lib/forge-ci-locks/workload.lock", str(lock))
     )
     result = subprocess.run(
         [
