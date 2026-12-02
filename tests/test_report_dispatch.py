@@ -12,10 +12,10 @@ def test_dispatch_watches_exact_run(monkeypatch, tmp_path):
 
     def gh(*args):
         calls.append(args)
+        if args[:3] == ("api", "--method", "POST"):
+            return json.dumps({"workflow_run_id": 123})
         if args[0] == "api":
             return "a" * 40
-        if args[0] == "workflow":
-            return "https://github.com/markisrt4/forge-ci/actions/runs/123"
         if args[1] == "download":
             raise OSError("No artifact")
         return json.dumps(
@@ -45,7 +45,9 @@ def test_dispatch_watches_exact_run(monkeypatch, tmp_path):
         )
         == 0
     )
-    assert "expected_sha=" + "a" * 40 in calls[1]
+    assert "inputs[expected_sha]=" + "a" * 40 in calls[1]
+    assert "return_run_details=true" in calls[1]
+    assert "inputs[apply]=false" in calls[1]
     command = watch.call_args.args[0]
     assert command[:4] == ["gh", "run", "watch", "123"]
     assert "--compact" in command
