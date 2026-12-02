@@ -20,7 +20,10 @@ def test_dispatch_watches_exact_run(monkeypatch, tmp_path):
         if args[1] == "view" and args[-1] == "status,conclusion":
             status = next(statuses, "completed")
             return json.dumps(
-                {"status": status, "conclusion": "success" if status == "completed" else ""}
+                {
+                    "status": status,
+                    "conclusion": "success" if status == "completed" else "",
+                }
             )
         if args[1] == "download":
             raise OSError("No artifact")
