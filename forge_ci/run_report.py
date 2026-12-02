@@ -90,9 +90,13 @@ def collect(repo: str, run_id: int) -> tuple[dict[str, Any], list[dict[str, Any]
                 )
             ]
             if lifecycle:
-                selected = lifecycle
+                selected = lifecycle + selected
             elif not selected:
-                selected = lines[-40:]
+                selected = [
+                    line for line in lines
+                    if not line.startswith(("[command]", "##[group]", "##[endgroup]"))
+                    and "Post job cleanup" not in line
+                ][-40:]
         except (OSError, subprocess.SubprocessError):
             selected = ["Failed-job logs unavailable"]
         for line in [
@@ -266,6 +270,12 @@ def main(arguments: list[str] | None = None) -> int:
             except (OSError, subprocess.SubprocessError, ValueError):
                 run, errors = collect(args.target_repo, args.run)
                 report = write_report(directory, run, errors)
+        if run["conclusion"] != "success":
+            try:
+                raw = gh("run", "view", str(args.run), "-R", args.target_repo, "--log")
+                (directory / "runner.log").write_text(sanitize(raw), encoding="utf-8")
+            except (OSError, subprocess.SubprocessError):
+                print("Full runner log unavailable; see the workflow URL.")
         print(report)
         print(f"Report directory: {directory}")
         if args.clipboard and not copy(report.encode()):
