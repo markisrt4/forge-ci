@@ -219,6 +219,11 @@ def listen(path: Path) -> int:
 
 def copy_native(data: bytes) -> bool:
     """Deliver data using only a native clipboard backend."""
+    if (
+        os.environ.get("PYTEST_CURRENT_TEST")
+        or os.environ.get("FORGE_CLIPBOARD_DISABLED") == "1"
+    ):
+        return False
     command = clipboard_command()
     if command is None:
         return False
@@ -240,6 +245,11 @@ def copy_native(data: bytes) -> bool:
 
 def copy(data: bytes) -> bool:
     """Copy bytes without turning clipboard failure into a quality failure."""
+    if (
+        os.environ.get("PYTEST_CURRENT_TEST")
+        or os.environ.get("FORGE_CLIPBOARD_DISABLED") == "1"
+    ):
+        return False
     if clipboard_command() is not None:
         return copy_native(data)
     path = os.environ.get("FORGE_CLIPBOARD_SOCKET")
