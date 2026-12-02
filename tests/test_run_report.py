@@ -29,8 +29,11 @@ def test_deduplication_and_root_cause(monkeypatch, tmp_path):
     }
 
     def fake_gh(*args):
-        if args[0] == "run":
+        if args[:2] == ("run", "view") and "--job" not in args:
             return json.dumps(run)
+        if "--job" in args:
+            assert args[args.index("--job") + 1] != "0"
+            return "types\tValidate\tmodule.py:1: error: Invalid type"
         assert not args[1].endswith("/0/logs")
         return "module.py:1: error: Invalid type"
 
