@@ -59,7 +59,9 @@ def main() -> int:
     parser.add_argument("--extra", action="append", default=[])
     parser.add_argument("--static-only", action="store_true")
     parser.add_argument(
-        "--sync", action="store_true", help="Fast-forward a clean branch before validation"
+        "--sync",
+        action="store_true",
+        help="Fast-forward a clean branch before validation",
     )
     parser.add_argument("--suite", choices=("unit", "integration", "all"))
     parser.add_argument(
