@@ -202,6 +202,11 @@ def main(arguments: list[str] | None = None) -> int:
     parser.add_argument("--target-repo", default="markisrt4/forge-ci")
     parser.add_argument("--watch", action="store_true")
     parser.add_argument("--clipboard", action="store_true")
+    parser.add_argument(
+        "--concise",
+        action="store_true",
+        help="Print the summary and up to 20 diagnostic lines, without fetching the full log.",
+    )
     parser.add_argument("--output", type=Path)
     args = parser.parse_args(arguments)
     try:
@@ -319,12 +324,20 @@ def main(arguments: list[str] | None = None) -> int:
             except (OSError, subprocess.SubprocessError, ValueError):
                 run, errors = collect(args.target_repo, args.run)
                 report = write_report(directory, run, errors)
-        if run["conclusion"] != "success":
+        if run["conclusion"] != "success" and not args.concise:
             try:
                 raw = gh("run", "view", str(args.run), "-R", args.target_repo, "--log")
                 (directory / "runner.log").write_text(sanitize(raw), encoding="utf-8")
             except (OSError, subprocess.SubprocessError):
                 print("Full runner log unavailable; see the workflow URL.")
+        if args.concise:
+            summary = (directory / "summary.txt").read_text(encoding="utf-8")
+            diagnostics = (
+                (directory / "errors.txt").read_text(encoding="utf-8").splitlines()
+            )
+            report = summary + "\n" + "\n".join(diagnostics[:20])
+            if len(diagnostics) > 20:
+                report += "\nSee errors.txt for the remaining diagnostics."
         print(report)
         print(f"Report directory: {directory}")
         if args.clipboard and not copy(report.encode()):

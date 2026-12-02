@@ -74,3 +74,62 @@ def test_publish_requires_all_validation_jobs():
     assert "needs.authorize.outputs.apply == 'true'" in publish
     assert "needs.quality.outputs.changed == 'true'" in publish
     assert "!cancelled()" in publish
+
+
+def test_agent_authorization_checks_out_exact_ancestor(tmp_path):
+    """Execute the workflow authorization against a branch that advanced."""
+    branch = "feature/noaa-rf-weather-provider"
+    source = tmp_path / "upstream"
+    source.mkdir()
+    subprocess.run(["git", "init", "-b", branch], cwd=source, check=True)
+    config = source / "forge-ci.toml"
+    config.write_text('schema_version = 1\nlanguage = "python"\n')
+    subprocess.run(["git", "add", config.name], cwd=source, check=True)
+
+    def commit(message):
+        subprocess.run(
+            [
+                "git",
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.org",
+                "commit",
+                "-am",
+                message,
+            ],
+            cwd=source,
+            check=True,
+        )
+        return subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=source, text=True
+        ).strip()
+
+    requested = commit("Initial policy")
+    config.write_text('schema_version = 1\nlanguage = "cpp"\n')
+    newer = commit("Update policy")
+    assert newer != requested
+    (tmp_path / "repositories.toml").write_text(
+        (WORKFLOW.parents[2] / "repositories.toml").read_text()
+    )
+    script = WORKFLOW.read_text().split("      - id: language\n", 1)[1]
+    script = script.split("      - id: policy\n", 1)[0].split("        run: |\n", 1)[1]
+    script = "\n".join(line[10:] for line in script.splitlines())
+    output = tmp_path / "output"
+    env = {
+        **os.environ,
+        "PYTHONPATH": str(WORKFLOW.parents[2]),
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": f"url.{source}.insteadOf",
+        "GIT_CONFIG_VALUE_0": "https://github.com/markisrt4/libSDRForge.git",
+        "TARGET_REPO": "libSDRForge",
+        "TARGET_BRANCH": branch,
+        "AGENT_DISPATCH": "true",
+        "EXPECTED_SHA": requested,
+        "GITHUB_OUTPUT": str(output),
+    }
+    subprocess.run(["bash", "-c", script], env=env, cwd=tmp_path, check=True)
+    assert output.read_text().splitlines() == [
+        "language=python",
+        f"revision={requested}",
+    ]

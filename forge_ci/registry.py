@@ -4,7 +4,7 @@ import tomllib
 from pathlib import Path
 
 
-def permits(path: Path, repository: str, branch: str) -> bool:
+def permits(path: Path, repository: str, branch: str, *, agent: bool = False) -> bool:
     """Return whether a repository and explicitly enabled branch are enabled."""
     with path.open("rb") as stream:
         config = tomllib.load(stream)
@@ -15,6 +15,8 @@ def permits(path: Path, repository: str, branch: str) -> bool:
         raise TypeError("Invalid repository registry")
     entry = repositories.get(repository)
     if not isinstance(entry, dict) or entry.get("enabled") is not True:
+        return False
+    if agent and entry.get("agent_validation") is not True:
         return False
     branches = entry.get("branches")
     if not isinstance(branches, list) or not all(

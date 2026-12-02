@@ -3,6 +3,7 @@ schema_version = 1
 [repositories.libSDRForge]
 adapter = "python"
 enabled = true
+agent_validation = true
 branches = ["feature/noaa-rf-weather-provider"]
 
 [repositories.libMusicForge]
