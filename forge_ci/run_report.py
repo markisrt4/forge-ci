@@ -213,7 +213,9 @@ def main(arguments: list[str] | None = None) -> int:
                 "inputs[full_gate]=true",
             )
             details = json.loads(response) if response.strip() else {}
-            run_id = details.get("workflow_run_id") if isinstance(details, dict) else None
+            run_id = (
+                details.get("workflow_run_id") if isinstance(details, dict) else None
+            )
             if type(run_id) is not int or run_id <= 0:
                 raise ValueError(
                     "Dispatch returned no run ID; inspect Actions before retrying."
@@ -228,8 +230,13 @@ def main(arguments: list[str] | None = None) -> int:
             while True:
                 status = json.loads(
                     gh(
-                        "run", "view", str(args.run), "-R", args.target_repo,
-                        "--json", "status,conclusion",
+                        "run",
+                        "view",
+                        str(args.run),
+                        "-R",
+                        args.target_repo,
+                        "--json",
+                        "status,conclusion",
                     )
                 )
                 current = status["conclusion"] or status["status"]
