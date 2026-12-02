@@ -244,7 +244,11 @@ def listen(path: Path) -> int:
                             and copy_native(bytes(data))
                         )
                         connection.sendall(b"1" if success else b"0")
-                        if success and data and verify_termux(bytes(data)):
+                        if success and (
+                            verify_termux(bytes(data))
+                            if data
+                            else shutil.which("termux-clipboard-get") is not None
+                        ):
                             connection.sendall(b"V")
                     except OSError:
                         continue
@@ -354,6 +358,10 @@ def main() -> int:
         path = os.environ.get("FORGE_CLIPBOARD_SOCKET")
         if path and probe_relay(path):
             print("Relay acknowledged health request.")
+            if relay(b"", path, verify=True):
+                print("Relay advertises Termux readback support.")
+            else:
+                print("Relay readback support not advertised.")
             return 0
         print(
             "Relay unavailable: check SSH forwarding and local listener.",
@@ -410,6 +418,10 @@ def main() -> int:
             )
         return 0
     if args.verify:
-        print("Clipboard delivery could not be verified.", file=sys.stderr)
-    print("Clipboard unavailable; original input is unchanged.", file=sys.stderr)
+        print(
+            "Clipboard delivery could not be verified; clipboard may have changed.",
+            file=sys.stderr,
+        )
+    else:
+        print("Clipboard unavailable; original input is unchanged.", file=sys.stderr)
     return 1
