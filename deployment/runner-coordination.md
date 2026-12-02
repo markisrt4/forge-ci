@@ -45,3 +45,18 @@ marker removal. Both admission paths reject either outstanding marker. An
 interrupted independent job requires offline reconciliation, including inspection
 of its workspace. Runner markers still require offline reconciliation; worker
 exit alone cannot certify descendant cleanup.
+
+## Offline recovery command
+
+After draining and stopping all engines, inspect remaining processes, containers
+and abandoned workspaces. Prevent new manual work throughout recovery. Only after
+verifying descendants are gone, run:
+
+```bash
+sudo env FORGE_OFFLINE_MAINTENANCE=confirmed FORGE_DESCENDANTS_VERIFIED=confirmed bash scripts/reconcile_vps_admission.sh
+```
+
+The command takes both locks, checks service state and refuses any remaining
+Podman containers (including stopped containers). It removes only empty marker
+directories. It does not prove descendant absence itself or delete workspaces.
+This is manual recovery, not unattended runner reconciliation.
