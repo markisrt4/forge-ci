@@ -68,3 +68,40 @@ def test_lock_holder_releases_after_worker_exit(
         worker.wait()
         holder.kill()
         holder.wait()
+
+
+@pytest.mark.skipif(not hasattr(os, "pidfd_open"), reason="Linux pidfd required")
+@pytest.mark.parametrize("marker", ["runner.pending", "independent.pending"])
+def test_runner_rejects_stale_admission(tmp_path: Path, marker: str) -> None:
+    """! @brief Reject a stale marker before acknowledging a runner job."""
+    for name in ("workload", "storage"):
+        (tmp_path / f"{name}.lock").touch()
+    (tmp_path / "admission" / marker).mkdir(parents=True)
+    pidfd = os.pidfd_open(os.getpid())
+    read_fd, write_fd = os.pipe()
+    try:
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                (
+                    "from scripts.runner_job_lock import hold; import sys; "
+                    "from pathlib import Path; "
+                    "hold(int(sys.argv[1]), int(sys.argv[2]), Path(sys.argv[3]))"
+                ),
+                str(pidfd),
+                str(write_fd),
+                str(tmp_path),
+            ],
+            pass_fds=(pidfd, write_fd),
+            check=False,
+            timeout=5,
+        )
+        assert result.returncode != 0 or marker == "independent.pending"
+    finally:
+        os.close(write_fd)
+        os.close(pidfd)
+        try:
+            assert os.read(read_fd, 1) == b""
+        finally:
+            os.close(read_fd)

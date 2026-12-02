@@ -18,7 +18,13 @@ forge_workload_lock() {
         try-exclusive) flock -xn 7 || return 1 ;;
         *) return 2 ;;
     esac
-    if [[ -e /var/lib/forge-ci-locks/admission/runner.pending ||
+    if [[ ! -d /var/lib/forge-ci-locks/admission ||
+          -L /var/lib/forge-ci-locks/admission ||
+          ! -r /var/lib/forge-ci-locks/admission ||
+          ! -x /var/lib/forge-ci-locks/admission ||
+          -e /var/lib/forge-ci-locks/admission/runner.pending ||
+          -L /var/lib/forge-ci-locks/admission/runner.pending ||
+          -L /var/lib/forge-ci-locks/admission/independent.pending ||
           -e /var/lib/forge-ci-locks/admission/independent.pending ]]; then
         echo "Workload admission requires offline reconciliation" >&2
         exec 7<&-
