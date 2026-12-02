@@ -24,3 +24,5 @@ Do not enable simultaneous services based on this pilot. A host-level durable ow
 ## Supported conservative operating mode
 
 Until simultaneous operation is certified, keep the systemd conflict. Worker deployment refuses to implicitly stop an active conflicting runner. Use FORGE_INSTALL_ONLY=1 to install without starting the worker (drain the worker first). For an explicit handoff, drain and stop both engines, prevent new submissions and provisioning, then run FORGE_OFFLINE_MAINTENANCE=confirmed bash scripts/switch_vps_engine.sh RUNNER_UNIT runner (or independent). The handoff checks both locks and running containers. The administrator must maintain the offline window until startup completes. This is not automatic scheduling or a guarantee of simultaneous availability.
+
+Independent validation now rejects leftover forge-vps- containers before starting and verifies removal before deleting its workspace. Cleanup failures return infrastructure error and retain the workspace for inspection. This protects subsequent independent jobs, not arbitrary runner descendants or provisioning; retain the existing service conflict.

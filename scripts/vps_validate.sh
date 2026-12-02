@@ -16,11 +16,33 @@ engine=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 source "$engine/scripts/vps_storage_lock.sh"
 forge_workload_lock exclusive || exit 2
 forge_storage_lock shared || exit 2
+# A previous interrupted validation must be reconciled before admission.
+pending=$(podman --cgroup-manager=cgroupfs ps -a --filter name=forge-vps- --format '{{.Names}}') || exit 2
+if [[ -n "$pending" ]]; then
+    printf 'Unreconciled independent containers:\n%s\n' "$pending" >&2
+    exit 2
+fi
 work=$(mktemp -d "$base/work/independent.XXXXXXXX")
 name="forge-vps-${work##*.}"
 cleanup() {
-    podman --cgroup-manager=cgroupfs rm -f "$name" >/dev/null 2>&1 || true
-    rm -rf -- "$work"
+    local status=$?
+    trap - EXIT
+    # --ignore tolerates containers already removed by podman run --rm.
+    if ! podman --cgroup-manager=cgroupfs rm -f --ignore "$name" >/dev/null; then
+        echo "Container cleanup failed; retaining workspace: $work" >&2
+        exit 2
+    fi
+    local remaining
+    if ! remaining=$(podman --cgroup-manager=cgroupfs ps -a --filter "name=^$name$" --format '{{.Names}}'); then
+        echo "Cannot verify container cleanup; retaining workspace: $work" >&2
+        exit 2
+    fi
+    if [[ -n "$remaining" ]]; then
+        echo "Container remains; retaining workspace: $work" >&2
+        exit 2
+    fi
+    rm -rf -- "$work" || exit 2
+    exit "$status"
 }
 trap cleanup EXIT
 trap 'exit 2' TERM INT
