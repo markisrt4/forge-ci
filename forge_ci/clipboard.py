@@ -159,17 +159,19 @@ def summarize(data: bytes) -> bytes:
 MAX_RELAY_BYTES = 1024 * 1024
 
 
-def relay(data: bytes, path: str) -> bool:
+def relay(data: bytes, path: str, *, verify: bool = False) -> bool:
     """Send bounded clipboard data and require a backend acknowledgment."""
     if len(data) > MAX_RELAY_BYTES:
         return False
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
-            client.settimeout(10)
+            client.settimeout(20)
             client.connect(path)
             client.sendall(data)
             client.shutdown(socket.SHUT_WR)
-            return client.recv(1) == b"1"
+            if client.recv(1) != b"1":
+                return False
+            return not verify or client.recv(1) == b"V"
     except OSError:
         return False
 
@@ -242,6 +244,8 @@ def listen(path: Path) -> int:
                             and copy_native(bytes(data))
                         )
                         connection.sendall(b"1" if success else b"0")
+                        if success and data and verify_termux(bytes(data)):
+                            connection.sendall(b"V")
                     except OSError:
                         continue
         except KeyboardInterrupt:
@@ -277,7 +281,7 @@ def copy_native(data: bytes) -> bool:
         return False
 
 
-def copy(data: bytes) -> bool:
+def copy(data: bytes, *, verify: bool = False) -> bool:
     """Copy bytes without turning clipboard failure into a quality failure."""
     if (
         os.environ.get("PYTEST_CURRENT_TEST")
@@ -285,10 +289,12 @@ def copy(data: bytes) -> bool:
     ):
         return False
     if clipboard_command() is not None:
-        return copy_native(data)
+        return copy_native(data) and (not verify or verify_termux(data))
     path = os.environ.get("FORGE_CLIPBOARD_SOCKET")
     if path:
-        return relay(data, path)
+        return relay(data, path, verify=True) if verify else relay(data, path)
+    if verify:
+        return False
     if not os.environ.get("SSH_CONNECTION") or len(data) > 75000:
         return False
     try:
@@ -391,13 +397,8 @@ def main() -> int:
     if args.summary:
         sys.stdout.buffer.write(data)
         return 0
-    if args.verify and shutil.which("termux-clipboard-get") is None:
-        print("Termux clipboard readback unavailable.", file=sys.stderr)
-        return 1
-    if copy(data):
-        if args.verify and not verify_termux(data):
-            print("Clipboard readback differs or is unavailable.", file=sys.stderr)
-            return 1
+    delivered = copy(data, verify=True) if args.verify else copy(data)
+    if delivered:
         if args.verify:
             print("Clipboard readback matches submitted bytes.", file=sys.stderr)
         lines = data.count(b"\n") + int(bool(data) and not data.endswith(b"\n"))
@@ -408,5 +409,7 @@ def main() -> int:
                 file=sys.stderr,
             )
         return 0
+    if args.verify:
+        print("Clipboard delivery could not be verified.", file=sys.stderr)
     print("Clipboard unavailable; original input is unchanged.", file=sys.stderr)
     return 1
