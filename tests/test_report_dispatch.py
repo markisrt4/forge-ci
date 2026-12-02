@@ -63,9 +63,9 @@ def test_dispatch_watches_exact_run(monkeypatch, tmp_path):
 def test_missing_dispatch_id_does_not_watch(monkeypatch):
     """Never guess a run ID after an ambiguous dispatch."""
     gh = Mock(side_effect=["a" * 40, ""])
-    watch = Mock()
+    sleep = Mock()
     monkeypatch.setattr(run_report, "gh", gh)
-    monkeypatch.setattr(run_report.subprocess, "run", watch)
+    monkeypatch.setattr(run_report.time, "sleep", sleep)
     assert (
         run_report.main(
             ["--dispatch", "OpenRoadCode", "--branch", "feature/native-adsb-map"]
