@@ -1,6 +1,7 @@
 """! @brief Exercise runner lock lifetime using real Linux process descriptors."""
 
 import os
+import select
 import subprocess
 import sys
 from pathlib import Path
@@ -19,8 +20,10 @@ def test_lock_holder_releases_after_worker_exit(tmp_path: Path) -> None:
         [
             sys.executable,
             "-c",
-            "from scripts.runner_job_lock import hold; import sys; from pathlib import Path; "
-            "hold(int(sys.argv[1]), int(sys.argv[2]), Path(sys.argv[3]))",
+            (
+                "from scripts.runner_job_lock import hold; import sys; from pathlib import Path; "
+                "hold(int(sys.argv[1]), int(sys.argv[2]), Path(sys.argv[3]))"
+            ),
             str(pidfd),
             str(write_fd),
             str(tmp_path),
@@ -30,8 +33,6 @@ def test_lock_holder_releases_after_worker_exit(tmp_path: Path) -> None:
     os.close(write_fd)
     os.close(pidfd)
     try:
-        import select
-
         assert select.select([read_fd], [], [], 5)[0]
         assert os.read(read_fd, 1) == b"1"
         for name in ("workload", "storage"):
