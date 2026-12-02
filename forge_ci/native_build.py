@@ -15,6 +15,7 @@ def build_directory(root: Path, settings: dict[str, Any]) -> Path:
     """Validate build settings and return the shared build directory."""
     if settings.keys() - {
         "directory",
+        "source_directory",
         "configuration",
         "compiler",
         "jobs",
@@ -43,7 +44,25 @@ def build_directory(root: Path, settings: dict[str, Any]) -> Path:
     sanitizer = settings.get("sanitizer", "none")
     if sanitizer not in ("none", "address", "undefined", "thread", "address,undefined"):
         raise ValueError("Invalid or incompatible sanitizer profile")
+    source = source_directory(root, settings)
+    if target == source or source.is_relative_to(target):
+        raise ValueError("Build directory must not contain the CMake source")
     return target
+
+
+def source_directory(root: Path, settings: dict[str, Any]) -> Path:
+    """Resolve a repository-relative CMake source directory without symlinks."""
+    name = settings.get("source_directory", ".")
+    if not isinstance(name, str) or not name or Path(name).is_absolute():
+        raise ValueError("CMake source directory must be repository-relative")
+    source = root / name
+    if (
+        source.resolve() != source
+        or not source.is_relative_to(root)
+        or not source.is_dir()
+    ):
+        raise ValueError("CMake source directory must be a real repository directory")
+    return source
 
 
 def build(root: Path, settings: dict[str, Any]) -> int:
@@ -53,8 +72,10 @@ def build(root: Path, settings: dict[str, Any]) -> int:
     compiler = settings.get("compiler", "default")
     jobs = settings.get("jobs", 2)
     warnings = settings.get("warnings_as_errors", True)
-    if not (root / "CMakeLists.txt").is_file():
-        raise ValueError("CMakeLists.txt is required")
+    source = source_directory(root, settings)
+    cmake_file = source / "CMakeLists.txt"
+    if cmake_file.is_symlink() or not cmake_file.is_file():
+        raise ValueError("CMakeLists.txt is required in the source directory")
     cmake = platform_tool("cmake")
     if cmake is None:
         raise ValueError("cmake is required")
@@ -63,7 +84,7 @@ def build(root: Path, settings: dict[str, Any]) -> int:
         cmake,
         "--fresh",
         "-S",
-        str(root),
+        str(source),
         "-B",
         str(target),
         f"-DCMAKE_BUILD_TYPE={configuration}",

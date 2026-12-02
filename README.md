@@ -119,6 +119,7 @@ language = "cpp"
 source_roots = ["src", "include", "tests"]
 
 [native.build]
+source_directory = "."
 directory = "build/forge-ci"
 configuration = "Debug"
 compiler = "gcc"
@@ -135,6 +136,8 @@ config = "Doxyfile"
 ```
 
 Use existing source directories and a repository-local .clang-format file.
+The optional build source_directory selects a repository-relative CMake project
+(default: repository root). Build output must not contain the source directory.
 The matrix and documentation tables are optional. Use language = "c" for C,
 or language = "mixed" to combine native and Python validation in one repository.
 Mixed projects retain their Python configuration alongside the native table.
