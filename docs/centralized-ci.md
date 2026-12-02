@@ -57,6 +57,19 @@ conflict and preserves the existing command. Set
 `FORGE_CI_REGISTER_COMMANDS=0` for CI jobs or other installations that should
 skip user-local links and shell startup changes.
 
+## Synchronize pinned quality tools
+
+Run `forge-ci sync-tools` from the shared quality environment, or through the
+bootstrap's user-local launcher, after updating the engine. It installs only
+missing or mismatched Ruff, mypy, and pytest pins, repairs broken entry points,
+and verifies the resulting versions and dependency consistency. It can run
+from any directory. Ordinary validation checks the tool versions without
+installing packages.
+
+On Termux, use the package manager to provide the required Ruff version.
+`sync-tools` manages the Python-installed tools there. Use `forge-ci setup-tools`
+for initial provisioning, including the build frontend where required.
+
 ## Run on GitHub-hosted runners
 
 Set the central repository variable `FORGE_CI_ACTOR` to the GitHub login

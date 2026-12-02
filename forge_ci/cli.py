@@ -18,7 +18,7 @@ from typing import IO, Any
 
 from forge_ci.aggregate import prerequisite, stage_name, validation_summary
 from forge_ci.clipboard import copy, summarize
-from forge_ci.environment import provision
+from forge_ci.environment import is_termux, provision
 from forge_ci.github_tools import main as github_main
 from forge_ci.policy import (
     DEFAULT_FAULTHANDLER_TIMEOUT,
@@ -91,6 +91,7 @@ def main(*, _config: dict[str, Any] | None = None) -> int:
             "size",
             "architecture",
             "setup-tools",
+            "sync-tools",
             "create-env",
             "doctor",
         ),
@@ -148,16 +149,19 @@ def main(*, _config: dict[str, Any] | None = None) -> int:
     if args.action == "types-fix":
         if not forwarded or args.extra or args.include_existing:
             parser.error("types-fix requires explicit paths and no extras")
-        android = (
-            sys.platform == "android"
-            or bool(os.environ.get("TERMUX_VERSION"))
-            or os.environ.get("PREFIX", "").endswith("/com.termux/files/usr")
-        )
+        android = is_termux()
         return fix_types(root, forwarded, push=args.push, android=android)
     if args.include_existing and not args.push:
         parser.error("--include-existing requires fix --push")
     if args.push and (args.action != "fix" or forwarded or args.extra):
         parser.error("--push requires fix without extra or forwarded arguments")
+
+    if args.action == "sync-tools":
+        if args.extra:
+            parser.error("--extra is only supported by setup")
+        from forge_ci.verify_tools import sync_tools
+
+        return sync_tools()
 
     if args.action == "init":
         if args.extra or not (root / "pyproject.toml").is_file():
@@ -644,11 +648,7 @@ def main(*, _config: dict[str, Any] | None = None) -> int:
             parser.error("Repository must contain pyproject.toml")
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
-    android = (
-        sys.platform == "android"
-        or bool(os.environ.get("TERMUX_VERSION"))
-        or os.environ.get("PREFIX", "").endswith("/com.termux/files/usr")
-    )
+    android = is_termux()
     if args.extra and args.action != "setup":
         parser.error("--extra is only supported by setup")
     if args.action == "create-env":
@@ -796,6 +796,10 @@ def main(*, _config: dict[str, Any] | None = None) -> int:
     environment = os.environ.copy()
     environment.pop("PYTHONPATH", None)
     environment.pop("PYTHONHOME", None)
+    if strict and not android and sys.prefix != sys.base_prefix:
+        environment["PATH"] = os.pathsep.join(
+            (str(Path(sys.executable).parent), *os.get_exec_path(environment))
+        )
     environment["PYTHONNOUSERSITE"] = "1"
     environment["PYTHONUNBUFFERED"] = "1"
     environment["FORGE_CLIPBOARD_DISABLED"] = "1"

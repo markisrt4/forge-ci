@@ -1,0 +1,117 @@
+"""Verify explicit pin repair and read-only tool preflight."""
+
+import subprocess
+from importlib import metadata
+
+import pytest
+
+from forge_ci import verify_tools
+from forge_ci.policy import TOOL_VERSIONS
+
+
+@pytest.fixture
+def toolchain(monkeypatch):
+    """Simulate installed tools and record pip invocations."""
+    installed = {tool: TOOL_VERSIONS[tool] for tool in verify_tools.PYTHON_TOOLS}
+    commands = []
+    monkeypatch.setattr(verify_tools.sys, "prefix", "/test-quality")
+    monkeypatch.setattr(verify_tools, "is_termux", lambda: False)
+
+    def version(tool):
+        if tool not in installed:
+            raise metadata.PackageNotFoundError(tool)
+        return installed[tool]
+
+    def probe_or_install(command, **kwargs):
+        if "pip" in command:
+            action = command[command.index("pip") + 1 :]
+            commands.append(action)
+            for pin in action:
+                if "==" in pin:
+                    name, expected = pin.split("==")
+                    installed[name] = expected
+            return subprocess.CompletedProcess(command, 0)
+        tool = command[-2] if "-m" in command else "ruff"
+        if tool not in installed:
+            raise FileNotFoundError(tool)
+        return subprocess.CompletedProcess(command, 0, f"{tool} {installed[tool]}")
+
+    monkeypatch.setattr(metadata, "version", version)
+    monkeypatch.setattr(subprocess, "run", probe_or_install)
+    return installed, commands
+
+
+def test_sync_installs_only_missing_or_mismatched_pins(toolchain):
+    installed, commands = toolchain
+    installed["ruff"] = "0.0.1"
+    del installed["pytest"]
+    assert verify_tools.sync_tools() == 0
+    assert commands == [
+        [
+            "install",
+            f"ruff=={TOOL_VERSIONS['ruff']}",
+            f"pytest=={TOOL_VERSIONS['pytest']}",
+        ],
+        ["check"],
+    ]
+    commands.clear()
+    assert verify_tools.sync_tools() == 0
+    assert commands == [["check"]]
+
+
+def test_preflight_is_read_only_and_prints_remediation(toolchain, monkeypatch, capsys):
+    installed, commands = toolchain
+    installed["mypy"] = "0.0.1"
+    monkeypatch.setattr(verify_tools.sys, "argv", ["verify_tools"])
+    assert verify_tools.main() == 1
+    assert not commands
+    diagnostic = capsys.readouterr().err
+    assert f"mypy: expected {TOOL_VERSIONS['mypy']}, got mypy 0.0.1" in diagnostic
+    assert "forge-ci sync-tools" in diagnostic
+
+
+def test_termux_keeps_ruff_under_platform_management(toolchain, monkeypatch, capsys):
+    installed, commands = toolchain
+    monkeypatch.setattr(verify_tools, "is_termux", lambda: True)
+    installed["ruff"] = "0.0.1"
+    assert verify_tools.sync_tools() == 1
+    assert not commands
+    assert "pkg install ruff" in capsys.readouterr().err
+    installed["ruff"] = TOOL_VERSIONS["ruff"]
+    del installed["mypy"]
+    assert verify_tools.sync_tools() == 0
+    assert commands == [["install", f"mypy=={TOOL_VERSIONS['mypy']}"], ["check"]]
+
+
+def test_sync_does_not_modify_system_python(toolchain, monkeypatch, capsys):
+    _, commands = toolchain
+    monkeypatch.setattr(verify_tools.sys, "prefix", verify_tools.sys.base_prefix)
+    assert verify_tools.sync_tools() == 1
+    assert not commands
+    assert "requires a quality virtual environment" in capsys.readouterr().err
+
+
+def test_sync_repairs_a_broken_entry_point(toolchain, monkeypatch):
+    _, commands = toolchain
+    check = verify_tools.check_tool
+
+    def check_with_broken_ruff(tool):
+        if tool == "ruff" and not commands:
+            return "ruff: broken entry point"
+        return check(tool)
+
+    monkeypatch.setattr(verify_tools, "check_tool", check_with_broken_ruff)
+    assert verify_tools.sync_tools() == 0
+    assert commands == [
+        ["install", "--force-reinstall", "--no-deps", f"ruff=={TOOL_VERSIONS['ruff']}"],
+        ["check"],
+    ]
+
+
+def test_cli_sync_runs_without_a_consumer_checkout(monkeypatch, tmp_path):
+    from forge_ci import cli
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli.sys, "argv", ["forge-ci", "sync-tools"])
+    monkeypatch.setattr(verify_tools, "sync_tools", lambda: 17)
+    assert cli.main() == 17

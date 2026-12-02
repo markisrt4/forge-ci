@@ -8,6 +8,15 @@ import sys
 from pathlib import Path
 
 
+def is_termux() -> bool:
+    """Identify Android and Termux environments with platform-managed tools."""
+    return (
+        sys.platform == "android"
+        or bool(os.environ.get("TERMUX_VERSION"))
+        or os.environ.get("PREFIX", "").endswith("/com.termux/files/usr")
+    )
+
+
 def quality_python(root: Path) -> Path:
     """Return the interpreter path without resolving its virtualenv symlink."""
     directory = root / ".venv-quality"
