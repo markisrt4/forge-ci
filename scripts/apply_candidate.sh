@@ -13,17 +13,21 @@ import sys
 print(run_path(sys.argv[1])["ruff_executable"]())
 PYTHON
 )
+registry=$(realpath "${FORGE_CI_REGISTRY:-$engine_dir/../repositories.toml}")
 cd "$source_dir"
 actual_version=$("$ruff" --version)
 if [[ "$actual_version" != 'ruff 0.17.6' ]]; then
     printf 'Expected Ruff 0.17.6 at %s, got %s. Run forge-ci sync-tools.\n' "$ruff" "$actual_version" >&2
     exit 1
 fi
-case "$repository" in
-    libSDRForge) docs_root=src/sdrforge ;;
-    libMusicForge) docs_root=src/musicforge ;;
-    *) docs_root= ;;
-esac
+docs_root=
+if [[ -n "$repository" ]]; then
+    profile=$("$quality_python" -I "$engine_dir/../forge_ci/registry.py" "$registry" --static "$repository")
+    IFS=$'\t' read -r module_root docs _ <<< "$profile"
+    if [[ "$docs" == docstrings ]]; then
+        docs_root=$module_root
+    fi
+fi
 if [[ -n "$docs_root" ]]; then
     test -d "$docs_root"
     test -z "$(find "$docs_root" -type l -print -quit)"

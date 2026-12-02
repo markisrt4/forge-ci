@@ -79,3 +79,19 @@ def test_tracked_files_omit_private_key_and_host_paths():
         path = ROOT / entry
         if path.is_file() and path != Path(__file__).resolve():
             assert not sensitive.search(path.read_bytes()), f"Private data in {entry}"
+
+
+def test_static_profile_is_explicit_and_cannot_escape_checkout(tmp_path):
+    from forge_ci.registry import static_profile
+
+    registry = tmp_path / "repositories.toml"
+    registry.write_text(
+        "schema_version = 1\n[repositories.sample]\nenabled = false\n"
+        'static = { root = "src/sample", docs = "docstrings", size_exceptions = true }\n'
+    )
+    assert static_profile(registry, "sample") == ("src/sample", "docstrings", "true")
+    with pytest.raises(ValueError, match="requires a trusted static profile"):
+        static_profile(registry, "unknown")
+    registry.write_text(registry.read_text().replace("src/sample", "src/../sample"))
+    with pytest.raises(ValueError, match="Invalid static profile"):
+        static_profile(registry, "sample")

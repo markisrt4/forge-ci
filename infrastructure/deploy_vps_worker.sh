@@ -41,7 +41,7 @@ sudo install -m 0755 infrastructure/{vps_validate,vps_pilot_gate,vps_matrix,vps_
 sudo install -m 0755 scripts/{static_gate,specialized_gate}.sh "$target/scripts/"
 sudo install -m 0644 forge_ci_engine/{check_docstrings,check_markdown_links,check_mermaid_legends}.py "$target/forge_ci_engine/"
 sudo install -m 0644 forge_ci/*.py "$target/forge_ci/"
-sudo install -m 0644 pyproject.toml "$target/"
+sudo install -m 0644 pyproject.toml repositories.toml "$target/"
 sudo install -m 0644 forge_ci_engine/install_quality_doxygen.sh "$target/forge_ci_engine/"
 git rev-parse HEAD | sudo tee "$target/REVISION" >/dev/null
 sudo install -m 0755 infrastructure/deployment/forge-vps-admin /usr/local/bin/forge-vps-admin

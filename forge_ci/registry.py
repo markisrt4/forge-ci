@@ -75,6 +75,33 @@ def release_targets(path: Path, owner: str) -> list[tuple[str, str, str]]:
     return targets
 
 
+def static_profile(path: Path, repository: str) -> tuple[str, str, str]:
+    """Return the configured module root, docs check and size exceptions mode."""
+    entry = _repositories(path).get(repository)
+    profile = entry.get("static") if isinstance(entry, dict) else None
+    if not isinstance(profile, dict) or profile.keys() != {
+        "root",
+        "docs",
+        "size_exceptions",
+    }:
+        raise ValueError("Repository requires a trusted static profile")
+    root, docs, exceptions = (
+        profile["root"],
+        profile["docs"],
+        profile["size_exceptions"],
+    )
+    if (
+        not isinstance(root, str)
+        or not re.fullmatch(
+            r"[A-Za-z0-9_][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_][A-Za-z0-9_.-]*)*", root
+        )
+        or docs not in ("docstrings", "interfaces", "none")
+        or type(exceptions) is not bool
+    ):
+        raise ValueError("Invalid static profile")
+    return root, docs, "true" if exceptions else "false"
+
+
 if __name__ == "__main__":
     import argparse
 
@@ -82,7 +109,13 @@ if __name__ == "__main__":
         description="List trusted repository release targets"
     )
     parser.add_argument("registry", type=Path)
-    parser.add_argument("owner")
+    parser.add_argument("owner", nargs="?")
+    parser.add_argument("--static", metavar="REPOSITORY")
     args = parser.parse_args()
-    for target in release_targets(args.registry, args.owner):
-        print("\t".join(target))
+    if args.static is not None:
+        print("\t".join(static_profile(args.registry, args.static)))
+    else:
+        if args.owner is None:
+            parser.error("release target listing requires an owner")
+        for target in release_targets(args.registry, args.owner):
+            print("\t".join(target))

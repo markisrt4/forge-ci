@@ -132,3 +132,16 @@ Configure `FORGE_RELEASE_TOKEN` for the GitHub API calls and configure
 The SSH identity needs write access to the central repository and enrolled
 consumers. The workflow checks that the SSH transport can read the enrolled
 branches before creating release artifacts.
+
+The specialized static and correction gates use the same trusted registry to
+select each consumer's module root and documentation check. Set `static` on
+the consumer entry when enrolling it in these gates:
+
+```toml
+static = { root = "src/sample", docs = "docstrings", size_exceptions = false }
+```
+
+The documentation modes are `docstrings`, `interfaces`, and `none`.
+Enabling size exceptions selects the consumer's `forge-ci-exceptions.toml`.
+A static profile configures checks and does not grant correction or webhook
+authorization.
