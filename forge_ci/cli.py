@@ -18,7 +18,7 @@ from typing import IO, Any
 
 from forge_ci.aggregate import prerequisite, stage_name, validation_summary
 from forge_ci.clipboard import copy, summarize
-from forge_ci.environment import is_termux, provision
+from forge_ci.environment import is_termux, provision, ruff_executable
 from forge_ci.github_tools import main as github_main
 from forge_ci.policy import (
     DEFAULT_FAULTHANDLER_TIMEOUT,
@@ -796,10 +796,6 @@ def main(*, _config: dict[str, Any] | None = None) -> int:
     environment = os.environ.copy()
     environment.pop("PYTHONPATH", None)
     environment.pop("PYTHONHOME", None)
-    if strict and not android and sys.prefix != sys.base_prefix:
-        environment["PATH"] = os.pathsep.join(
-            (str(Path(sys.executable).parent), *os.get_exec_path(environment))
-        )
     environment["PYTHONNOUSERSITE"] = "1"
     environment["PYTHONUNBUFFERED"] = "1"
     environment["FORGE_CLIPBOARD_DISABLED"] = "1"
@@ -906,7 +902,10 @@ def main(*, _config: dict[str, Any] | None = None) -> int:
                     results.append(("Publication snapshot", "FAIL", 0.0, 1))
                     results.append((name, "SKIP", 0.0, None))
                     continue
-            heading = "+ " + " ".join(command)
+            executable_command = (
+                [ruff_executable(), *command[1:]] if command[0] == "ruff" else command
+            )
+            heading = "+ " + " ".join(executable_command)
             print(heading, flush=True)
             log.write((heading + "\n").encode())
             log.flush()
@@ -918,7 +917,7 @@ def main(*, _config: dict[str, Any] | None = None) -> int:
             )
             try:
                 with subprocess.Popen(
-                    command,
+                    executable_command,
                     cwd=root,
                     env=environment,
                     stdout=subprocess.PIPE,

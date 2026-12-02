@@ -69,6 +69,7 @@ jobs:
             exit 1
           fi
           if [[ -n "$PATCH_SHA256" ]]; then
+            export FORGE_CI_PYTHON="$base/venvs/quality/bin/python"
             export PATH="$base/venvs/quality/bin:$PATH"
             bash "$GITHUB_WORKSPACE/scripts/apply_candidate.sh" "$work/source" "$PATCH_SHA256"
           fi

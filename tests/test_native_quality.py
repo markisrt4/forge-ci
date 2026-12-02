@@ -25,7 +25,7 @@ def test_analysis_selection(tmp_path: Path) -> None:
             "forge_ci.native_quality.sources",
             return_value=[source, tmp_path / "unused.cpp"],
         ),
-        patch("forge_ci.native_quality.shutil.which", return_value="/bin/clang-tidy"),
+        patch("forge_ci.native_quality.platform_tool", return_value="/bin/clang-tidy"),
         patch("forge_ci.native_quality.subprocess.run") as run,
     ):
         run.return_value.returncode = 0

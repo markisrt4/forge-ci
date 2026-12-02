@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-import shutil
 import subprocess
 from dataclasses import dataclass
+
+from forge_ci.environment import platform_tool
 
 
 @dataclass(frozen=True)
@@ -18,7 +19,7 @@ class Tool:
 
 def probe(name: str) -> Tool:
     """Resolve a tool and query its version with a bounded timeout."""
-    path = shutil.which(name)
+    path = platform_tool(name)
     if path is None:
         return Tool(name, None, None)
     try:

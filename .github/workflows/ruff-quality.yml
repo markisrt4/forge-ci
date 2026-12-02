@@ -177,16 +177,22 @@ jobs:
           if [[ "$APPLY_FIXES" == true ]]; then
             test -f pyproject.toml
           fi
+          export FORGE_CI_PYTHON="$base/venvs/quality/bin/python"
           export PATH="$base/venvs/quality/bin:$PATH"
           export RUFF_CACHE_DIR="$work/cache"
-          test "$(ruff --version)" = 'ruff 0.17.6'
-          ruff --version
+          ruff="$base/venvs/quality/bin/ruff"
+          actual_version=$("$ruff" --version)
+          if [[ "$actual_version" != 'ruff 0.17.6' ]]; then
+            printf 'Expected Ruff 0.17.6 at %s, got %s. Run forge-ci sync-tools.\n' "$ruff" "$actual_version" >&2
+            exit 1
+          fi
+          printf '%s (%s)\n' "$actual_version" "$ruff"
           if [[ "$APPLY_FIXES" != true ]]; then
             token=$(cat /proc/sys/kernel/random/uuid)
             echo "::stop-commands::$token"
             status=0
-            ruff check --extend-select E4,E7,E9,F,B,I --line-length 100 --no-fix --no-fix-only . || status=$?
-            ruff format --line-length 100 --check . || status=$?
+            "$ruff" check --extend-select E4,E7,E9,F,B,I --line-length 100 --no-fix --no-fix-only . || status=$?
+            "$ruff" format --line-length 100 --check . || status=$?
             echo "::$token::"
             echo "original=$original" >> "$GITHUB_OUTPUT"
             echo "changed=false" >> "$GITHUB_OUTPUT"
@@ -197,8 +203,8 @@ jobs:
           bash "$GITHUB_WORKSPACE/scripts/apply_candidate.sh" "$PWD" "" "$TARGET_REPO"
           git diff --stat
           git diff --no-ext-diff --no-textconv
-          ruff check --extend-select E4,E7,E9,F,B,I --line-length 100 --no-fix --no-fix-only .
-          ruff format --line-length 100 --check .
+          "$ruff" check --extend-select E4,E7,E9,F,B,I --line-length 100 --no-fix --no-fix-only .
+          "$ruff" format --line-length 100 --check .
           echo "::$token::"
           echo "original=$original" >> "$GITHUB_OUTPUT"
           echo "changed=false" >> "$GITHUB_OUTPUT"

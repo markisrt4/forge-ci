@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-import shutil
 import subprocess
 from pathlib import Path
+
+from forge_ci.environment import platform_tool
 
 SUFFIXES = frozenset({".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx"})
 
@@ -47,7 +48,7 @@ def sources(root: Path, source_roots: list[str]) -> list[Path]:
 def format_sources(root: Path, source_roots: list[str], *, fix: bool = False) -> int:
     """Check or format tracked native files using repository style."""
     files = sources(root, source_roots)
-    executable = shutil.which("clang-format")
+    executable = platform_tool("clang-format")
     if executable is None:
         raise ValueError("clang-format is required for native formatting")
     style = root / ".clang-format"

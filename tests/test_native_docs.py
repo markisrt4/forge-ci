@@ -19,7 +19,7 @@ def test_strict_settings(tmp_path: Path) -> None:
     (tmp_path / "Doxyfile").write_text("WARNINGS = NO\n")
     with (
         patch("forge_ci.native_docs.sources", return_value=[tmp_path / "main.h"]),
-        patch("forge_ci.native_docs.shutil.which", return_value="/usr/bin/doxygen"),
+        patch("forge_ci.native_docs.platform_tool", return_value="/usr/bin/doxygen"),
         patch("forge_ci.native_docs.subprocess.run") as run,
     ):
         run.return_value.returncode = 1

@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 
 from forge_ci.clipboard import copy
+from forge_ci.environment import ruff_executable
 from forge_ci.mypy_compare import diagnostics
 from forge_ci.publish import git, identity
 from forge_ci.python_adapter import commands
@@ -42,7 +43,7 @@ def fix_types(root: Path, paths: list[str], *, push: bool, android: bool) -> int
 
     def run(command: list[str], allowed: tuple[int, ...] = (0,)) -> str:
         result = subprocess.run(
-            command,
+            [ruff_executable(), *command[1:]] if command[0] == "ruff" else command,
             cwd=root,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,

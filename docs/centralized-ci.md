@@ -64,7 +64,12 @@ bootstrap's user-local launcher, after updating the engine. It installs only
 missing or mismatched Ruff, mypy, and pytest pins, repairs broken entry points,
 and verifies the resulting versions and dependency consistency. It can run
 from any directory. Ordinary validation checks the tool versions without
-installing packages.
+installing packages. Preflight, validation, and corrections resolve Ruff
+beside the Python interpreter that runs Forge CI. Python modules such as mypy,
+pytest, and build run through that same interpreter. This works when the CLI
+is invoked through a symbolic link. Version diagnostics show the selected
+executable. Native tools such as CMake and Doxygen prefer the quality
+environment and can use the platform installation when needed.
 
 On Termux, use the package manager to provide the required Ruff version.
 `sync-tools` manages the Python-installed tools there. Use `forge-ci setup-tools`

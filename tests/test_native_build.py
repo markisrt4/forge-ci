@@ -31,7 +31,7 @@ def test_invalid_settings(tmp_path: Path, settings: dict[str, object]) -> None:
 def test_configure_failure(tmp_path: Path) -> None:
     (tmp_path / "CMakeLists.txt").touch()
     with (
-        patch("forge_ci.native_build.shutil.which", return_value="/usr/bin/cmake"),
+        patch("forge_ci.native_build.platform_tool", return_value="/usr/bin/cmake"),
         patch("forge_ci.native_build.subprocess.run") as run,
     ):
         run.return_value.returncode = 2

@@ -1,13 +1,11 @@
 """Verify and explicitly synchronize the pinned Python quality toolchain."""
 
 import argparse
-import os
 import subprocess
 import sys
 from importlib import metadata
-from pathlib import Path
 
-from forge_ci.environment import is_termux
+from forge_ci.environment import is_termux, ruff_executable
 from forge_ci.policy import TOOL_VERSIONS
 
 PYTHON_TOOLS = ("ruff", "mypy", "pytest")
@@ -15,24 +13,20 @@ PYTHON_TOOLS = ("ruff", "mypy", "pytest")
 
 def check_tool(tool: str) -> str | None:
     """Return a diagnostic if the executable does not report the pinned version."""
-    if tool == "ruff":
-        ruff = "ruff.exe" if os.name == "nt" else "ruff"
-        if sys.prefix != sys.base_prefix and not is_termux():
-            command = [str(Path(sys.executable).with_name(ruff))]
-        else:
-            command = [ruff]
-    else:
-        command = [sys.executable, "-I", "-m", tool]
+    command = (
+        [ruff_executable()] if tool == "ruff" else [sys.executable, "-I", "-m", tool]
+    )
+    executable = " ".join(command)
     try:
         result = subprocess.run(
             [*command, "--version"], capture_output=True, text=True, check=True
         )
     except (OSError, subprocess.CalledProcessError):
-        return f"{tool}: unavailable or failed to report its version"
+        return f"{tool}: unavailable or failed to report its version ({executable})"
     expected = TOOL_VERSIONS[tool]
     output = result.stdout.strip()
     if output.split()[:2] != [tool, expected]:
-        return f"{tool}: expected {expected}, got {output}"
+        return f"{tool}: expected {expected}, got {output} ({executable})"
     return None
 
 

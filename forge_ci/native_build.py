@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import os
-import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
+
+from forge_ci.environment import platform_tool
 
 
 def build_directory(root: Path, settings: dict[str, Any]) -> Path:
@@ -53,7 +55,7 @@ def build(root: Path, settings: dict[str, Any]) -> int:
     warnings = settings.get("warnings_as_errors", True)
     if not (root / "CMakeLists.txt").is_file():
         raise ValueError("CMakeLists.txt is required")
-    cmake = shutil.which("cmake")
+    cmake = platform_tool("cmake")
     if cmake is None:
         raise ValueError("cmake is required")
     sanitizer = settings.get("sanitizer", "none")
@@ -69,6 +71,9 @@ def build(root: Path, settings: dict[str, Any]) -> int:
         f"-DCMAKE_COMPILE_WARNING_AS_ERROR={'ON' if warnings else 'OFF'}",
     ]
     environment = os.environ.copy()
+    environment["PATH"] = os.pathsep.join(
+        (str(Path(sys.executable).parent), *os.get_exec_path(environment))
+    )
     if sanitizer != "none":
         flags = (
             f"-fsanitize={sanitizer} -fno-omit-frame-pointer -fno-sanitize-recover=all"
@@ -84,7 +89,7 @@ def build(root: Path, settings: dict[str, Any]) -> int:
             ("C", "gcc" if compiler == "gcc" else "clang"),
             ("CXX", "g++" if compiler == "gcc" else "clang++"),
         ):
-            executable = shutil.which(name)
+            executable = platform_tool(name)
             if executable is None:
                 raise ValueError(f"{name} is required")
             configure.append(f"-DCMAKE_{language}_COMPILER={executable}")
@@ -102,5 +107,6 @@ def build(root: Path, settings: dict[str, Any]) -> int:
             str(jobs),
         ],
         cwd=root,
+        env=environment,
         check=False,
     ).returncode

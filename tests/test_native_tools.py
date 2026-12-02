@@ -9,7 +9,7 @@ from forge_ci.native_tools import Tool, doctor, probe
 
 
 def test_missing_tool() -> None:
-    with patch("forge_ci.native_tools.shutil.which", return_value=None):
+    with patch("forge_ci.native_tools.platform_tool", return_value=None):
         assert probe("clang-format") == Tool("clang-format", None, None)
 
 
@@ -19,7 +19,7 @@ def test_version(status: int) -> None:
         ["clang-format", "--version"], status, "clang-format version 19\n", ""
     )
     with (
-        patch("forge_ci.native_tools.shutil.which", return_value="/bin/clang-format"),
+        patch("forge_ci.native_tools.platform_tool", return_value="/bin/clang-format"),
         patch("forge_ci.native_tools.subprocess.run", return_value=result),
     ):
         tool = probe("clang-format")
@@ -28,7 +28,7 @@ def test_version(status: int) -> None:
 
 def test_timeout() -> None:
     with (
-        patch("forge_ci.native_tools.shutil.which", return_value="/bin/clang-format"),
+        patch("forge_ci.native_tools.platform_tool", return_value="/bin/clang-format"),
         patch(
             "forge_ci.native_tools.subprocess.run",
             side_effect=subprocess.TimeoutExpired("clang-format", 10),
