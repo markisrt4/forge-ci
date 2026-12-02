@@ -8,6 +8,7 @@ import os
 import re
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 
@@ -223,21 +224,21 @@ def main(arguments: list[str] | None = None) -> int:
             print(f"{args.dispatch}/{args.branch} @ {revision[:12]}")
             print(f"Workflow run: {args.run}", flush=True)
         if args.watch:
-            subprocess.run(
-                [
-                    "gh",
-                    "run",
-                    "watch",
-                    str(args.run),
-                    "-R",
-                    args.target_repo,
-                    "--compact",
-                    "--interval",
-                    "15",
-                    "--exit-status",
-                ],
-                check=False,
-            )
+            previous = None
+            while True:
+                status = json.loads(
+                    gh(
+                        "run", "view", str(args.run), "-R", args.target_repo,
+                        "--json", "status,conclusion",
+                    )
+                )
+                current = status["conclusion"] or status["status"]
+                if current != previous:
+                    print(f"Workflow status: {current}", flush=True)
+                    previous = current
+                if status["status"] == "completed":
+                    break
+                time.sleep(15)
         directory = args.output or Path(tempfile.mkdtemp(prefix="forge-ci-report-"))
         run = json.loads(
             gh(
@@ -250,6 +251,9 @@ def main(arguments: list[str] | None = None) -> int:
                 "status,conclusion",
             )
         )
+        if run["status"] != "completed":
+            print("Workflow is still active; use --watch to wait for completion.")
+            return 1
         with tempfile.TemporaryDirectory(prefix="forge-ci-download-") as staging:
             try:
                 gh(
