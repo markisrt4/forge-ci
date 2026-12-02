@@ -13,6 +13,9 @@ if [[ -n "$python_version" ]]; then
 fi
 base=/srv/forge-ci
 mountpoint -q /srv/forge-ci
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/vps_storage_lock.sh"
+forge_workload_lock exclusive || exit 2
+forge_storage_lock exclusive
 cd /
 sudo -u forge-ci -H bash -s -- "$base" "$repo" "$python_version" <<'REMOTE'
 set -euo pipefail

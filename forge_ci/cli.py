@@ -14,7 +14,7 @@ import time
 import tomllib
 from contextlib import ExitStack
 from pathlib import Path
-from typing import IO
+from typing import IO, Any
 
 from forge_ci.aggregate import prerequisite, stage_name, validation_summary
 from forge_ci.clipboard import copy, summarize
@@ -37,7 +37,7 @@ from forge_ci.test_discovery import discover
 from forge_ci.types_fix import fix_types
 
 
-def main() -> int:
+def main(*, _config: dict[str, Any] | None = None) -> int:
     """Execute a configured repository's quality gates."""
     arguments = sys.argv[1:]
     action_index = 2 if arguments[:1] == ["--repo"] else 0
@@ -169,16 +169,148 @@ def main() -> int:
             parser.error(str(exc))
         return 0
     try:
-        config_path = root / "forge-ci.toml"
-        if not config_path.exists() and args.action in {
-            "doctor",
-            "setup-tools",
-            "create-env",
-        }:
-            config = {"schema_version": 1, "language": "python"}
+        if _config is not None:
+            config = _config
         else:
-            with config_path.open("rb") as stream:
-                config = tomllib.load(stream)
+            config_path = root / "forge-ci.toml"
+            if not config_path.exists() and args.action in {
+                "doctor",
+                "setup-tools",
+                "create-env",
+            }:
+                config = {"schema_version": 1, "language": "python"}
+            else:
+                with config_path.open("rb") as stream:
+                    config = tomllib.load(stream)
+        if args.push and config.get("language") in ("c", "cpp", "mixed"):
+            parser.error("Native correction publication is not implemented yet")
+        if config.get("language") == "mixed":
+            if (
+                type(config.get("schema_version")) is not int
+                or config["schema_version"] != 1
+            ):
+                parser.error("Invalid mixed configuration schema")
+            if args.action in {
+                "check",
+                "format",
+                "fix",
+                "types",
+                "test",
+                "build",
+                "validate",
+                "docs",
+                "docs-build",
+                "doctor",
+            }:
+                if forwarded or args.extra or args.static_only or args.suite:
+                    parser.error(
+                        "Mixed quality actions do not accept additional options"
+                    )
+                native_config = {
+                    "schema_version": 1,
+                    "language": "cpp",
+                    "native": config.get("native"),
+                }
+                python_config = {
+                    key: value for key, value in config.items() if key != "native"
+                }
+                python_config["language"] = "python"
+                python_status = main(_config=python_config)
+                if python_status and args.fail_fast:
+                    return python_status
+                native_status = main(_config=native_config)
+                return int(bool(python_status or native_status))
+            config = {key: value for key, value in config.items() if key != "native"}
+            config["language"] = "python"
+        if config.get("language") in ("c", "cpp"):
+            from forge_ci.native_adapter import format_sources
+            from forge_ci.native_docs import documentation
+            from forge_ci.native_matrix import expand, run
+            from forge_ci.native_tools import doctor as native_doctor
+
+            if (
+                type(config.get("schema_version")) is not int
+                or config["schema_version"] != 1
+                or config.keys() - {"schema_version", "language", "native"}
+            ):
+                parser.error("Invalid native configuration schema")
+            native = config.get("native")
+            if (
+                not isinstance(native, dict)
+                or "source_roots" not in native
+                or native.keys() - {"source_roots", "build", "matrix", "documentation"}
+            ):
+                parser.error("Native configuration requires source_roots")
+            roots = native["source_roots"]
+            if not isinstance(roots, list) or any(
+                not isinstance(item, str) for item in roots
+            ):
+                parser.error("Native source_roots must be a list of paths")
+            if args.action not in {
+                "check",
+                "format",
+                "fix",
+                "doctor",
+                "docs",
+                "docs-build",
+                "build",
+                "types",
+                "test",
+                "validate",
+            }:
+                parser.error("Native action is not implemented yet")
+            if forwarded or args.extra or args.static_only or args.suite:
+                parser.error("Native formatting does not accept additional options")
+            try:
+                settings = native.get("build", {})
+                if not isinstance(settings, dict):
+                    parser.error("Native build settings must be a table")
+                matrix = native.get("matrix")
+                if matrix is not None and not isinstance(matrix, dict):
+                    parser.error("Native matrix must be a table")
+                variants = (
+                    expand(root, settings, matrix) if matrix is not None else [settings]
+                )
+                native_docs = native.get("documentation")
+                if native_docs is not None and (
+                    not isinstance(native_docs, dict)
+                    or native_docs.keys() != {"config"}
+                    or not isinstance(native_docs["config"], str)
+                ):
+                    parser.error("Native documentation requires a config path")
+                if args.action == "doctor":
+                    return native_doctor(
+                        config["language"], full=True, docs=native_docs is not None
+                    )
+                if args.action in {"docs", "docs-build"}:
+                    return documentation(
+                        root,
+                        roots,
+                        native_docs["config"]
+                        if native_docs is not None
+                        else "Doxyfile",
+                    )
+                if args.action == "validate":
+                    status = format_sources(root, roots)
+                    if status:
+                        return status
+                if args.action in {"build", "types", "test", "validate"}:
+                    status = run(root, roots, variants, args.action)
+                    if (
+                        not status
+                        and args.action == "validate"
+                        and native_docs is not None
+                    ):
+                        return documentation(root, roots, native_docs["config"])
+                    return status
+                return format_sources(root, roots, fix=args.action != "check")
+            except (
+                TypeError,
+                ValueError,
+                OSError,
+                subprocess.CalledProcessError,
+            ) as exc:
+                parser.error(str(exc))
         if (
             type(config.get("schema_version")) is not int
             or config["schema_version"] != 1

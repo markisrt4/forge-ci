@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "forge-ci"
-version = "0.9.0"
+version = "0.10.0"
 requires-python = ">=3.11"
 description = "Shared Forge development quality tools"
 
@@ -23,6 +23,7 @@ forge_ci_engine = ["install_quality_doxygen.sh"]
 
 [tool.ruff]
 extend-exclude = ["build", "dist", "*.egg-info"]
+force-exclude = true
 
 [tool.mypy]
 strict = true

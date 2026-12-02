@@ -1,0 +1,7 @@
+set -eu
+. "$HOME/.config/forge-ci/termux.env"
+sleep 5
+exec "$PREFIX/bin/ssh" -NT -o BatchMode=yes -o ExitOnForwardFailure=yes \
+    -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
+    -o ControlMaster=no -o ControlPath=none -o ClearAllForwardings=no \
+    -R "$FORGE_REMOTE_SOCKET:$HOME/.local/state/forge-ci/relay.sock" "$FORGE_SSH_HOST"

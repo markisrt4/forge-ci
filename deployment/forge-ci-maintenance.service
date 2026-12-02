@@ -1,0 +1,10 @@
+[Unit]
+Description=Forge CI storage and service health report
+RequiresMountsFor=/srv/forge-ci
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/forge-ci-maintenance --report
+Nice=10
+TimeoutStartSec=120
+UMask=0077

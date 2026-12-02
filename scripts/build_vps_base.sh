@@ -8,6 +8,9 @@ matrix=$(bash "$engine/vps_matrix.sh" "$repo")
 awk -v version="$version" '$1 == version { found=1 } END { exit !found }' <<< "$matrix" || exit 2
 [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || exit 2
 mountpoint -q /srv/forge-ci
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/vps_storage_lock.sh"
+forge_workload_lock exclusive || exit 2
+forge_storage_lock exclusive
 cd /
 sudo -u forge-ci -H bash -s -- "$repo" "$version" "$revision" <<'REMOTE'
 set -euo pipefail

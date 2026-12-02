@@ -1,0 +1,62 @@
+name: Forge CI native validation
+on:
+  workflow_call:
+    inputs:
+      repository:
+        required: true
+        type: string
+      revision:
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          repository: markisrt4/forge-ci
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          path: engine
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Install native quality tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang clang-format clang-tidy gcc g++ cmake make doxygen graphviz
+          python -m venv "$RUNNER_TEMP/native-quality"
+          "$RUNNER_TEMP/native-quality/bin/python" -m pip install ./engine
+      - name: Validate exact consumer revision
+        env:
+          TARGET_REPO: ${{ inputs.repository }}
+          REVISION: ${{ inputs.revision }}
+        run: |
+          set -euo pipefail
+          case "$TARGET_REPO" in
+            OpenRoadCode|libSDRForge|libNetworkForge|libMusicForge) ;;
+            *) exit 1 ;;
+          esac
+          [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
+          git -c core.hooksPath=/dev/null clone --no-checkout "https://github.com/markisrt4/$TARGET_REPO.git" source
+          git -C source checkout --detach "$REVISION"
+          test "$(git -C source rev-parse HEAD)" = "$REVISION"
+          token=$(cat /proc/sys/kernel/random/uuid)
+          echo "::stop-commands::$token"
+          source "$RUNNER_TEMP/native-quality/bin/activate"
+          language=$(python -c 'from pathlib import Path; from forge_ci.language import repository_language; print(repository_language(Path("source")))')
+          if [[ "$language" == mixed ]]; then
+            forge-ci --repo source setup-tools
+            forge-ci --repo source setup
+            python -m pip check
+          elif [[ "$language" != c && "$language" != cpp ]]; then
+            echo "Unexpected language for native validation"
+            exit 1
+          fi
+          status=0
+          forge-ci --repo source validate || status=$?
+          echo "::$token::"
+          exit "$status"
