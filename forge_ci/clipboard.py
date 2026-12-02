@@ -266,6 +266,20 @@ def copy(data: bytes) -> bool:
         return False
 
 
+def verify_termux(data: bytes) -> bool:
+    """Compare native clipboard contents without printing private text."""
+    reader = shutil.which("termux-clipboard-get")
+    if reader is None:
+        return False
+    try:
+        result = subprocess.run(
+            [reader], capture_output=True, timeout=10, check=False
+        )
+        return result.returncode == 0 and result.stdout == data
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
 def redirected_file() -> str | None:
     """Return a reusable stdin filename when the platform exposes one."""
     try:
@@ -293,6 +307,9 @@ def main() -> int:
         "--probe",
         action="store_true",
         help="Check an updated relay without copying text",
+    )
+    parser.add_argument(
+        "--verify", action="store_true", help="Verify Termux clipboard readback"
     )
     args = parser.parse_args()
     if args.probe:
@@ -342,7 +359,15 @@ def main() -> int:
     if args.summary:
         sys.stdout.buffer.write(data)
         return 0
+    if args.verify and shutil.which("termux-clipboard-get") is None:
+        print("Termux clipboard readback unavailable.", file=sys.stderr)
+        return 1
     if copy(data):
+        if args.verify and not verify_termux(data):
+            print("Clipboard readback differs or is unavailable.", file=sys.stderr)
+            return 1
+        if args.verify:
+            print("Clipboard readback matches submitted bytes.", file=sys.stderr)
         lines = data.count(b"\n") + int(bool(data) and not data.endswith(b"\n"))
         print(f"{lines:,} lines submitted to clipboard transport.", file=sys.stderr)
         if source is not None:
