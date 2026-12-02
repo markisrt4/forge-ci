@@ -32,6 +32,6 @@ runs:
           cd "$work"
           grep -E '^[0-9a-f]{64}  bootstrap_quality[.]sh$' SHA256SUMS | sha256sum -c -
         )
-        bash "$work/bootstrap_quality.sh" "$version" "$PWD"
+        FORGE_CI_REGISTER_COMMANDS=0 bash "$work/bootstrap_quality.sh" "$version" "$PWD"
         .venv-quality/bin/python -I -c 'from forge_ci.cli import main; from importlib.metadata import version; assert version("forge-ci") == "0.10.0"'
         .venv-quality/bin/python -m pip check

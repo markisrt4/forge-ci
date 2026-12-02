@@ -50,3 +50,9 @@ export PIP_DISABLE_PIP_VERSION_CHECK=1
     "$version"
 export PATH="$PWD/.venv-quality/bin:$PATH"
 .venv-quality/bin/python -I -c 'from forge_ci.cli import main; raise SystemExit(main())' setup-tools
+
+# A historical wheel may predate the user-local registration module.
+if [[ "${FORGE_CI_REGISTER_COMMANDS:-1}" != 0 ]] &&
+    .venv-quality/bin/python -I -c 'from importlib.util import find_spec; import sys; sys.exit(find_spec("forge_ci.register_commands") is None)'; then
+    .venv-quality/bin/python -I -m forge_ci.register_commands
+fi

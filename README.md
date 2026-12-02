@@ -45,6 +45,9 @@ forge-ci validate
 forge-ci build
 ```
 
+The v0.10.1 bootstrap makes `forge-ci` and `forge-clipboard` available in new
+terminals. See [user-local CLI installation](docs/centralized-ci.md#install-cli-commands-for-future-terminals).
+
 Use forge-ci fix for explicit safe corrections. Validation is read-only with
 respect to source files. Only run these commands on trusted checkouts; tests,
 builds and dependency installation execute repository-controlled code.

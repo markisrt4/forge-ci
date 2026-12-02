@@ -32,6 +32,31 @@ documentation tools required by their policy. Use
 workflow report where available. The report command also accepts the central
 repository in `FORGE_CI_TARGET_REPOSITORY`.
 
+## Install CLI commands for future terminals
+
+The v0.10.1 bootstrap registers the wheel's commands, including `forge-ci` and
+`forge-clipboard`, in `~/.local/bin`. The launchers use the installed entry
+points and put the repository's `.venv-quality/bin` first for child processes.
+Keep that environment in place after installation.
+
+Bootstrap adds a guarded PATH entry to the user's Bash startup files on Linux
+and Termux. Zsh and Fish use their own configuration files. Other POSIX-style
+shells use `~/.profile` for login sessions. Open a new terminal and verify the
+commands without activating the quality environment:
+
+```sh
+command -v forge-ci forge-clipboard
+forge-ci --help
+forge-clipboard --help
+```
+
+Rerunning bootstrap upgrades the user-local launchers to the most recently
+bootstrapped environment and repairs dangling links from moved quality
+environments. If a command name is already in use, bootstrap reports the
+conflict and preserves the existing command. Set
+`FORGE_CI_REGISTER_COMMANDS=0` for CI jobs or other installations that should
+skip user-local links and shell startup changes.
+
 ## Run on GitHub-hosted runners
 
 Set the central repository variable `FORGE_CI_ACTOR` to the GitHub login
