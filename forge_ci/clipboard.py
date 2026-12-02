@@ -272,9 +272,7 @@ def verify_termux(data: bytes) -> bool:
     if reader is None:
         return False
     try:
-        result = subprocess.run(
-            [reader], capture_output=True, timeout=10, check=False
-        )
+        result = subprocess.run([reader], capture_output=True, timeout=10, check=False)
         return result.returncode == 0 and result.stdout == data
     except (OSError, subprocess.TimeoutExpired):
         return False
