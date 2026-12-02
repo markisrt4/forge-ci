@@ -74,7 +74,20 @@ def collect(repo: str, run_id: int) -> tuple[dict[str, Any], list[dict[str, Any]
             s["name"] for s in job.get("steps", []) if s["conclusion"] == "failure"
         ]
         try:
-            raw = gh("api", f"repos/{repo}/actions/jobs/{job['databaseId']}/logs")
+            try:
+                raw = gh("api", f"repos/{repo}/actions/jobs/{job['databaseId']}/logs")
+            except (OSError, subprocess.SubprocessError):
+                raw = gh(
+                    "run",
+                    "view",
+                    str(run_id),
+                    "-R",
+                    repo,
+                    "--job",
+                    str(job["databaseId"]),
+                    "--log-failed",
+                )
+                raw = "\n".join(line.split("\t")[-1] for line in raw.splitlines())
             lines = [sanitize(TIMESTAMP.sub("", line)) for line in raw.splitlines()]
             lifecycle = [
                 line
