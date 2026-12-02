@@ -142,3 +142,17 @@ processes are also prevented from writing to the real clipboard. Local
 validation accumulates stage output and copies failure diagnostics only after
 completion. Clipboard transport success does not guarantee delivery on every
 platform; retain the diagnostic log when delivery cannot be verified.
+
+### Standalone VPS clipboard launcher
+
+From a trusted Forge CI checkout with an existing quality environment, run
+`bash scripts/install_clipboard_wrapper.sh`. This installs Forge CI in editable
+mode and atomically replaces the user-local launcher in `~/.local/bin`.
+Keep that directory on PATH. No virtual environment activation is required
+for the launcher. Restart the Termux listener after updating its source.
+
+`forge-clipboard --probe` reports relay connectivity and advertised readback
+support without changing the clipboard. Advertised support is not proof of
+Android clipboard access. Use `forge-clipboard --full --verify FILE` to compare
+actual readback bytes. Verification failure may occur after a successful write.
+The relay accepts at most 1 MiB per request.
