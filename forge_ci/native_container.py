@@ -14,14 +14,12 @@ from pathlib import Path
 from typing import Any
 
 from forge_ci.native_build import build_directory
-from forge_ci.registry import _repositories
+from forge_ci.registry import repository_entry
 
 
 def execution_policy(registry: Path, repository: str) -> tuple[str, str]:
     """Read execution policy exclusively from the trusted engine registry."""
-    entry = _repositories(registry).get(repository)
-    if not isinstance(entry, dict):
-        raise ValueError("Unknown repository")
+    entry = repository_entry(registry, repository)
     policy = entry.get("native_execution", {"runtime": "host"})
     if not isinstance(policy, dict):
         raise ValueError("Invalid native execution policy")
@@ -44,8 +42,13 @@ def execution_policy(registry: Path, repository: str) -> tuple[str, str]:
 
 
 def container_command(
-    runtime: str, image: str, root: Path, engine: Path, output: Path,
-    target: Path, name: str,
+    runtime: str,
+    image: str,
+    root: Path,
+    engine: Path,
+    output: Path,
+    target: Path,
+    name: str,
 ) -> list[str]:
     """Construct a bounded, credential-free native validation command."""
     if runtime not in ("docker", "podman"):
@@ -89,7 +92,8 @@ def validate_part(root: Path, part: str) -> int:
     elif part == "native" and language in ("c", "cpp", "mixed"):
         selected = (
             {"schema_version": 1, "language": "cpp", "native": config.get("native")}
-            if language == "mixed" else config
+            if language == "mixed"
+            else config
         )
     else:
         raise ValueError("Unexpected language for validation part")

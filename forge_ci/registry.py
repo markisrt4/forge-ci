@@ -16,6 +16,14 @@ def _repositories(path: Path) -> dict[str, object]:
     return repositories
 
 
+def repository_entry(path: Path, repository: str) -> dict[str, object]:
+    """Return an explicitly registered repository's trusted policy."""
+    entry = _repositories(path).get(repository)
+    if not isinstance(entry, dict):
+        raise ValueError("Unknown repository")
+    return entry
+
+
 def permits(path: Path, repository: str, branch: str) -> bool:
     """Return whether a repository and explicitly enabled branch are enabled."""
     repositories = _repositories(path)
