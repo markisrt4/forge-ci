@@ -93,7 +93,8 @@ def collect(repo: str, run_id: int) -> tuple[dict[str, Any], list[dict[str, Any]
                 selected = lifecycle + selected
             elif not selected:
                 selected = [
-                    line for line in lines
+                    line
+                    for line in lines
                     if not line.startswith(("[command]", "##[group]", "##[endgroup]"))
                     and "Post job cleanup" not in line
                 ][-40:]
@@ -191,12 +192,23 @@ def main(arguments: list[str] | None = None) -> int:
                 ".sha",
             ).strip()
             response = gh(
-                "workflow", "run", "ruff-quality.yml",
-                "-R", args.target_repo, "--ref", "main",
-                "-f", f"repository={args.dispatch}",
-                "-f", f"branch={args.branch}",
-                "-f", f"expected_sha={revision}",
-                "-f", "apply=false", "-f", "full_gate=true",
+                "workflow",
+                "run",
+                "ruff-quality.yml",
+                "-R",
+                args.target_repo,
+                "--ref",
+                "main",
+                "-f",
+                f"repository={args.dispatch}",
+                "-f",
+                f"branch={args.branch}",
+                "-f",
+                f"expected_sha={revision}",
+                "-f",
+                "apply=false",
+                "-f",
+                "full_gate=true",
             )
             match = re.search(r"/actions/runs/(\d+)", response)
             if not match:

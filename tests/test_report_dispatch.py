@@ -32,16 +32,19 @@ def test_dispatch_watches_exact_run(monkeypatch, tmp_path):
     monkeypatch.setattr(run_report, "gh", gh)
     monkeypatch.setattr(run_report.subprocess, "run", watch)
     monkeypatch.setattr(run_report, "copy", Mock(return_value=True))
-    assert run_report.main(
-        [
-            "--dispatch",
-            "OpenRoadCode",
-            "--branch",
-            "feature/native-adsb-map",
-            "--output",
-            str(tmp_path),
-        ]
-    ) == 0
+    assert (
+        run_report.main(
+            [
+                "--dispatch",
+                "OpenRoadCode",
+                "--branch",
+                "feature/native-adsb-map",
+                "--output",
+                str(tmp_path),
+            ]
+        )
+        == 0
+    )
     assert "expected_sha=" + "a" * 40 in calls[1]
     command = watch.call_args.args[0]
     assert command[:4] == ["gh", "run", "watch", "123"]
@@ -56,7 +59,10 @@ def test_missing_dispatch_id_does_not_watch(monkeypatch):
     watch = Mock()
     monkeypatch.setattr(run_report, "gh", gh)
     monkeypatch.setattr(run_report.subprocess, "run", watch)
-    assert run_report.main(
-        ["--dispatch", "OpenRoadCode", "--branch", "feature/native-adsb-map"]
-    ) == 1
+    assert (
+        run_report.main(
+            ["--dispatch", "OpenRoadCode", "--branch", "feature/native-adsb-map"]
+        )
+        == 1
+    )
     watch.assert_not_called()
