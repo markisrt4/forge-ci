@@ -50,7 +50,9 @@ def hold(pidfd: int, ready: int, root: Path, worker: int | None = None) -> None:
                 )
 
                 membership = Path(f"/proc/{worker}/cgroup").read_text().strip()
-                if not membership.startswith("0::/") or not membership.endswith("/runner"):
+                if not membership.startswith("0::/") or not membership.endswith(
+                    "/runner"
+                ):
                     return
                 parent = (Path("/sys/fs/cgroup") / membership[4:]).parent
                 module.create_job_group(parent, worker)
@@ -74,7 +76,14 @@ def main() -> int:
     env.pop("RUNNER_TRACKING_ID", None)
     try:
         child = subprocess.Popen(
-            [sys.executable, __file__, "--hold", str(pidfd), str(write_fd), str(worker if env.get("FORGE_CGROUP_PILOT") == "1" else 0)],
+            [
+                sys.executable,
+                __file__,
+                "--hold",
+                str(pidfd),
+                str(write_fd),
+                str(worker if env.get("FORGE_CGROUP_PILOT") == "1" else 0),
+            ],
             pass_fds=(pidfd, write_fd),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
