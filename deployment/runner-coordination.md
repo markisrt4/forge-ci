@@ -38,3 +38,10 @@ verify all descendants and containers are gone, prevent manual submissions,
 and remove the empty marker directory as administrator. Trusted workloads
 share the service account; this is not a malicious-workload security boundary.
 Automatic safe reconciliation and independent crash markers remain pending.
+
+Independent validation creates independent.pending under the workload lock before
+allocating a workspace. Verified container removal and workspace cleanup precede
+marker removal. Both admission paths reject either outstanding marker. An
+interrupted independent job requires offline reconciliation, including inspection
+of its workspace. Runner markers still require offline reconciliation; worker
+exit alone cannot certify descendant cleanup.

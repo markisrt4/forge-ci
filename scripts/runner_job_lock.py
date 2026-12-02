@@ -33,6 +33,8 @@ def hold(pidfd: int, ready: int, root: Path) -> None:
                 return
             # Persistent admission marker survives a killed holder.
             # Only offline reconciliation may clear it.
+            if (root / "admission" / "independent.pending").exists():
+                return
             marker = root / "admission" / "runner.pending"
             marker.mkdir()
             os.write(ready, b"1")

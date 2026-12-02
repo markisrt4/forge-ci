@@ -22,6 +22,8 @@ if [[ -n "$pending" ]]; then
     printf 'Unreconciled independent containers:\n%s\n' "$pending" >&2
     exit 2
 fi
+marker=/var/lib/forge-ci-locks/admission/independent.pending
+mkdir "$marker" || exit 2
 work=$(mktemp -d "$base/work/independent.XXXXXXXX")
 name="forge-vps-${work##*.}"
 cleanup() {
@@ -42,6 +44,7 @@ cleanup() {
         exit 2
     fi
     rm -rf -- "$work" || exit 2
+    rmdir "$marker" || exit 2
     exit "$status"
 }
 trap cleanup EXIT
