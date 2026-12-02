@@ -62,17 +62,44 @@ def container_command(
         else ["--user", f"{os.getuid()}:{os.getgid()}"]
     )
     return [
-        runtime, "run", "--rm", "--name", name, "--pull=never",
-        "--network=none", "--cap-drop=ALL", "--security-opt=no-new-privileges",
-        "--read-only", "--cpus=2", "--memory=4g", "--pids-limit=512",
-        "--tmpfs", "/tmp:rw,nosuid,nodev,size=512m", *identity,
-        "--mount", f"type=bind,src={root},dst=/workspace,readonly",
-        "--mount", f"type=bind,src={engine},dst=/engine,readonly",
-        "--mount", f"type=bind,src={output},dst={destination}",
-        "--env", "HOME=/tmp", "--env", "PYTHONDONTWRITEBYTECODE=1",
-        "--env", "PYTHONPATH=/engine", "--workdir", "/",
-        image, "python3", "-P", "-m", "forge_ci.native_container",
-        "native", "--repo", "/workspace",
+        runtime,
+        "run",
+        "--rm",
+        "--name",
+        name,
+        "--pull=never",
+        "--network=none",
+        "--cap-drop=ALL",
+        "--security-opt=no-new-privileges",
+        "--read-only",
+        "--cpus=2",
+        "--memory=4g",
+        "--pids-limit=512",
+        "--tmpfs",
+        "/tmp:rw,nosuid,nodev,size=512m",
+        *identity,
+        "--mount",
+        f"type=bind,src={root},dst=/workspace,readonly",
+        "--mount",
+        f"type=bind,src={engine},dst=/engine,readonly",
+        "--mount",
+        f"type=bind,src={output},dst={destination}",
+        "--env",
+        "HOME=/tmp",
+        "--env",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "--env",
+        "PYTHONPATH=/engine",
+        "--workdir",
+        "/",
+        image,
+        "python3",
+        "-P",
+        "-m",
+        "forge_ci.native_container",
+        "native",
+        "--repo",
+        "/workspace",
     ]
 
 
@@ -130,8 +157,11 @@ def run_container(
     finally:
         signal.signal(signal.SIGTERM, previous)
         subprocess.run(
-            [runtime, "rm", "-f", name], check=False, timeout=30,
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            [runtime, "rm", "-f", name],
+            check=False,
+            timeout=30,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
         )
 
 
