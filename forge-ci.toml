@@ -1,0 +1,9 @@
+schema_version = 1
+language = "python"
+
+[quality]
+stages = ["check", "types", "test", "build"]
+
+[diagnostics]
+persist_logs = true
+clipboard_on_failure = true

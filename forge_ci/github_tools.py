@@ -131,28 +131,16 @@ def main(arguments: list[str] | None = None) -> int:
         if args.action == "open-pr":
             return open_pr(root, args)
         repo = args.target_repo or repository(root)
-        if args.action == "watch-ci":
-            return report_main(
-                [
-                    "--run",
-                    str(args.run_id),
-                    "--target-repo",
-                    repo,
-                    "--watch",
-                    "--clipboard",
-                ]
-            )
-        result = subprocess.run(
-            ["gh", "run", "view", str(args.run_id), "-R", repo, "--log-failed"],
-            cwd=root,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            check=False,
+        return report_main(
+            [
+                "--run",
+                str(args.run_id),
+                "--target-repo",
+                repo,
+                "--watch",
+                "--clipboard",
+            ]
         )
-        print(result.stdout, end="")
-        clipboard(result.stdout)
-        return result.returncode
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
         print(str(exc), file=sys.stderr)
         return 1

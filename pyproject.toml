@@ -24,3 +24,12 @@ forge_ci_engine = ["install_quality_doxygen.sh"]
 [tool.ruff]
 extend-exclude = ["build", "dist", "*.egg-info"]
 force-exclude = true
+
+[tool.mypy]
+strict = true
+files = [
+    "forge_ci",
+    "scripts/check_docstrings.py",
+    "scripts/check_markdown_links.py",
+    "scripts/check_mermaid_legends.py",
+]

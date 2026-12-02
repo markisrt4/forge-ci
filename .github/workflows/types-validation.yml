@@ -19,7 +19,7 @@ on:
     inputs:
       repository:
         type: choice
-        options: [libSDRForge, libMusicForge, libNetworkForge, OpenRoadCode]
+        options: [libSDRForge, libMusicForge, libNetworkForge, libWeatherForge, OpenRoadCode]
         required: true
       branch:
         type: string
@@ -56,7 +56,7 @@ jobs:
         run: |
           set -euo pipefail
           case "$TARGET_REPO/$TARGET_BRANCH" in
-            libSDRForge/*|libMusicForge/*|libNetworkForge/*|OpenRoadCode/*) ;;
+            libSDRForge/*|libMusicForge/*|libNetworkForge/*|libWeatherForge/*|OpenRoadCode/*) ;;
             *) exit 1 ;;
           esac
           git check-ref-format "refs/heads/$TARGET_BRANCH"
@@ -77,6 +77,7 @@ jobs:
           python -m pip install ruff==0.17.6
           bash scripts/apply_candidate.sh source "$PATCH_SHA256"
       - name: Install pinned quality environment
+        if: inputs.repository != 'libWeatherForge'
         working-directory: source
         shell: bash
         run: |
@@ -87,6 +88,8 @@ jobs:
           esac
       - name: Provision shared Forge CI
         uses: ./.github/actions/provision-quality
+        with:
+          install-project: ${{ inputs.repository == 'libWeatherForge' }}
       - name: Strict mypy
         working-directory: source
         shell: bash
