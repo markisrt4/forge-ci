@@ -31,6 +31,10 @@ def hold(pidfd: int, ready: int, root: Path) -> None:
             fcntl.flock(storage, fcntl.LOCK_SH)
             if poll.poll(0):
                 return
+            # Persistent admission marker survives a killed holder.
+            # Only offline reconciliation may clear it.
+            marker = root / "admission" / "runner.pending"
+            marker.mkdir()
             os.write(ready, b"1")
             os.close(ready)
             poll.poll()

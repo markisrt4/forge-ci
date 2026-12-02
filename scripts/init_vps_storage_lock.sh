@@ -20,3 +20,10 @@ for name in storage workload; do
     chown root:root "$path"
     chmod 0644 "$path"
 done
+
+# Service-owned marker directory; trusted workloads share this account.
+if [[ ! -e "$root/admission" ]]; then
+    install -d -o forge-ci -g forge-ci -m 0755 "$root/admission"
+fi
+[[ -d "$root/admission" && ! -L "$root/admission" ]]
+[[ $(stat -c %U "$root/admission") == forge-ci ]]

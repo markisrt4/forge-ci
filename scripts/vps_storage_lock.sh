@@ -14,8 +14,13 @@ forge_storage_lock() {
 forge_workload_lock() {
     exec 7</var/lib/forge-ci-locks/workload.lock || return 1
     case "$1" in
-        exclusive) flock -x 7 ;;
-        try-exclusive) flock -xn 7 ;;
+        exclusive) flock -x 7 || return 1 ;;
+        try-exclusive) flock -xn 7 || return 1 ;;
         *) return 2 ;;
     esac
+    if [[ -e /var/lib/forge-ci-locks/admission/runner.pending ]]; then
+        echo "Runner admission requires offline reconciliation" >&2
+        exec 7<&-
+        return 1
+    fi
 }
