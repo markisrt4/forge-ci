@@ -192,28 +192,32 @@ def main(arguments: list[str] | None = None) -> int:
                 ".sha",
             ).strip()
             response = gh(
-                "workflow",
-                "run",
-                "ruff-quality.yml",
-                "-R",
-                args.target_repo,
-                "--ref",
-                "main",
+                "api",
+                "--method",
+                "POST",
+                f"repos/{args.target_repo}/actions/workflows/ruff-quality.yml/dispatches",
                 "-f",
-                f"repository={args.dispatch}",
+                "ref=main",
+                "-F",
+                "return_run_details=true",
                 "-f",
-                f"branch={args.branch}",
+                f"inputs[repository]={args.dispatch}",
                 "-f",
-                f"expected_sha={revision}",
+                f"inputs[branch]={args.branch}",
                 "-f",
-                "apply=false",
+                f"inputs[expected_sha]={revision}",
                 "-f",
-                "full_gate=true",
+                "inputs[apply]=false",
+                "-f",
+                "inputs[full_gate]=true",
             )
-            match = re.search(r"/actions/runs/(\d+)", response)
-            if not match:
-                raise ValueError("Dispatch did not return a run URL; inspect Actions.")
-            args.run = int(match[1])
+            details = json.loads(response) if response.strip() else {}
+            run_id = details.get("workflow_run_id") if isinstance(details, dict) else None
+            if type(run_id) is not int or run_id <= 0:
+                raise ValueError(
+                    "Dispatch returned no run ID; inspect Actions before retrying."
+                )
+            args.run = run_id
             args.watch = True
             args.clipboard = True
             print(f"{args.dispatch}/{args.branch} @ {revision[:12]}")
