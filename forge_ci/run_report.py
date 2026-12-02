@@ -8,6 +8,7 @@ import os
 import re
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 
@@ -36,6 +37,34 @@ def sanitize(value: str) -> str:
 def gh(*args: str) -> str:
     """Read GitHub metadata using the caller's existing credentials."""
     return subprocess.check_output(["gh", *args], text=True, timeout=120)
+
+
+def failed_diagnostics(raw: str) -> list[str]:
+    """Extract errors and context preceding runner failure annotations."""
+    lines = []
+    for raw_line in raw.splitlines():
+        line = sanitize(TIMESTAMP.sub("", raw_line))
+        if (
+            not line.strip()
+            or line.startswith(("[command]", "##[group]", "##[endgroup]"))
+            or re.search(r"\bPASSED\s+\[\s*\d+%\]", line)
+            or re.search(r'\becho\s+["\x27].*::error::', line)
+        ):
+            continue
+        lines.append(line)
+    indices: set[int] = set()
+    for index, line in enumerate(lines):
+        if line.startswith("##[error]Process completed with exit code"):
+            indices.update(range(max(0, index - 20), index + 1))
+        elif re.search(
+            r"(?i)error:|warning:|^FAILED |^E\s+|invalid-syntax|"
+            r"##\[error\]|traceback|assertionerror|would reformat",
+            line,
+        ):
+            indices.add(index)
+    if not indices:
+        return lines[-40:] or ["No failed-step log content available"]
+    return [lines[index] for index in sorted(indices)][-200:]
 
 
 def collect(repo: str, run_id: int) -> tuple[dict[str, Any], list[dict[str, Any]]]:
@@ -73,26 +102,25 @@ def collect(repo: str, run_id: int) -> tuple[dict[str, Any], list[dict[str, Any]
             s["name"] for s in job.get("steps", []) if s["conclusion"] == "failure"
         ]
         try:
-            raw = gh("api", f"repos/{repo}/actions/jobs/{job['databaseId']}/logs")
-            lines = [sanitize(TIMESTAMP.sub("", line)) for line in raw.splitlines()]
-            lifecycle = [
-                line
-                for line in lines
-                if line.startswith(("##[notice]Lifecycle:", "##[error]Lifecycle:"))
-            ]
-            selected = [
-                line
-                for line in lines
-                if re.search(
-                    r"(?i)error:|warning:|^FAILED |^E\s+|invalid-syntax|"
-                    r"##\[error\]|traceback|assertionerror|would reformat",
-                    line,
+            try:
+                raw = gh(
+                    "run",
+                    "view",
+                    str(run_id),
+                    "-R",
+                    repo,
+                    "--job",
+                    str(job["databaseId"]),
+                    "--log-failed",
                 )
-            ]
-            if lifecycle:
-                selected = lifecycle
-            elif not selected:
-                selected = lines[-40:]
+                raw = "\n".join(line.split("\t", 2)[-1] for line in raw.splitlines())
+            except (OSError, subprocess.SubprocessError):
+                raw = gh(
+                    "api",
+                    f"repos/{repo}/actions/jobs/{job['databaseId']}/logs",
+                    "--allow-escape-sequences",
+                )
+            selected = failed_diagnostics(raw)
         except (OSError, subprocess.SubprocessError):
             selected = ["Failed-job logs unavailable"]
         for line in [
@@ -167,26 +195,79 @@ def write_report(
 def main(arguments: list[str] | None = None) -> int:
     """Watch or retrieve a centralized validation report."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--run", required=True, type=int)
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--run", type=int)
+    group.add_argument("--dispatch", metavar="REPOSITORY")
+    parser.add_argument("--branch")
     parser.add_argument("--target-repo", default="markisrt4/forge-ci")
     parser.add_argument("--watch", action="store_true")
     parser.add_argument("--clipboard", action="store_true")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args(arguments)
     try:
-        if args.watch:
-            subprocess.run(
-                [
-                    "gh",
-                    "run",
-                    "watch",
-                    str(args.run),
-                    "-R",
-                    args.target_repo,
-                    "--exit-status",
-                ],
-                check=False,
+        if args.dispatch:
+            if not args.branch:
+                parser.error("--dispatch requires --branch")
+            revision = gh(
+                "api",
+                f"repos/markisrt4/{args.dispatch}/commits/{args.branch}",
+                "--jq",
+                ".sha",
+            ).strip()
+            response = gh(
+                "api",
+                "--method",
+                "POST",
+                f"repos/{args.target_repo}/actions/workflows/ruff-quality.yml/dispatches",
+                "-f",
+                "ref=main",
+                "-F",
+                "return_run_details=true",
+                "-f",
+                f"inputs[repository]={args.dispatch}",
+                "-f",
+                f"inputs[branch]={args.branch}",
+                "-f",
+                f"inputs[expected_sha]={revision}",
+                "-f",
+                "inputs[apply]=false",
+                "-f",
+                "inputs[full_gate]=true",
             )
+            details = json.loads(response) if response.strip() else {}
+            run_id = (
+                details.get("workflow_run_id") if isinstance(details, dict) else None
+            )
+            if type(run_id) is not int or run_id <= 0:
+                raise ValueError(
+                    "Dispatch returned no run ID; inspect Actions before retrying."
+                )
+            args.run = run_id
+            args.watch = True
+            args.clipboard = True
+            print(f"{args.dispatch}/{args.branch} @ {revision[:12]}")
+            print(f"Workflow run: {args.run}", flush=True)
+        if args.watch:
+            previous = None
+            while True:
+                status = json.loads(
+                    gh(
+                        "run",
+                        "view",
+                        str(args.run),
+                        "-R",
+                        args.target_repo,
+                        "--json",
+                        "status,conclusion",
+                    )
+                )
+                current = status["conclusion"] or status["status"]
+                if current != previous:
+                    print(f"Workflow status: {current}", flush=True)
+                    previous = current
+                if status["status"] == "completed":
+                    break
+                time.sleep(15)
         directory = args.output or Path(tempfile.mkdtemp(prefix="forge-ci-report-"))
         run = json.loads(
             gh(
@@ -199,6 +280,9 @@ def main(arguments: list[str] | None = None) -> int:
                 "status,conclusion",
             )
         )
+        if run["status"] != "completed":
+            print("Workflow is still active; use --watch to wait for completion.")
+            return 1
         with tempfile.TemporaryDirectory(prefix="forge-ci-download-") as staging:
             try:
                 gh(
@@ -235,6 +319,12 @@ def main(arguments: list[str] | None = None) -> int:
             except (OSError, subprocess.SubprocessError, ValueError):
                 run, errors = collect(args.target_repo, args.run)
                 report = write_report(directory, run, errors)
+        if run["conclusion"] != "success":
+            try:
+                raw = gh("run", "view", str(args.run), "-R", args.target_repo, "--log")
+                (directory / "runner.log").write_text(sanitize(raw), encoding="utf-8")
+            except (OSError, subprocess.SubprocessError):
+                print("Full runner log unavailable; see the workflow URL.")
         print(report)
         print(f"Report directory: {directory}")
         if args.clipboard and not copy(report.encode()):

@@ -114,3 +114,45 @@ Roots must exist, be repository-relative and not overlap. With
 `module_roots`, exception keys are repository-relative. Existing
 `module_root` configurations retain source-root-relative exception keys.
 Do not configure both root options.
+
+## Local synchronization and workflow reports
+
+From a trusted checkout with the quality environment activated, run
+`forge-ci validate --sync` to fetch and fast-forward the existing branch
+before validation. The command refuses dirty checkouts, missing remote
+branches, divergent history and revision mismatches. It never automatically
+stashes or resets changes. Ordinary `forge-ci validate` remains suitable for
+uncommitted work. Forge CI itself includes a configuration for its existing
+lint, format, strict typing, unit test and package build checks.
+
+Dispatch and monitor a read-only central validation run:
+
+```sh
+forge-ci report --dispatch OpenRoadCode --branch feature/native-adsb-map --clipboard
+```
+
+The dispatch resolves the exact remote revision and monitors the returned run
+ID. Retrieve an existing run with `forge-ci report --run RUN_ID --clipboard`,
+or use `forge-ci watch-ci RUN_ID --target-repo markisrt4/forge-ci`.
+The `ci-logs` command uses the same concise reporting path. Reports preserve
+failed-step context and deduplicate repeated diagnostics across jobs.
+
+Set `FORGE_CLIPBOARD_DISABLED=1` to suppress clipboard delivery. Nested pytest
+processes are also prevented from writing to the real clipboard. Local
+validation accumulates stage output and copies failure diagnostics only after
+completion. Clipboard transport success does not guarantee delivery on every
+platform; retain the diagnostic log when delivery cannot be verified.
+
+### Standalone VPS clipboard launcher
+
+From a trusted Forge CI checkout with an existing quality environment, run
+`bash scripts/install_clipboard_wrapper.sh`. This installs Forge CI in editable
+mode and atomically replaces the user-local launcher in `~/.local/bin`.
+Keep that directory on PATH. No virtual environment activation is required
+for the launcher. Restart the Termux listener after updating its source.
+
+`forge-clipboard --probe` reports relay connectivity and advertised readback
+support without changing the clipboard. Advertised support is not proof of
+Android clipboard access. Use `forge-clipboard --full --verify FILE` to compare
+actual readback bytes. Verification failure may occur after a successful write.
+The relay accepts at most 1 MiB per request.

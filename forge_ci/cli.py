@@ -32,6 +32,7 @@ from forge_ci.policy import (
 )
 from forge_ci.publish import Publication
 from forge_ci.python_adapter import commands
+from forge_ci.synchronize import synchronize
 from forge_ci.test_discovery import discover
 from forge_ci.types_fix import fix_types
 
@@ -57,6 +58,11 @@ def main() -> int:
     )
     parser.add_argument("--extra", action="append", default=[])
     parser.add_argument("--static-only", action="store_true")
+    parser.add_argument(
+        "--sync",
+        action="store_true",
+        help="Fast-forward a clean branch before validation",
+    )
     parser.add_argument("--suite", choices=("unit", "integration", "all"))
     parser.add_argument(
         "--push", action="store_true", help="Validate and publish corrections"
@@ -115,6 +121,14 @@ def main() -> int:
     ):
         parser.error("Ruff and mypy forwarding accepts paths only")
     root = args.repo.resolve()
+    if args.sync:
+        if args.action != "validate":
+            parser.error("--sync requires validate")
+        try:
+            revision = synchronize(root)
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            parser.error(f"Synchronization stopped: {exc}")
+        print(f"Validating synchronized revision: {revision}", flush=True)
     if forwarded and args.action in {"types", "types-fix"}:
         for item in forwarded:
             target = (root / item).resolve()
@@ -652,6 +666,7 @@ def main() -> int:
     environment.pop("PYTHONHOME", None)
     environment["PYTHONNOUSERSITE"] = "1"
     environment["PYTHONUNBUFFERED"] = "1"
+    environment["FORGE_CLIPBOARD_DISABLED"] = "1"
     if android:
         for variable in (
             "OPENBLAS_NUM_THREADS",

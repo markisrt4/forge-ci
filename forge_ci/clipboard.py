@@ -41,6 +41,37 @@ def clipboard_command() -> list[str] | None:
     return None
 
 
+def summarize_builds(lines: list[str]) -> list[str]:
+    """Collapse only completed successful local package-build stages."""
+    result: list[str] = []
+    pending: list[str] = []
+    for line in lines:
+        if line.startswith("+ ") and line.endswith(" -m build"):
+            result.extend(pending)
+            pending = [line]
+        elif pending:
+            pending.append(line)
+            if line.startswith("Stage completed:"):
+                if line.startswith("Stage completed: exit 0 ") and any(
+                    item.startswith("Successfully built ") for item in pending
+                ):
+                    result.append(pending[0])
+                    result.extend(
+                        item
+                        for item in pending[1:-1]
+                        if item.startswith("Successfully built ")
+                        or re.search(r"warning|error", item, re.IGNORECASE)
+                    )
+                    result.append(line)
+                else:
+                    result.extend(pending)
+                pending = []
+        else:
+            result.append(line)
+    result.extend(pending)
+    return result
+
+
 def summarize(data: bytes) -> bytes:
     """Condense complete successful pytest runs; preserve all uncertain diagnostics."""
     try:
@@ -102,8 +133,11 @@ def summarize(data: bytes) -> bytes:
         else:
             result.append(line)
     result.extend(pending)
+    result = summarize_builds(result)
     if not any(outcome.fullmatch(line) for line in lines):
-        return data
+        if result == lines:
+            return data
+        return ("\n".join(result) + "\n").encode("utf-8")
     # Do not apply global progress filters to diagnostic bodies.
     if any(
         re.match(r"^=+ (?:FAILURES|ERRORS|WARNINGS|short test summary)", line)
@@ -125,17 +159,19 @@ def summarize(data: bytes) -> bytes:
 MAX_RELAY_BYTES = 1024 * 1024
 
 
-def relay(data: bytes, path: str) -> bool:
+def relay(data: bytes, path: str, *, verify: bool = False) -> bool:
     """Send bounded clipboard data and require a backend acknowledgment."""
     if len(data) > MAX_RELAY_BYTES:
         return False
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
-            client.settimeout(10)
+            client.settimeout(20)
             client.connect(path)
             client.sendall(data)
             client.shutdown(socket.SHUT_WR)
-            return client.recv(1) == b"1"
+            if client.recv(1) != b"1":
+                return False
+            return not verify or client.recv(1) == b"V"
     except OSError:
         return False
 
@@ -208,6 +244,12 @@ def listen(path: Path) -> int:
                             and copy_native(bytes(data))
                         )
                         connection.sendall(b"1" if success else b"0")
+                        if success and (
+                            verify_termux(bytes(data))
+                            if data
+                            else shutil.which("termux-clipboard-get") is not None
+                        ):
+                            connection.sendall(b"V")
                     except OSError:
                         continue
         except KeyboardInterrupt:
@@ -219,6 +261,11 @@ def listen(path: Path) -> int:
 
 def copy_native(data: bytes) -> bool:
     """Deliver data using only a native clipboard backend."""
+    if (
+        os.environ.get("PYTEST_CURRENT_TEST")
+        or os.environ.get("FORGE_CLIPBOARD_DISABLED") == "1"
+    ):
+        return False
     command = clipboard_command()
     if command is None:
         return False
@@ -238,13 +285,20 @@ def copy_native(data: bytes) -> bool:
         return False
 
 
-def copy(data: bytes) -> bool:
+def copy(data: bytes, *, verify: bool = False) -> bool:
     """Copy bytes without turning clipboard failure into a quality failure."""
+    if (
+        os.environ.get("PYTEST_CURRENT_TEST")
+        or os.environ.get("FORGE_CLIPBOARD_DISABLED") == "1"
+    ):
+        return False
     if clipboard_command() is not None:
-        return copy_native(data)
+        return copy_native(data) and (not verify or verify_termux(data))
     path = os.environ.get("FORGE_CLIPBOARD_SOCKET")
     if path:
-        return relay(data, path)
+        return relay(data, path, verify=True) if verify else relay(data, path)
+    if verify:
+        return False
     if not os.environ.get("SSH_CONNECTION") or len(data) > 75000:
         return False
     try:
@@ -253,6 +307,18 @@ def copy(data: bytes) -> bool:
         print("OSC 52 transmitted; clipboard delivery is unconfirmed.", file=sys.stderr)
         return True
     except OSError:
+        return False
+
+
+def verify_termux(data: bytes) -> bool:
+    """Compare native clipboard contents without printing private text."""
+    reader = shutil.which("termux-clipboard-get")
+    if reader is None:
+        return False
+    try:
+        result = subprocess.run([reader], capture_output=True, timeout=10, check=False)
+        return result.returncode == 0 and result.stdout == data
+    except (OSError, subprocess.TimeoutExpired):
         return False
 
 
@@ -284,11 +350,18 @@ def main() -> int:
         action="store_true",
         help="Check an updated relay without copying text",
     )
+    parser.add_argument(
+        "--verify", action="store_true", help="Verify Termux clipboard readback"
+    )
     args = parser.parse_args()
     if args.probe:
         path = os.environ.get("FORGE_CLIPBOARD_SOCKET")
         if path and probe_relay(path):
             print("Relay acknowledged health request.")
+            if relay(b"", path, verify=True):
+                print("Relay advertises Termux readback support.")
+            else:
+                print("Relay readback support not advertised.")
             return 0
         print(
             "Relay unavailable: check SSH forwarding and local listener.",
@@ -332,7 +405,10 @@ def main() -> int:
     if args.summary:
         sys.stdout.buffer.write(data)
         return 0
-    if copy(data):
+    delivered = copy(data, verify=True) if args.verify else copy(data)
+    if delivered:
+        if args.verify:
+            print("Clipboard readback matches submitted bytes.", file=sys.stderr)
         lines = data.count(b"\n") + int(bool(data) and not data.endswith(b"\n"))
         print(f"{lines:,} lines submitted to clipboard transport.", file=sys.stderr)
         if source is not None:
@@ -341,5 +417,11 @@ def main() -> int:
                 file=sys.stderr,
             )
         return 0
-    print("Clipboard unavailable; original input is unchanged.", file=sys.stderr)
+    if args.verify:
+        print(
+            "Clipboard delivery could not be verified; clipboard may have changed.",
+            file=sys.stderr,
+        )
+    else:
+        print("Clipboard unavailable; original input is unchanged.", file=sys.stderr)
     return 1

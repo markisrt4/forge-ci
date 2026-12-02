@@ -163,3 +163,53 @@ def test_cleanup_removes_owned_path(tmp_path: Path) -> None:
     path.touch()
     remove_owned_socket(path, path.stat())
     assert not path.exists()
+
+
+def test_verified_relay_acknowledgments() -> None:
+    with patch("forge_ci.clipboard.socket.socket") as factory:
+        client = factory.return_value.__enter__.return_value
+        for response, expected in (
+            ([b"1", b"V"], True),
+            ([b"1", b""], False),
+            ([b"1", b"0"], False),
+            ([b"0"], False),
+        ):
+            client.recv.side_effect = response
+            assert relay(b"log", "/relay.sock", verify=True) is expected
+
+
+def test_verified_copy_routes_to_relay() -> None:
+    with (
+        patch("forge_ci.clipboard.clipboard_command", return_value=None),
+        patch.dict(os.environ, {"FORGE_CLIPBOARD_SOCKET": "/relay.sock"}, clear=True),
+        patch("forge_ci.clipboard.relay", return_value=True) as send,
+    ):
+        assert copy(b"log", verify=True)
+        send.assert_called_once_with(b"log", "/relay.sock", verify=True)
+
+
+def test_verified_copy_refuses_unconfirmed_osc52() -> None:
+    with (
+        patch("forge_ci.clipboard.clipboard_command", return_value=None),
+        patch.dict(os.environ, {"SSH_CONNECTION": "test"}, clear=True),
+        patch("builtins.open", mock_open()) as terminal,
+    ):
+        assert not copy(b"log", verify=True)
+        terminal.assert_not_called()
+
+
+def test_readback_capability_probe() -> None:
+    with patch("forge_ci.clipboard.socket.socket") as factory:
+        client = factory.return_value.__enter__.return_value
+        client.recv.side_effect = [b"1", b"V"]
+        assert relay(b"", "/relay.sock", verify=True)
+        client.sendall.assert_called_once_with(b"")
+
+
+def test_verified_large_payload_preserves_bytes() -> None:
+    payload = b"0123456789abcdef\n" * 4096
+    with patch("forge_ci.clipboard.socket.socket") as factory:
+        client = factory.return_value.__enter__.return_value
+        client.recv.side_effect = [b"1", b"V"]
+        assert relay(payload, "/relay.sock", verify=True)
+        client.sendall.assert_called_once_with(payload)
