@@ -30,14 +30,18 @@ sudo bash scripts/init_vps_storage_lock.sh
 source scripts/vps_storage_lock.sh
 forge_workload_lock try-exclusive
 forge_storage_lock try-exclusive
-running=$(cd / && sudo -u forge-ci -H podman ps -q)
-[[ -z "$running" ]] || { echo "Running containers prevent deployment" >&2; exit 1; }
+uid=$(id -u forge-ci)
+running=$(cd / && sudo -u forge-ci -H env \
+    XDG_RUNTIME_DIR="/run/user/$uid" \
+    DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
+    podman ps -aq)
+[[ -z "$running" ]] || { echo "Existing containers prevent deployment" >&2; exit 1; }
 # Keep the installed pilot separate from the service-owned checkout.
 target=/opt/forge-ci-runner
 dropin="/etc/systemd/system/$unit.d"
 sudo install -d -m 0755 "$target" "$dropin"
 [[ ! -e "$dropin/forge-coordination.conf" ]] || exit 1
-sudo install -m 0644 scripts/runner_job_lock.py "$target/"
+sudo install -m 0644 scripts/runner_job_lock.py scripts/runner_cgroup.py "$target/"
 sudo install -m 0755 deployment/runner-job-started.sh "$target/"
 sudo install -m 0644 deployment/runner-coordination.conf "$dropin/forge-coordination.conf"
 if ! sudo systemctl daemon-reload || ! sudo systemd-analyze verify "$unit"; then
