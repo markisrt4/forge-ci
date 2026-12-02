@@ -41,6 +41,37 @@ def clipboard_command() -> list[str] | None:
     return None
 
 
+def summarize_builds(lines: list[str]) -> list[str]:
+    """Collapse only completed successful local package-build stages."""
+    result: list[str] = []
+    pending: list[str] = []
+    for line in lines:
+        if line.startswith("+ ") and line.endswith(" -m build"):
+            result.extend(pending)
+            pending = [line]
+        elif pending:
+            pending.append(line)
+            if line.startswith("Stage completed:"):
+                if line.startswith("Stage completed: exit 0 ") and any(
+                    item.startswith("Successfully built ") for item in pending
+                ):
+                    result.append(pending[0])
+                    result.extend(
+                        item
+                        for item in pending[1:-1]
+                        if item.startswith("Successfully built ")
+                        or re.search(r"warning|error", item, re.IGNORECASE)
+                    )
+                    result.append(line)
+                else:
+                    result.extend(pending)
+                pending = []
+        else:
+            result.append(line)
+    result.extend(pending)
+    return result
+
+
 def summarize(data: bytes) -> bytes:
     """Condense complete successful pytest runs; preserve all uncertain diagnostics."""
     try:
@@ -102,8 +133,11 @@ def summarize(data: bytes) -> bytes:
         else:
             result.append(line)
     result.extend(pending)
+    result = summarize_builds(result)
     if not any(outcome.fullmatch(line) for line in lines):
-        return data
+        if result == lines:
+            return data
+        return ("\n".join(result) + "\n").encode("utf-8")
     # Do not apply global progress filters to diagnostic bodies.
     if any(
         re.match(r"^=+ (?:FAILURES|ERRORS|WARNINGS|short test summary)", line)
