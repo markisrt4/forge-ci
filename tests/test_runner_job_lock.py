@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+
 @pytest.mark.skipif(not hasattr(os, "pidfd_open"), reason="Linux pidfd required")
 def test_lock_holder_releases_after_worker_exit(tmp_path: Path) -> None:
     """! @brief Verify locks survive hook return and release after worker exit."""
