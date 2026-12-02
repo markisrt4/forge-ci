@@ -666,6 +666,7 @@ def main() -> int:
     environment.pop("PYTHONHOME", None)
     environment["PYTHONNOUSERSITE"] = "1"
     environment["PYTHONUNBUFFERED"] = "1"
+    environment["FORGE_CLIPBOARD_DISABLED"] = "1"
     if android:
         for variable in (
             "OPENBLAS_NUM_THREADS",
