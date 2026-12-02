@@ -75,7 +75,11 @@ def collect(repo: str, run_id: int) -> tuple[dict[str, Any], list[dict[str, Any]
         ]
         try:
             try:
-                raw = gh("api", f"repos/{repo}/actions/jobs/{job['databaseId']}/logs")
+                raw = gh(
+                    "api",
+                    f"repos/{repo}/actions/jobs/{job['databaseId']}/logs",
+                    "--allow-escape-sequences",
+                )
             except (OSError, subprocess.SubprocessError):
                 raw = gh(
                     "run",
@@ -87,8 +91,14 @@ def collect(repo: str, run_id: int) -> tuple[dict[str, Any], list[dict[str, Any]
                     str(job["databaseId"]),
                     "--log-failed",
                 )
-                raw = "\n".join(line.split("\t")[-1] for line in raw.splitlines())
+                raw = "\n".join(line.split("\t", 2)[-1] for line in raw.splitlines())
             lines = [sanitize(TIMESTAMP.sub("", line)) for line in raw.splitlines()]
+            lines = [
+                line
+                for line in lines
+                if not re.search(r"\bPASSED\s+\[\s*\d+%\]", line)
+                and not line.startswith(("[command]", "##[group]", "##[endgroup]"))
+            ]
             lifecycle = [
                 line
                 for line in lines
