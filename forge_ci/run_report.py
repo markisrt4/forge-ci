@@ -39,6 +39,34 @@ def gh(*args: str) -> str:
     return subprocess.check_output(["gh", *args], text=True, timeout=120)
 
 
+def failed_diagnostics(raw: str) -> list[str]:
+    """Extract errors and context preceding runner failure annotations."""
+    lines = []
+    for raw_line in raw.splitlines():
+        line = sanitize(TIMESTAMP.sub("", raw_line))
+        if (
+            not line.strip()
+            or line.startswith(("[command]", "##[group]", "##[endgroup]"))
+            or re.search(r"\bPASSED\s+\[\s*\d+%\]", line)
+            or re.search(r'\becho\s+["\x27].*::error::', line)
+        ):
+            continue
+        lines.append(line)
+    indices: set[int] = set()
+    for index, line in enumerate(lines):
+        if line.startswith("##[error]Process completed with exit code"):
+            indices.update(range(max(0, index - 20), index + 1))
+        elif re.search(
+            r"(?i)error:|warning:|^FAILED |^E\s+|invalid-syntax|"
+            r"##\[error\]|traceback|assertionerror|would reformat",
+            line,
+        ):
+            indices.add(index)
+    if not indices:
+        return lines[-40:] or ["No failed-step log content available"]
+    return [lines[index] for index in sorted(indices)][-200:]
+
+
 def collect(repo: str, run_id: int) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Collect job conclusions and failed-step log excerpts."""
     run = json.loads(
@@ -76,12 +104,6 @@ def collect(repo: str, run_id: int) -> tuple[dict[str, Any], list[dict[str, Any]
         try:
             try:
                 raw = gh(
-                    "api",
-                    f"repos/{repo}/actions/jobs/{job['databaseId']}/logs",
-                    "--allow-escape-sequences",
-                )
-            except (OSError, subprocess.SubprocessError):
-                raw = gh(
                     "run",
                     "view",
                     str(run_id),
@@ -92,36 +114,13 @@ def collect(repo: str, run_id: int) -> tuple[dict[str, Any], list[dict[str, Any]
                     "--log-failed",
                 )
                 raw = "\n".join(line.split("\t", 2)[-1] for line in raw.splitlines())
-            lines = [sanitize(TIMESTAMP.sub("", line)) for line in raw.splitlines()]
-            lines = [
-                line
-                for line in lines
-                if not re.search(r"\bPASSED\s+\[\s*\d+%\]", line)
-                and not line.startswith(("[command]", "##[group]", "##[endgroup]"))
-            ]
-            lifecycle = [
-                line
-                for line in lines
-                if line.startswith(("##[notice]Lifecycle:", "##[error]Lifecycle:"))
-            ]
-            selected = [
-                line
-                for line in lines
-                if re.search(
-                    r"(?i)error:|warning:|^FAILED |^E\s+|invalid-syntax|"
-                    r"##\[error\]|traceback|assertionerror|would reformat",
-                    line,
+            except (OSError, subprocess.SubprocessError):
+                raw = gh(
+                    "api",
+                    f"repos/{repo}/actions/jobs/{job['databaseId']}/logs",
+                    "--allow-escape-sequences",
                 )
-            ]
-            if lifecycle:
-                selected = lifecycle + selected
-            elif not selected:
-                selected = [
-                    line
-                    for line in lines
-                    if not line.startswith(("[command]", "##[group]", "##[endgroup]"))
-                    and "Post job cleanup" not in line
-                ][-40:]
+            selected = failed_diagnostics(raw)
         except (OSError, subprocess.SubprocessError):
             selected = ["Failed-job logs unavailable"]
         for line in [
