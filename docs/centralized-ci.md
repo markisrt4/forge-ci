@@ -112,3 +112,23 @@ and [runner coordination](../infrastructure/deployment/runner-coordination.md)
 documentation for an established installation. Keep the worker and runner
 coordination pilots disabled unless you are conducting a separately authorized
 pilot.
+
+## Enroll consumers in a release rollout
+
+Add a `release` table to a repository entry in the trusted registry to opt in
+to version-pin synchronization and full consumer validation. For example:
+
+```toml
+release = { branch = "main", pins = "installer" }
+```
+
+Choose the consumer's default branch. The `installer` layout updates the
+consumer bootstrap pin. The `application` layout also updates its quality
+gate and matching regression test. Release enrollment is independent of
+webhook activation. The central action pin is synchronized separately.
+
+Configure `FORGE_RELEASE_TOKEN` for the GitHub API calls and configure
+`FORGE_RELEASE_SSH_KEY` and `FORGE_RELEASE_SSH_KNOWN_HOSTS` for Git transport.
+The SSH identity needs write access to the central repository and enrolled
+consumers. The workflow checks that the SSH transport can read the enrolled
+branches before creating release artifacts.

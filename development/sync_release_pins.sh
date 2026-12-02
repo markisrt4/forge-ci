@@ -7,38 +7,42 @@ version=$1
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
-gh auth setup-git
-for repo in forge-ci OpenRoadCode libSDRForge libNetworkForge libMusicForge; do
-    branch=main
-    [[ "$repo" != OpenRoadCode ]] || branch=master
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
+central=${GITHUB_REPOSITORY:?Set GITHUB_REPOSITORY to the central owner/repository}
+[[ "$central" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]]
+[[ "$central" == "$FORGE_CI_OWNER/"* ]]
+targets=$(python3 -I "$root/forge_ci/registry.py" "${FORGE_CI_REGISTRY:-$root/repositories.toml}" "$FORGE_CI_OWNER")
+rows=$(printf '%s\t%s\tengine\n' "${central#*/}" "${FORGE_CI_CENTRAL_BRANCH:-main}")
+[[ -z "$targets" ]] || rows+=$'\n'"$targets"
+while IFS=$'\t' read -r repo branch layout; do
+    git check-ref-format "refs/heads/$branch"
     full="$FORGE_CI_OWNER/$repo"
     test "$(gh api "repos/$full" --jq .default_branch)" = "$branch"
-    git clone --quiet --depth 1 --branch "$branch" "https://github.com/$full.git" "$work/$repo"
+    git clone --quiet --depth 1 --branch "$branch" "git@github.com:$full.git" "$work/$repo"
     (
         cd "$work/$repo"
         original=$(git rev-parse HEAD)
-        python3 -I - "$repo" "$version" <<'PY'
+        python3 -I - "$layout" "$version" <<'PY'
 import re
 import sys
 from pathlib import Path
 
-repo, version = sys.argv[1:]
+layout, version = sys.argv[1:]
 registry = {
-    "forge-ci": [
+    "engine": [
         (".github/actions/provision-quality/action.yml", r"(?<=version=)\d+\.\d+\.\d+"),
         (".github/actions/provision-quality/action.yml", r'(?<= == ")\d+\.\d+\.\d+'),
     ],
-    "OpenRoadCode": [
+    "application": [
         ("scripts/install_forge_ci.sh", r"(?<=version=)\d+\.\d+\.\d+"),
         ("ci/quality_gate.py", r'(?<=installed != ")\d+\.\d+\.\d+'),
         ("ci/unit_test/test_quality_gate.py", r'(?<=commands = \[\]\n    monkeypatch.setattr\(quality_gate, "version", lambda name: ")\d+\.\d+\.\d+'),
     ],
 }
-for library in ("libSDRForge", "libNetworkForge", "libMusicForge"):
-    registry[library] = [
-        ("scripts/install_forge_ci.sh", r"(?<=version=)\d+\.\d+\.\d+"),
-    ]
-entries = registry[repo]
+registry["installer"] = [
+    ("scripts/install_forge_ci.sh", r"(?<=version=)\d+\.\d+\.\d+"),
+]
+entries = registry[layout]
 for name, pattern in entries:
     path = Path(name)
     if path.resolve() != Path.cwd() / path or not path.is_file():
@@ -61,6 +65,6 @@ PY
             test "$(gh api "repos/$full/commits/$branch" --jq .sha)" = "$original"
             git -c core.hooksPath=/dev/null push origin "HEAD:refs/heads/$branch"
         fi
-        printf '%s: %s (%s)\n' "$repo" "$version" "$(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+        printf '%s: %s (%s)\n' "$repo" "$version" "$(git rev-parse HEAD)" >> "${GITHUB_STEP_SUMMARY:-/dev/stdout}"
     )
-done
+done <<< "$rows"

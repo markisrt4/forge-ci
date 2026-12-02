@@ -49,11 +49,25 @@ jobs:
       - name: Check distribution credentials
         env:
           GH_TOKEN: ${{ secrets.FORGE_RELEASE_TOKEN }}
+          DIST_REPOSITORY: ${{ vars.FORGE_CI_DIST_REPOSITORY }}
         run: |
+          set -euo pipefail
           test -n "$GH_TOKEN"
-          for repo in forge-ci forge-ci-dist OpenRoadCode libSDRForge libNetworkForge libMusicForge; do
-            gh api "repos/$GITHUB_REPOSITORY_OWNER/$repo" --jq '.permissions.push' | grep -x true
+          [[ "$DIST_REPOSITORY" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$ ]]
+          targets=$(python3 -I forge_ci/registry.py repositories.toml "$GITHUB_REPOSITORY_OWNER")
+          for full in "$GITHUB_REPOSITORY" "$DIST_REPOSITORY"; do
+            gh api "repos/$full" --jq '.permissions.push' | grep -x true
           done
+          if [[ -n "$targets" ]]; then
+            while IFS=$'\t' read -r repo _; do
+              gh api "repos/$GITHUB_REPOSITORY_OWNER/$repo" --jq '.permissions.push' | grep -x true
+            done <<< "$targets"
+          fi
+      - name: Check release SSH transport
+        env:
+          FORGE_RELEASE_SSH_KEY: ${{ secrets.FORGE_RELEASE_SSH_KEY }}
+          FORGE_RELEASE_SSH_KNOWN_HOSTS: ${{ secrets.FORGE_RELEASE_SSH_KNOWN_HOSTS }}
+        run: bash development/configure_release_ssh.sh
       - name: Publish verified release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -115,6 +129,7 @@ jobs:
 
       - name: Synchronize registered version pins
         env:
+          FORGE_CI_OWNER: ${{ github.repository_owner }}
           GH_TOKEN: ${{ secrets.FORGE_RELEASE_TOKEN }}
         run: |
           set -euo pipefail
@@ -126,32 +141,5 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.FORGE_RELEASE_TOKEN }}
           GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          failed=0
-          for repo in OpenRoadCode libSDRForge libNetworkForge libMusicForge; do
-            branch=main
-            [[ "$repo" != OpenRoadCode ]] || branch=master
-            sha=$(gh api "repos/$GITHUB_REPOSITORY_OWNER/$repo/commits/$branch" --jq .sha)
-            request="release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$repo"
-            gh workflow run ruff-quality.yml --ref main \
-              -f repository="$repo" -f branch="$branch" -f expected_sha="$sha" \
-              -f request_id="$request" -f apply=false -f full_gate=true -f report_status=true
-            id=
-            for attempt in {1..40}; do
-              id=$(gh run list --workflow ruff-quality.yml --limit 100 --json databaseId,displayTitle \
-                --jq ".[] | select(.displayTitle | endswith(\"$request\")) | .databaseId")
-              [[ -z "$id" ]] || break
-              sleep 3
-            done
-            if [[ -z "$id" ]]; then
-              echo "$repo: validation run not found" >> "$GITHUB_STEP_SUMMARY"
-              failed=1
-            elif gh run watch "$id" --exit-status; then
-              echo "$repo: validation $id passed" >> "$GITHUB_STEP_SUMMARY"
-            else
-              echo "$repo: validation $id failed" >> "$GITHUB_STEP_SUMMARY"
-              failed=1
-            fi
-          done
-          exit "$failed"
+          FORGE_CI_OWNER: ${{ github.repository_owner }}
+        run: bash development/validate_release_consumers.sh

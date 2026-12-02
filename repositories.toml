@@ -4,18 +4,22 @@ schema_version = 1
 adapter = "python"
 enabled = true
 branches = ["feature/noaa-rf-weather-provider"]
+release = { branch = "main", pins = "installer" }
 
 [repositories.libMusicForge]
 adapter = "python"
 enabled = false
+release = { branch = "main", pins = "installer" }
 
 [repositories.libNetworkForge]
 adapter = "python"
 enabled = false
+release = { branch = "main", pins = "installer" }
 
 [repositories.OpenRoadCode]
 adapter = "python"
 enabled = false
+release = { branch = "master", pins = "application" }
 
 [repositories.openroadcode-android-bridge]
 adapter = "android"

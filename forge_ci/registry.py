@@ -5,8 +5,7 @@ import tomllib
 from pathlib import Path
 
 
-def permits(path: Path, repository: str, branch: str) -> bool:
-    """Return whether a repository and explicitly enabled branch are enabled."""
+def _repositories(path: Path) -> dict[str, object]:
     with path.open("rb") as stream:
         config = tomllib.load(stream)
     if type(config.get("schema_version")) is not int or config["schema_version"] != 1:
@@ -14,6 +13,12 @@ def permits(path: Path, repository: str, branch: str) -> bool:
     repositories = config.get("repositories")
     if not isinstance(repositories, dict):
         raise TypeError("Invalid repository registry")
+    return repositories
+
+
+def permits(path: Path, repository: str, branch: str) -> bool:
+    """Return whether a repository and explicitly enabled branch are enabled."""
+    repositories = _repositories(path)
     entry = repositories.get(repository)
     if not isinstance(entry, dict) or entry.get("enabled") is not True:
         return False
@@ -38,3 +43,46 @@ def valid_repository(repository: str) -> bool:
         and re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", name) is not None
         and name not in {".", ".."}
     )
+
+
+def release_targets(path: Path, owner: str) -> list[tuple[str, str, str]]:
+    """Return explicitly enrolled release targets and their pin layouts."""
+    targets = []
+    for repository, entry in _repositories(path).items():
+        if not isinstance(entry, dict):
+            raise TypeError("Invalid repository registry entry")
+        if "release" not in entry:
+            continue
+        release = entry["release"]
+        if not isinstance(release, dict) or release.keys() != {"branch", "pins"}:
+            raise ValueError("Release enrollment requires branch and pins")
+        branch, pins = release["branch"], release["pins"]
+        if (
+            not valid_repository(f"{owner}/{repository}")
+            or not isinstance(branch, str)
+            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_./-]*", branch)
+            or ".." in branch
+            or "//" in branch
+            or branch.endswith(("/", "."))
+            or any(
+                part.startswith(".") or part.endswith(".lock")
+                for part in branch.split("/")
+            )
+            or pins not in ("installer", "application")
+        ):
+            raise ValueError("Invalid release enrollment")
+        targets.append((repository, branch, pins))
+    return targets
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(
+        description="List trusted repository release targets"
+    )
+    parser.add_argument("registry", type=Path)
+    parser.add_argument("owner")
+    args = parser.parse_args()
+    for target in release_targets(args.registry, args.owner):
+        print("\t".join(target))
