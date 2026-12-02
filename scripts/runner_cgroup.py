@@ -19,3 +19,11 @@ def workload_empty(group: Path) -> bool:
         return values == [["0"]]
     except OSError:
         return False
+
+
+def create_job_group(parent: Path, worker: int) -> Path:
+    """! @brief Move a worker into a fresh sibling of the listener subgroup."""
+    group = parent / f"forge-job-{worker}"
+    group.mkdir()
+    (group / "cgroup.procs").write_text(str(worker))
+    return group
