@@ -15,7 +15,7 @@ import pytest
 from webhook import agent_dispatch
 
 ROOT = Path(__file__).resolve().parents[1]
-REPO = "markisrt4/libSDRForge"
+REPO = "markisrt4/OpenRoadCode"
 BRANCH = "feature/noaa-rf-weather-provider"
 SHA = "a" * 40
 TOKEN = "a" * 43
@@ -36,7 +36,9 @@ def service(tmp_path, monkeypatch):
         )
         server.db = db
         server.registry = ROOT / "repositories.toml"
-        server.grants = {hashlib.sha256(TOKEN.encode()).hexdigest(): [REPO]}
+        server.grants = {
+            hashlib.sha256(TOKEN.encode()).hexdigest(): [REPO, "markisrt4/libSDRForge"]
+        }
         server.mint_token = Mock(return_value="app-token")
         thread = threading.Thread(target=server.serve_forever)
         thread.start()
@@ -87,7 +89,7 @@ def test_returns_github_receipt_once(service):
     request_id = payload["inputs"].pop("request_id")
     assert request_id
     assert payload["inputs"] == {
-        "repository": "libSDRForge",
+        "repository": "OpenRoadCode",
         "branch": BRANCH,
         "expected_sha": SHA,
         "agent_dispatch": "true",
@@ -101,7 +103,8 @@ def test_rejects_unauthorized_or_unpinned_requests(service):
     """Caller credentials, repository enablement and a full SHA are mandatory."""
     submit, post, mint = service
     assert submit(token="b" * 43)[0] == 401
-    assert submit(repository="markisrt4/OpenRoadCode")[0] == 403
+    assert submit(repository="markisrt4/libSDRForge")[0] == 403
+    assert submit(branch="feature/native-adsb-map")[0] == 403
     assert submit(branch="main")[0] == 403
     assert submit(sha="a" * 12)[0] == 400
     assert submit(apply=True)[0] == 400
@@ -127,7 +130,7 @@ def test_retry_recovers_ambiguous_receipt(service):
     post.side_effect = TimeoutError
     status, data = submit()
     assert status == 503
-    title = f"Forge CI / libSDRForge / {BRANCH} / {SHA} / {data['request_id']}"
+    title = f"Forge CI / OpenRoadCode / {BRANCH} / {SHA} / {data['request_id']}"
     post.side_effect = None
     post.return_value = {
         "workflow_runs": [

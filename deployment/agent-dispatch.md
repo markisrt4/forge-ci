@@ -34,10 +34,11 @@ request body limit and keep credentials out of proxy logs.
 GitHub grants Actions write at repository scope. The proxy fixes the workflow,
 ref and validation mode. The workflow verifies the App actor and registry and
 keeps the agent path away from correction publication and commit-status writes.
-Enable only trusted consumer branches and set `agent_validation = true` for
-repositories that opt in. Initially the registry permits
-`markisrt4/libSDRForge` on `feature/noaa-rf-weather-provider`, subject to a
-matching agent grant.
+List exact trusted branches in `agent_branches` for each repository that opts
+in to agent validation. The pilot registry permits
+`markisrt4/OpenRoadCode` on `feature/noaa-rf-weather-provider`, subject to a
+matching agent grant. The requested commit must contain a valid
+`forge-ci.toml` describing its validation pipeline.
 
 ## Dispatch and retrieve
 
@@ -48,7 +49,7 @@ in `FORGE_DISPATCH_URL` and the agent credential in `FORGE_AGENT_TOKEN`, run:
 ```sh
 printf 'Authorization: Bearer %s\n' "$FORGE_AGENT_TOKEN" |
   curl --silent --show-error --fail-with-body --header @- \
-    --json '{"repository":"markisrt4/libSDRForge","branch":"feature/noaa-rf-weather-provider","sha":"REPLACE_WITH_FULL_PUSHED_SHA"}' \
+    --json '{"repository":"markisrt4/OpenRoadCode","branch":"feature/noaa-rf-weather-provider","sha":"REPLACE_WITH_FULL_PUSHED_SHA"}' \
     "$FORGE_DISPATCH_URL/v1/validation-runs"
 ```
 

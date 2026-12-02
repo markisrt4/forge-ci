@@ -14,9 +14,16 @@ def permits(path: Path, repository: str, branch: str, *, agent: bool = False) ->
     if not isinstance(repositories, dict):
         raise TypeError("Invalid repository registry")
     entry = repositories.get(repository)
-    if not isinstance(entry, dict) or entry.get("enabled") is not True:
+    if not isinstance(entry, dict):
         return False
-    if agent and entry.get("agent_validation") is not True:
+    if agent:
+        branches = entry.get("agent_branches", [])
+        if not isinstance(branches, list) or not all(
+            isinstance(item, str) for item in branches
+        ):
+            raise ValueError("Agent validation requires explicit branches")
+        return branch in branches
+    if entry.get("enabled") is not True:
         return False
     branches = entry.get("branches")
     if not isinstance(branches, list) or not all(

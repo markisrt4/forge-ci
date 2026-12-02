@@ -3,7 +3,6 @@ schema_version = 1
 [repositories.libSDRForge]
 adapter = "python"
 enabled = true
-agent_validation = true
 branches = ["feature/noaa-rf-weather-provider"]
 
 [repositories.libMusicForge]
@@ -17,6 +16,7 @@ enabled = false
 [repositories.OpenRoadCode]
 adapter = "python"
 enabled = false
+agent_branches = ["feature/noaa-rf-weather-provider"]
 
 [repositories.openroadcode-android-bridge]
 adapter = "android"
