@@ -20,3 +20,7 @@ Drain and stop the runner, worker and webhook and prevent manual provisioning.
 Run `FORGE_OFFLINE_MAINTENANCE=confirmed bash scripts/deploy_vps_runner_pilot.sh RUNNER_UNIT` with the actual existing runner unit. The installer preserves the service conflict and refuses existing job-start hooks. It does not start services or migrate the independent worker. Review the runner installation's .env file for existing hooks before running the installer. Restore the runner and webhook only for pilot testing. To roll back, stop the runner and remove the installed forge-coordination.conf drop-in, reload systemd and restore the prior services.
 
 Do not enable simultaneous services based on this pilot. A host-level durable ownership mechanism and orphan cleanup verification are still required.
+
+## Supported conservative operating mode
+
+Until simultaneous operation is certified, keep the systemd conflict. Worker deployment refuses to implicitly stop an active conflicting runner. Use FORGE_INSTALL_ONLY=1 to install without starting the worker (drain the worker first). For an explicit handoff, drain and stop both engines, prevent new submissions and provisioning, then run FORGE_OFFLINE_MAINTENANCE=confirmed bash scripts/switch_vps_engine.sh RUNNER_UNIT runner (or independent). The handoff checks both locks and running containers. The administrator must maintain the offline window until startup completes. This is not automatic scheduling or a guarantee of simultaneous availability.
