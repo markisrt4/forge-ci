@@ -46,9 +46,10 @@ def test_workload_lock_contention(tmp_path: Path) -> None:
     source = Path(__file__).resolve().parents[1] / "scripts/vps_storage_lock.sh"
     lock = tmp_path / "workload.lock"
     lock.touch()
+    (tmp_path / "admission").mkdir()
     helper = tmp_path / "helper.sh"
     helper.write_text(
-        source.read_text().replace("/var/lib/forge-ci-locks/workload.lock", str(lock))
+        source.read_text().replace("/var/lib/forge-ci-locks", str(tmp_path))
     )
     result = subprocess.run(
         [
