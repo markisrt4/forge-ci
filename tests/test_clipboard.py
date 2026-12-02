@@ -196,3 +196,20 @@ def test_verified_copy_refuses_unconfirmed_osc52() -> None:
     ):
         assert not copy(b"log", verify=True)
         terminal.assert_not_called()
+
+
+def test_readback_capability_probe() -> None:
+    with patch("forge_ci.clipboard.socket.socket") as factory:
+        client = factory.return_value.__enter__.return_value
+        client.recv.side_effect = [b"1", b"V"]
+        assert relay(b"", "/relay.sock", verify=True)
+        client.sendall.assert_called_once_with(b"")
+
+
+def test_verified_large_payload_preserves_bytes() -> None:
+    payload = b"0123456789abcdef\n" * 4096
+    with patch("forge_ci.clipboard.socket.socket") as factory:
+        client = factory.return_value.__enter__.return_value
+        client.recv.side_effect = [b"1", b"V"]
+        assert relay(payload, "/relay.sock", verify=True)
+        client.sendall.assert_called_once_with(payload)
