@@ -204,11 +204,7 @@ def main() -> int:
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     root = args.repo.resolve()
-    if (
-        args.part == "python"
-        and args.engine is not None
-        and args.repository is not None
-    ):
+    if args.part == "python" and args.engine is not None and args.repository is not None:
         with (root / "forge-ci.toml").open("rb") as stream:
             config = tomllib.load(stream)
         if config.get("profile") == "application":
@@ -218,15 +214,19 @@ def main() -> int:
             subprocess.run(["bash", str(script)], cwd=root, check=True, timeout=600)
             interpreter = root / ".venv-quality/bin/python"
             if not interpreter.is_file():
-                raise ValueError("Application setup did not create its quality environment")
+                raise ValueError(
+                    "Application setup did not create its quality environment"
+                )
             return subprocess.run(
                 [
                     str(interpreter),
                     "-I",
                     "-c",
-                    "import sys; sys.path.insert(0, sys.argv.pop(1)); "
-                    "from forge_ci.native_container import main; "
-                    "raise SystemExit(main())",
+                    (
+                        "import sys; sys.path.insert(0, sys.argv.pop(1)); "
+                        "from forge_ci.native_container import main; "
+                        "raise SystemExit(main())"
+                    ),
                     str(args.engine.resolve()),
                     "python",
                     "--repo",
