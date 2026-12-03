@@ -57,10 +57,12 @@ def main() -> None:
                 *probe,
                 "sh",
                 "-ec",
-                "test ! -w /workspace/native; test ! -w /engine; "
-                "touch /workspace/build/forge-ci/probe; "
-                "test ! -e /var/run/docker.sock; "
-                "test ! -e /run/podman/podman.sock",
+                (
+                    "test ! -w /workspace/native; test ! -w /engine; "
+                    "touch /workspace/build/forge-ci/probe; "
+                    "test ! -e /var/run/docker.sock; "
+                    "test ! -e /run/podman/podman.sock"
+                ),
             ],
             check=True,
             timeout=30,
