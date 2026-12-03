@@ -122,9 +122,7 @@ def test_nested_source_directory(tmp_path: Path) -> None:
         assert build(tmp_path, {"source_directory": "apps/native"}) == 0
         configure = run.call_args_list[0].args[0]
         assert configure[configure.index("-S") + 1] == str(source)
-        assert configure[configure.index("-B") + 1] == str(
-            tmp_path / "build/forge-ci"
-        )
+        assert configure[configure.index("-B") + 1] == str(tmp_path / "build/forge-ci")
 
 
 def test_build_directory_cannot_contain_source(tmp_path: Path) -> None:

@@ -58,7 +58,8 @@ def container_command(
             raise ValueError("Unsafe mount path")
     destination = Path("/workspace") / target.relative_to(root)
     identity = (
-        ["--userns=keep-id"] if runtime == "podman"
+        ["--userns=keep-id"]
+        if runtime == "podman"
         else ["--user", f"{os.getuid()}:{os.getgid()}"]
     )
     return [
