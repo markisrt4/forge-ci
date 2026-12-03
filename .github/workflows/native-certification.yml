@@ -1,0 +1,42 @@
+name: Native OCI certification
+on:
+  push:
+    branches: ['feature/**']
+    paths:
+      - 'forge_ci/native*.py'
+      - 'development/containers/native/**'
+      - '.github/workflows/native-certification.yml'
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  certify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: [docker, podman]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install rootless runtime
+        if: matrix.runtime == 'podman'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y podman uidmap
+      - name: Build and certify native image
+        env:
+          RUNTIME: ${{ matrix.runtime }}
+        run: |
+          set -euo pipefail
+          "$RUNTIME" build -f development/containers/native/Containerfile -t localhost/forge-native-certification:local .
+          PYTHONPATH="$GITHUB_WORKSPACE" python3 development/containers/native/certify.py "$RUNTIME" "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: native-certification-${{ matrix.runtime }}
+          path: ${{ runner.temp }}/forge-native-certification/output/**/forge-ci-tests.xml
+          if-no-files-found: error
