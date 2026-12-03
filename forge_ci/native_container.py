@@ -22,7 +22,7 @@ def execution_policy(registry: Path, repository: str) -> tuple[str, str]:
     entry = repository_entry(registry, repository)
     policy = entry.get("native_execution", {"runtime": "host"})
     if not isinstance(policy, dict):
-        raise ValueError("Invalid native execution policy")
+        raise TypeError("Invalid native execution policy")
     runtime = policy.get("runtime")
     if runtime == "host" and policy.keys() == {"runtime"}:
         return "host", ""
