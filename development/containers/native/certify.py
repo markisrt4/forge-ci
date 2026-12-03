@@ -2,11 +2,44 @@
 
 from __future__ import annotations
 
+import os
+import signal
 import subprocess
 import sys
 from pathlib import Path
+from threading import Thread
+from time import monotonic, sleep
 
 from forge_ci.native_container import container_command, execute_container
+
+
+def certify_cancellation(runtime: str, name: str, probe: list[str]) -> None:
+    """Interrupt a running container and require verified removal."""
+    def interrupt() -> None:
+        deadline = monotonic() + 20
+        while monotonic() < deadline:
+            result = subprocess.run(
+                [runtime, "inspect", "--format", "{{.State.Running}}", name],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=5,
+            )
+            if result.returncode == 0 and result.stdout.strip() == "true":
+                os.kill(os.getpid(), signal.SIGTERM)
+                return
+            sleep(0.1)
+
+    worker = Thread(target=interrupt)
+    worker.start()
+    try:
+        execute_container([*probe, "sleep", "60"], runtime, name, timeout=30)
+    except KeyboardInterrupt:
+        pass
+    else:
+        raise RuntimeError("Container cancellation was not observed")
+    finally:
+        worker.join()
 
 
 def main() -> None:
@@ -75,6 +108,7 @@ def main() -> None:
             pass
         else:
             raise RuntimeError("Container timeout was not enforced")
+        certify_cancellation(runtime, name, probe)
     finally:
         subprocess.run([runtime, "rm", "-f", name], check=False, timeout=30)
 

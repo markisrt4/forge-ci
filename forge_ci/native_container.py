@@ -216,6 +216,26 @@ def main() -> int:
                 args.engine.resolve() / "repositories.toml", args.repository, root
             )
             subprocess.run(["bash", str(script)], cwd=root, check=True, timeout=600)
+            interpreter = root / ".venv-quality/bin/python"
+            if not interpreter.is_file():
+                raise ValueError("Application setup did not create its quality environment")
+            return subprocess.run(
+                [
+                    str(interpreter),
+                    "-I",
+                    "-c",
+                    "import sys; sys.path.insert(0, sys.argv.pop(1)); "
+                    "from forge_ci.native_container import main; "
+                    "raise SystemExit(main())",
+                    str(args.engine.resolve()),
+                    "python",
+                    "--repo",
+                    str(root),
+                ],
+                cwd=root,
+                check=False,
+                timeout=1200,
+            ).returncode
     if args.part != "hosted":
         return validate_part(root, args.part)
     if args.engine is None or args.repository is None or args.output is None:

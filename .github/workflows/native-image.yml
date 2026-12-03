@@ -40,6 +40,8 @@ jobs:
           trap 'docker logout ghcr.io' EXIT
           docker push "$image:$GITHUB_SHA"
           digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$image:$GITHUB_SHA")
+          [[ "$digest" == "$image"@sha256:* ]]
+          [[ "${digest##*@sha256:}" =~ ^[0-9a-f]{64}$ ]]
           expected=$(docker image inspect --format '{{.Id}}' "$image:$GITHUB_SHA")
           docker image rm "$image:$GITHUB_SHA" localhost/forge-native-certification:local
           docker pull "$digest"
