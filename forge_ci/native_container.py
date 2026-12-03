@@ -204,7 +204,11 @@ def main() -> int:
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     root = args.repo.resolve()
-    if args.part == "python" and args.engine is not None and args.repository is not None:
+    if (
+        args.part == "python"
+        and args.engine is not None
+        and args.repository is not None
+    ):
         with (root / "forge-ci.toml").open("rb") as stream:
             config = tomllib.load(stream)
         if config.get("profile") == "application":

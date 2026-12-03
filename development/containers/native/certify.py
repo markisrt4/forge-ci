@@ -15,6 +15,7 @@ from forge_ci.native_container import container_command, execute_container
 
 def certify_cancellation(runtime: str, name: str, probe: list[str]) -> None:
     """Interrupt a running container and require verified removal."""
+
     def interrupt() -> None:
         deadline = monotonic() + 20
         while monotonic() < deadline:
