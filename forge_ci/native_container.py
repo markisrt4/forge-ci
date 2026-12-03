@@ -104,6 +104,24 @@ def container_command(
     ]
 
 
+def application_setup(registry: Path, repository: str, root: Path) -> Path:
+    """Resolve an explicitly approved application provisioning script."""
+    entry = repository_entry(registry, repository)
+    name = entry.get("python_setup")
+    if not isinstance(name, str) or not re.fullmatch(
+        r"[A-Za-z0-9_-]+(?:/[A-Za-z0-9_.-]+)*\.sh", name
+    ):
+        raise ValueError("Application requires a trusted Python setup script")
+    script = root / name
+    if (
+        script.resolve() != script
+        or not script.is_relative_to(root)
+        or not script.is_file()
+    ):
+        raise ValueError("Invalid application provisioning script")
+    return script
+
+
 def validate_part(root: Path, part: str) -> int:
     """Run one language gate without recursively invoking mixed validation."""
     from forge_ci.cli import main
@@ -186,6 +204,18 @@ def main() -> int:
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     root = args.repo.resolve()
+    if (
+        args.part == "python"
+        and args.engine is not None
+        and args.repository is not None
+    ):
+        with (root / "forge-ci.toml").open("rb") as stream:
+            config = tomllib.load(stream)
+        if config.get("profile") == "application":
+            script = application_setup(
+                args.engine.resolve() / "repositories.toml", args.repository, root
+            )
+            subprocess.run(["bash", str(script)], cwd=root, check=True, timeout=600)
     if args.part != "hosted":
         return validate_part(root, args.part)
     if args.engine is None or args.repository is None or args.output is None:
