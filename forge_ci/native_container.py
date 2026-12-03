@@ -133,6 +133,32 @@ def validate_part(root: Path, part: str) -> int:
         sys.argv = previous
 
 
+def execute_container(
+    command: list[str], runtime: str, name: str, *, timeout: int = 1500
+) -> int:
+    """Execute a container and verify its removal on every exit path."""
+    previous = signal.getsignal(signal.SIGTERM)
+
+    def interrupt(_signum: int, _frame: object) -> None:
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGTERM, interrupt)
+    try:
+        return subprocess.run(command, check=False, timeout=timeout).returncode
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+        subprocess.run([runtime, "rm", "-f", name], check=False, timeout=30)
+        remaining = subprocess.run(
+            [runtime, "ps", "-a", "--filter", f"name={name}", "--format", "{{.Names}}"],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        if name in remaining.stdout.splitlines():
+            raise RuntimeError("Native container cleanup failed")
+
+
 def run_container(
     root: Path, engine: Path, output: Path, runtime: str, image: str
 ) -> int:
@@ -147,23 +173,7 @@ def run_container(
     name = f"forge-native-{uuid.uuid4().hex}"
     command = container_command(runtime, image, root, engine, output, target, name)
     subprocess.run([runtime, "pull", image], check=True, timeout=300)
-    previous = signal.getsignal(signal.SIGTERM)
-
-    def interrupt(_signum: int, _frame: object) -> None:
-        raise KeyboardInterrupt
-
-    signal.signal(signal.SIGTERM, interrupt)
-    try:
-        return subprocess.run(command, check=False, timeout=1500).returncode
-    finally:
-        signal.signal(signal.SIGTERM, previous)
-        subprocess.run(
-            [runtime, "rm", "-f", name],
-            check=False,
-            timeout=30,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
+    return execute_container(command, runtime, name)
 
 
 def main() -> int:

@@ -34,6 +34,20 @@ jobs:
           set -euo pipefail
           "$RUNTIME" build -f development/containers/native/Containerfile -t localhost/forge-native-certification:local .
           PYTHONPATH="$GITHUB_WORKSPACE" python3 development/containers/native/certify.py "$RUNTIME" "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
+      - name: Export exact certified Docker image
+        if: matrix.runtime == 'docker'
+        run: |
+          docker save localhost/forge-native-certification:local -o "$RUNNER_TEMP/native-image.tar"
+          cd "$RUNNER_TEMP"
+          sha256sum native-image.tar > native-image.sha256
+      - uses: actions/upload-artifact@v7
+        if: matrix.runtime == 'docker'
+        with:
+          name: certified-native-image
+          path: |
+            ${{ runner.temp }}/native-image.tar
+            ${{ runner.temp }}/native-image.sha256
+          if-no-files-found: error
       - uses: actions/upload-artifact@v7
         if: always()
         with:

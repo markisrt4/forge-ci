@@ -18,12 +18,18 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Build and smoke test
+      - uses: actions/download-artifact@v8
+        with:
+          name: certified-native-image
+          path: ${{ runner.temp }}/certified-image
+      - name: Load certified image
         run: |
           set -euo pipefail
+          cd "$RUNNER_TEMP/certified-image"
+          sha256sum -c native-image.sha256
+          docker load -i native-image.tar
           image="ghcr.io/${GITHUB_REPOSITORY,,}-native"
-          docker build -f development/containers/native/Containerfile -t "$image:$GITHUB_SHA" .
-          docker run --rm --network none "$image:$GITHUB_SHA" sh -ec 'gcc --version; clang --version; clang-format --version; clang-tidy --version; cmake --version; ctest --version; python3 --version'
+          docker tag localhost/forge-native-certification:local "$image:$GITHUB_SHA"
       - name: Publish certified toolchain image
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -33,4 +39,10 @@ jobs:
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           trap 'docker logout ghcr.io' EXIT
           docker push "$image:$GITHUB_SHA"
-          docker inspect --format '{{index .RepoDigests 0}}' "$image:$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$image:$GITHUB_SHA")
+          expected=$(docker image inspect --format '{{.Id}}' "$image:$GITHUB_SHA")
+          docker image rm "$image:$GITHUB_SHA" localhost/forge-native-certification:local
+          docker pull "$digest"
+          test "$(docker image inspect --format '{{.Id}}' "$digest")" = "$expected"
+          docker run --rm --network none "$digest" clang --version
+          printf '%s\n' "$digest" >> "$GITHUB_STEP_SUMMARY"

@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from forge_ci.native_container import container_command
+from forge_ci.native_container import container_command, execute_container
 
 
 def main() -> None:
@@ -46,7 +46,8 @@ def main() -> None:
     name = "forge-native-certification"
     command = container_command(runtime, image, root, engine, output, target, name)
     try:
-        subprocess.run(command, check=True, timeout=1200)
+        if execute_container(command, runtime, name, timeout=1200):
+            raise RuntimeError("Native validation failed")
         reports = list(output.rglob("forge-ci-tests.xml"))
         if len(reports) != 6:
             raise RuntimeError(f"Expected six native reports, found {len(reports)}")
@@ -64,6 +65,14 @@ def main() -> None:
             check=True,
             timeout=30,
         )
+        if execute_container([*probe, "sh", "-c", "exit 7"], runtime, name) != 7:
+            raise RuntimeError("Container failure status was lost")
+        try:
+            execute_container([*probe, "sleep", "60"], runtime, name, timeout=3)
+        except subprocess.TimeoutExpired:
+            pass
+        else:
+            raise RuntimeError("Container timeout was not enforced")
     finally:
         subprocess.run([runtime, "rm", "-f", name], check=False, timeout=30)
 
