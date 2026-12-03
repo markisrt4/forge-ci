@@ -1,6 +1,6 @@
 FROM ubuntu:24.04
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates git python3 python3-venv gcc g++ clang clang-format \
-    clang-tidy cmake make ninja-build pkg-config doxygen graphviz \
+    clang-tidy libclang-rt-18-dev cmake make ninja-build pkg-config doxygen graphviz \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /workspace
