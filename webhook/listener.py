@@ -62,6 +62,9 @@ class Handler(BaseHTTPRequestHandler):
                 or data.get("sender", {}).get("login") != "markisrt4"
             ):
                 return self.reply(204)
+            # Feature branches require an explicit validation request.
+            if ref != "refs/heads/" + data["repository"]["default_branch"]:
+                return self.reply(204)
             sha = data["after"]
             if not re.fullmatch(r"[0-9a-f]{40}", sha):
                 return self.reply(400)
