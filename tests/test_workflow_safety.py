@@ -123,6 +123,7 @@ def test_agent_authorization_checks_out_exact_ancestor(tmp_path):
         "GIT_CONFIG_COUNT": "1",
         "GIT_CONFIG_KEY_0": f"url.{source}.insteadOf",
         "GIT_CONFIG_VALUE_0": "https://github.com/markisrt4/OpenRoadCode.git",
+        "GITHUB_REPOSITORY_OWNER": "markisrt4",
         "TARGET_REPO": "OpenRoadCode",
         "TARGET_BRANCH": branch,
         "AGENT_DISPATCH": "true",

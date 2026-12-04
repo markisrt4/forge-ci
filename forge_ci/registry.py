@@ -26,9 +26,7 @@ def repository_entry(path: Path, repository: str) -> dict[str, object]:
     return entry
 
 
-def permits(
-    path: Path, repository: str, branch: str, *, agent: bool = False
-) -> bool:
+def permits(path: Path, repository: str, branch: str, *, agent: bool = False) -> bool:
     """Return whether a repository and explicitly enabled branch are enabled."""
     repositories = _repositories(path)
     entry = repositories.get(repository)
