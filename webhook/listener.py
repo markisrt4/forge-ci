@@ -71,6 +71,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(204)
             repository_name = repository.split("/", 1)[1]
             branch = ref.removeprefix("refs/heads/")
+
+            # Feature branches require explicit validation.
+            if branch != data["repository"]["default_branch"]:
+                return self.reply(204)
+
             if not permits(registry, repository_name, branch):
                 return self.reply(204)
             sha = data["after"]
