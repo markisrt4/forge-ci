@@ -26,11 +26,22 @@ def repository_entry(path: Path, repository: str) -> dict[str, object]:
     return entry
 
 
-def permits(path: Path, repository: str, branch: str) -> bool:
+def permits(
+    path: Path, repository: str, branch: str, *, agent: bool = False
+) -> bool:
     """Return whether a repository and explicitly enabled branch are enabled."""
     repositories = _repositories(path)
     entry = repositories.get(repository)
-    if not isinstance(entry, dict) or entry.get("enabled") is not True:
+    if not isinstance(entry, dict):
+        return False
+    if agent:
+        branches = entry.get("agent_branches", [])
+        if not isinstance(branches, list) or not all(
+            isinstance(item, str) for item in branches
+        ):
+            raise ValueError("Agent validation requires explicit branches")
+        return branch in branches
+    if entry.get("enabled") is not True:
         return False
     branches = entry.get("branches")
     if not isinstance(branches, list) or not all(

@@ -24,6 +24,7 @@ adapter = "python"
 enabled = false
 release = { branch = "master", pins = "application" }
 static = { root = "apps/orcUi", docs = "interfaces", size_exceptions = true }
+agent_branches = ["feature/noaa-rf-weather-provider"]
 
 [repositories.openroadcode-android-bridge]
 adapter = "android"

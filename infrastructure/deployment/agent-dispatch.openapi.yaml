@@ -1,0 +1,91 @@
+openapi: 3.1.0
+info:
+  title: Forge CI agent dispatch
+  version: 1.0.0
+servers:
+  - url: https://forge-ci.example.com
+paths:
+  /v1/validation-runs:
+    post:
+      operationId: dispatchForgeValidation
+      summary: Queue full read-only validation for an exact committed revision
+      security:
+        - agentToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [repository, branch, sha]
+              properties:
+                repository:
+                  type: string
+                  description: Full owner/name of an authorized repository.
+                branch:
+                  type: string
+                  description: Branch containing the commit.
+                sha:
+                  type: string
+                  pattern: '^[0-9a-f]{40}$'
+      responses:
+        '200':
+          description: Existing receipt for this repository and revision.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+        '202':
+          description: GitHub accepted the run. Validation continues asynchronously.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+        '400':
+          description: Invalid request.
+        '401':
+          description: Missing or invalid credential.
+        '403':
+          description: Repository or branch is unauthorized.
+        '413':
+          description: Request exceeds the supported size.
+        '502':
+          description: GitHub rejected dispatch or the service is unavailable.
+        '503':
+          description: Dispatch outcome is unknown. The request ID identifies the reserved submission.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error, request_id]
+                properties:
+                  error:
+                    type: string
+                  request_id:
+                    type: string
+                    format: uuid
+components:
+  securitySchemes:
+    agentToken:
+      type: http
+      scheme: bearer
+  schemas:
+    Receipt:
+      type: object
+      required: [run_id, url, repository, branch, sha, duplicate]
+      properties:
+        run_id:
+          type: integer
+        url:
+          type: string
+          format: uri
+        repository:
+          type: string
+        branch:
+          type: string
+          description: Branch on the original receipt when a duplicate is returned.
+        sha:
+          type: string
+        duplicate:
+          type: boolean

@@ -56,6 +56,15 @@ The private release-candidate artifact is not a permanent package registry.
 Consumer workflows must not expose private access credentials to untrusted
 pull requests.
 
+## Asynchronous agent validation
+
+After pushing a meaningful implementation batch, an agent with a repository-scoped
+credential can request full read-only validation of its exact commit. The VPS
+endpoint returns a GitHub run receipt without waiting and reuses the receipt for
+the same repository and SHA. Retrieve results later with
+`forge-ci report --run RUN_ID --concise` or the GitHub connector.
+See the [agent dispatch setup](deployment/agent-dispatch.md).
+
 ## Central validation and rollout
 
 Use [centralized CI onboarding](docs/centralized-ci.md) to register a consumer

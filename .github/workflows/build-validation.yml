@@ -19,7 +19,15 @@ permissions:
   contents: read
 jobs:
   build:
-    if: github.ref == 'refs/heads/main' && vars.FORGE_CI_ACTOR != '' && github.actor == vars.FORGE_CI_ACTOR
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      ((vars.FORGE_CI_ACTOR != '' &&
+        github.actor == vars.FORGE_CI_ACTOR) ||
+       (vars.FORGE_AGENT_ACTOR != '' &&
+        github.actor == vars.FORGE_AGENT_ACTOR &&
+        github.workflow_ref == format(
+          '{0}/.github/workflows/ruff-quality.yml@refs/heads/main',
+          github.repository)))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:

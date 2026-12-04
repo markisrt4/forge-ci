@@ -3,6 +3,10 @@ run-name: Forge CI / ${{ inputs.repository }} / ${{ inputs.branch }} / ${{ input
 on:
   workflow_dispatch:
     inputs:
+      agent_dispatch:
+        description: Read-only dispatch by the configured Forge CI GitHub App
+        type: boolean
+        default: false
       request_id:
         description: Optional unique manual dispatch correlation identifier
         type: string
@@ -40,11 +44,16 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ruff-${{ inputs.repository || 'libSDRForge' }}-${{ inputs.branch || 'feature/noaa-rf-weather-provider' }}
+  group: ruff-${{ inputs.agent_dispatch && github.run_id || 'branch' }}-${{ inputs.repository || 'libSDRForge' }}-${{ inputs.branch || 'feature/noaa-rf-weather-provider' }}
   cancel-in-progress: false
 jobs:
   authorize:
-    if: github.ref == 'refs/heads/main' && vars.FORGE_CI_ACTOR != '' && github.actor == vars.FORGE_CI_ACTOR
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      ((!inputs.agent_dispatch && vars.FORGE_CI_ACTOR != '' && github.actor == vars.FORGE_CI_ACTOR) ||
+       (inputs.agent_dispatch && vars.FORGE_AGENT_ACTOR != '' && github.actor == vars.FORGE_AGENT_ACTOR &&
+        github.actor != vars.FORGE_CI_ACTOR && !inputs.apply && inputs.full_gate &&
+        !inputs.report_status))
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -61,6 +70,7 @@ jobs:
           TARGET_REPO: ${{ inputs.repository }}
           TARGET_BRANCH: ${{ inputs.branch }}
           EXPECTED_SHA: ${{ inputs.expected_sha }}
+          AGENT_DISPATCH: ${{ inputs.agent_dispatch }}
         run: |
           set -euo pipefail
           case "$TARGET_REPO" in
@@ -68,13 +78,24 @@ jobs:
             *) exit 1 ;;
           esac
           git check-ref-format "refs/heads/$TARGET_BRANCH"
-          git -c core.hooksPath=/dev/null clone --depth 1 --single-branch --branch "$TARGET_BRANCH" -- "https://github.com/$GITHUB_REPOSITORY_OWNER/$TARGET_REPO.git" consumer
+          url="https://github.com/$GITHUB_REPOSITORY_OWNER/$TARGET_REPO.git"
+          if [[ "$AGENT_DISPATCH" == true ]]; then
+            [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
+            python3 -c 'import sys; from pathlib import Path; from forge_ci.registry import permits; sys.exit(not permits(Path("repositories.toml"), *sys.argv[1:], agent=True))' "$TARGET_REPO" "$TARGET_BRANCH"
+            git -c core.hooksPath=/dev/null clone --no-checkout --single-branch --branch "$TARGET_BRANCH" -- "$url" consumer
+            test "$(git -C consumer cat-file -t "$EXPECTED_SHA")" = commit
+            git -C consumer merge-base --is-ancestor "$EXPECTED_SHA" HEAD
+            git -C consumer -c core.hooksPath=/dev/null checkout --detach "$EXPECTED_SHA"
+          else
+            git -c core.hooksPath=/dev/null clone --depth 1 --single-branch --branch "$TARGET_BRANCH" -- "$url" consumer
+          fi
           revision=$(git -C consumer rev-parse HEAD)
           [[ -z "$EXPECTED_SHA" || "$revision" == "$EXPECTED_SHA" ]]
           language=$(python3 -c 'from pathlib import Path; from forge_ci.language import repository_language; print(repository_language(Path("consumer")))')
           echo "language=$language" >> "$GITHUB_OUTPUT"
           echo "revision=$revision" >> "$GITHUB_OUTPUT"
       - id: policy
+        if: ${{ !inputs.agent_dispatch }}
         env:
           GH_TOKEN: ${{ secrets.FORGE_QUALITY_TOKEN }}
           TARGET_REPO: ${{ inputs.repository }}
@@ -101,7 +122,7 @@ jobs:
           echo "apply=true" >> "$GITHUB_OUTPUT"
   quality:
     needs: authorize
-    if: github.ref == 'refs/heads/main' && vars.FORGE_CI_ACTOR != '' && github.actor == vars.FORGE_CI_ACTOR && needs.authorize.outputs.language == 'python'
+    if: needs.authorize.result == 'success' && needs.authorize.outputs.language == 'python'
     runs-on: [self-hosted, linux, x64, forge-quality]
     timeout-minutes: 10
     outputs:
@@ -111,6 +132,7 @@ jobs:
     env:
       EXPECTED_SHA: ${{ needs.authorize.outputs.revision }}
       APPLY_FIXES: ${{ needs.authorize.outputs.apply }}
+      AGENT_DISPATCH: ${{ inputs.agent_dispatch }}
       TARGET_REPO: ${{ inputs.repository || 'libSDRForge' }}
       TARGET_BRANCH: ${{ inputs.branch || 'feature/noaa-rf-weather-provider' }}
     steps:
@@ -167,6 +189,10 @@ jobs:
           esac
           git -c core.hooksPath=/dev/null clone --depth 1 --single-branch --branch "$TARGET_BRANCH" -- "https://github.com/$GITHUB_REPOSITORY_OWNER/$TARGET_REPO.git" "$work/source"
           cd "$work/source"
+          if [[ "$AGENT_DISPATCH" == true ]]; then
+            git -c core.hooksPath=/dev/null fetch --depth 1 --no-tags origin "$EXPECTED_SHA"
+            git -c core.hooksPath=/dev/null checkout --detach FETCH_HEAD
+          fi
           original=$(git rev-parse HEAD)
           echo "$original"
           if [[ -n "$EXPECTED_SHA" && "$original" != "$EXPECTED_SHA" ]]; then
@@ -480,7 +506,10 @@ jobs:
 
   summary:
     needs: [authorize, native, quality, static, types, unit, build, specialized, publish, gate, report]
-    if: always() && !cancelled() && github.ref == 'refs/heads/main' && vars.FORGE_CI_ACTOR != '' && github.actor == vars.FORGE_CI_ACTOR
+    if: >-
+      always() && !cancelled() && github.ref == 'refs/heads/main' &&
+      ((vars.FORGE_CI_ACTOR != '' && github.actor == vars.FORGE_CI_ACTOR) ||
+       (inputs.agent_dispatch && vars.FORGE_AGENT_ACTOR != '' && github.actor == vars.FORGE_AGENT_ACTOR))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
