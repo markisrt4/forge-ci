@@ -6,10 +6,12 @@ import json
 import os
 import re
 import sqlite3
+import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
+from forge_ci.push_reservations import release_rejected, reserve
 from forge_ci.registry import valid_repository
 from forge_ci.trigger_policy import permits_push
 
@@ -99,12 +101,7 @@ class Handler(BaseHTTPRequestHandler):
                 "SELECT 1 FROM deliveries WHERE id=?", (delivery,)
             ).fetchone():
                 return self.reply(204)
-            with db:
-                reserved = db.execute(
-                    "INSERT OR IGNORE INTO push_revisions VALUES (?, ?, ?, unixepoch())",
-                    (repository, branch, sha),
-                ).rowcount
-            if not reserved:
+            if not reserve(db, repository, branch, sha):
                 return self.reply(204)
             request = urllib.request.Request(
                 f"https://api.github.com/repos/{central_repository}/actions/workflows/ruff-quality.yml/dispatches",
@@ -130,9 +127,13 @@ class Handler(BaseHTTPRequestHandler):
                 method="POST",
             )
             # Preserve reservations on ambiguous transport failures to avoid duplicates.
-            with urllib.request.urlopen(request, timeout=5) as response:
-                if response.status not in (200, 204):
-                    return self.reply(502)
+            try:
+                with urllib.request.urlopen(request, timeout=5) as response:
+                    if response.status not in (200, 204):
+                        return self.reply(502)
+            except urllib.error.HTTPError as exc:
+                release_rejected(db, repository, branch, sha, exc.code)
+                return self.reply(502)
             with db:
                 db.execute("DELETE FROM deliveries WHERE stamp < unixepoch()-604800")
                 db.execute(
