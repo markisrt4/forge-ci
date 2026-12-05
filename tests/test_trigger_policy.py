@@ -36,7 +36,7 @@ def test_manual_validation_is_independent_of_push_policy(tmp_path):
     """Registered Python consumers remain available for manual validation."""
     registry = tmp_path / "repositories.toml"
     registry.write_text(
-        'schema_version = 1\n[repositories.example]\n'
+        "schema_version = 1\n[repositories.example]\n"
         'adapter = "python"\nenabled = false\n'
         '[repositories.android]\nadapter = "android"\n'
     )
