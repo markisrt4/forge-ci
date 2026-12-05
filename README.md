@@ -338,3 +338,18 @@ support without changing the clipboard. Advertised support is not proof of
 Android clipboard access. Use `forge-clipboard --full --verify FILE` to compare
 actual readback bytes. Verification failure may occur after a successful write.
 The relay accepts at most 1 MiB per request.
+
+
+## Validation trigger policy
+
+The trusted repository registry controls automatic push validation. For an enabled
+repository, default-branch pushes are enabled by default and feature pushes are
+disabled by default. Override with `default_branch_push` and `feature_push`
+boolean keys in the repository entry. Automatic validation is read-only.
+Explicit agent dispatch additionally requires `agent_dispatch = true` and an
+allowed `agent_branches` entry. Manual correction publication remains a separate
+explicit operation with its existing branch protections.
+
+During development, run `forge-ci fix` followed by `forge-ci validate`, review
+changes and commit only after successful validation. Formal CI does not apply
+corrections unless explicitly requested.

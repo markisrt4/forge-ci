@@ -1,5 +1,6 @@
 """Verify automatic validation is opt-in for feature branches."""
 
+from forge_ci.registry import permits
 from forge_ci.trigger_policy import permits_push
 
 
@@ -18,3 +19,16 @@ def test_push_policy(tmp_path):
     )
     assert permits_push(registry, "example", "feature/test", "main")
     assert not permits_push(registry, "example", "main", "main")
+
+
+def test_agent_requires_opt_in(tmp_path):
+    """An authorized branch alone does not enable agent dispatch."""
+    registry = tmp_path / "repositories.toml"
+    policy = (
+        'schema_version = 1\n[repositories.example]\n'
+        'agent_branches = ["feature/test"]\n'
+    )
+    registry.write_text(policy)
+    assert not permits(registry, "example", "feature/test", agent=True)
+    registry.write_text(policy + "agent_dispatch = true\n")
+    assert permits(registry, "example", "feature/test", agent=True)

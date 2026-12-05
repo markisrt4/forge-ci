@@ -35,7 +35,12 @@ def service(tmp_path, monkeypatch):
             "request_id TEXT UNIQUE, run_id INTEGER, PRIMARY KEY (repository, sha))"
         )
         server.db = db
-        server.registry = ROOT / "repositories.toml"
+        server.registry = tmp_path / "repositories.toml"
+        server.registry.write_text(
+            (ROOT / "repositories.toml").read_text().replace(
+                "agent_dispatch = false", "agent_dispatch = true"
+            )
+        )
         server.grants = {
             hashlib.sha256(TOKEN.encode()).hexdigest(): [REPO, "markisrt4/libSDRForge"]
         }
