@@ -55,6 +55,15 @@ def permits(path: Path, repository: str, branch: str, *, agent: bool = False) ->
     )
 
 
+def permits_validation(path: Path, repository: str) -> bool:
+    """Allow manual validation of registered quality-workflow consumers."""
+    try:
+        entry = repository_entry(path, repository)
+    except ValueError:
+        return False
+    return entry.get("adapter") == "python"
+
+
 def valid_repository(repository: str) -> bool:
     """Check that a value can identify exactly one GitHub repository."""
     owner, separator, name = repository.partition("/")
