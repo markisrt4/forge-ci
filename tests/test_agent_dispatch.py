@@ -25,8 +25,14 @@ TOKEN = "a" * 43
 def service(tmp_path, monkeypatch):
     """Run the loopback HTTP handler with a mocked GitHub response."""
     monkeypatch.setattr(agent_dispatch, "TARGET", "example/central-ci")
-    monkeypatch.setattr(agent_dispatch, "WORKFLOW", "/repos/example/central-ci/actions/workflows/ruff-quality.yml")
-    monkeypatch.setattr(agent_dispatch, "DISPATCH", agent_dispatch.WORKFLOW + "/dispatches")
+    monkeypatch.setattr(
+        agent_dispatch,
+        "WORKFLOW",
+        "/repos/example/central-ci/actions/workflows/ruff-quality.yml",
+    )
+    monkeypatch.setattr(
+        agent_dispatch, "DISPATCH", agent_dispatch.WORKFLOW + "/dispatches"
+    )
     post = Mock(return_value={"workflow_run_id": 123})
     monkeypatch.setattr(agent_dispatch, "github", post)
     with (

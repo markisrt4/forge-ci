@@ -278,7 +278,9 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     """Load systemd credentials and local dispatch state."""
     if not valid_repository(TARGET):
-        raise ValueError("FORGE_CI_TARGET_REPOSITORY must identify the central repository")
+        raise ValueError(
+            "FORGE_CI_TARGET_REPOSITORY must identify the central repository"
+        )
     credentials = Path(os.environ["CREDENTIALS_DIRECTORY"])
     app = json.loads((credentials / "agent-app").read_text())
     grants = json.loads((credentials / "agent-grants").read_text())
