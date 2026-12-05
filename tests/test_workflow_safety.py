@@ -77,7 +77,8 @@ def test_publish_requires_all_validation_jobs():
     assert "!cancelled()" in publish
 
 
-def test_agent_authorization_checks_out_exact_ancestor(tmp_path):
+@pytest.mark.parametrize("agent", ["true", "false"])
+def test_agent_authorization_checks_out_exact_ancestor(tmp_path, agent):
     """Execute the workflow authorization against a branch that advanced."""
     branch = "feature/noaa-rf-weather-provider"
     source = tmp_path / "upstream"
@@ -111,7 +112,9 @@ def test_agent_authorization_checks_out_exact_ancestor(tmp_path):
     newer = commit("Update policy")
     assert newer != requested
     (tmp_path / "repositories.toml").write_text(
-        (WORKFLOW.parents[2] / "repositories.toml").read_text()
+        (WORKFLOW.parents[2] / "repositories.toml").read_text().replace(
+            "agent_dispatch = false", "agent_dispatch = true"
+        )
     )
     script = WORKFLOW.read_text().split("      - id: language\n", 1)[1]
     script = script.split("      - id: policy\n", 1)[0].split("        run: |\n", 1)[1]
@@ -126,7 +129,7 @@ def test_agent_authorization_checks_out_exact_ancestor(tmp_path):
         "GITHUB_REPOSITORY_OWNER": "markisrt4",
         "TARGET_REPO": "OpenRoadCode",
         "TARGET_BRANCH": branch,
-        "AGENT_DISPATCH": "true",
+        "AGENT_DISPATCH": agent,
         "EXPECTED_SHA": requested,
         "GITHUB_OUTPUT": str(output),
     }

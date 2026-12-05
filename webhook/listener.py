@@ -10,7 +10,8 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
-from forge_ci.registry import permits, valid_repository
+from forge_ci.registry import valid_repository
+from forge_ci.trigger_policy import permits_push
 
 central_repository = os.environ["FORGE_CI_TARGET_REPOSITORY"]
 sender = os.environ["FORGE_CI_ACTOR"]
@@ -72,11 +73,9 @@ class Handler(BaseHTTPRequestHandler):
             repository_name = repository.split("/", 1)[1]
             branch = ref.removeprefix("refs/heads/")
 
-            # Feature branches require explicit validation.
-            if branch != data["repository"]["default_branch"]:
-                return self.reply(204)
-
-            if not permits(registry, repository_name, branch):
+            if not permits_push(
+                registry, repository_name, branch, data["repository"]["default_branch"]
+            ):
                 return self.reply(204)
             sha = data["after"]
             if not re.fullmatch(r"[0-9a-f]{40}", sha):
@@ -103,7 +102,7 @@ class Handler(BaseHTTPRequestHandler):
                         "inputs": {
                             "repository": repository_name,
                             "branch": branch,
-                            "apply": "true",
+                            "apply": "false",
                             "full_gate": "true",
                             "report_status": "true",
                             "expected_sha": sha,
