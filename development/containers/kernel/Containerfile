@@ -1,0 +1,9 @@
+FROM debian:13-slim
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates git make gcc-14 gcc-14-aarch64-linux-gnu \
+    binutils-aarch64-linux-gnu bc bison flex libssl-dev libelf-dev \
+    dwarves device-tree-compiler cpio rsync kmod fakeroot dpkg-dev \
+    debhelper python3 perl pkg-config xz-utils zstd gzip bzip2 ccache \
+    && rm -rf /var/lib/apt/lists/*
+ENV ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- HOSTCC=gcc-14 CCACHE_DIR=/cache
+WORKDIR /workspace

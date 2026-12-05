@@ -1,0 +1,66 @@
+name: Kernel builder image
+on:
+  push:
+    branches: ['feature/**']
+    paths:
+      - 'development/containers/kernel/**'
+      - '.github/workflows/kernel-image.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  certify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build and certify ARM64 cross toolchain
+        run: |
+          set -euo pipefail
+          docker build --platform linux/amd64 -f development/containers/kernel/Containerfile -t forge-kernel:local development/containers/kernel
+          docker run --rm --network none --user "$(id -u):$(id -g)" -v "$GITHUB_WORKSPACE/development/containers/kernel:/certify:ro" forge-kernel:local bash /certify/certify.sh
+          docker save forge-kernel:local -o "$RUNNER_TEMP/kernel-image.tar"
+          cd "$RUNNER_TEMP"
+          sha256sum kernel-image.tar > kernel-image.sha256
+      - uses: actions/upload-artifact@v7
+        with:
+          name: certified-kernel-image
+          path: |
+            ${{ runner.temp }}/kernel-image.tar
+            ${{ runner.temp }}/kernel-image.sha256
+          if-no-files-found: error
+  publish:
+    needs: certify
+    if: github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: certified-kernel-image
+          path: ${{ runner.temp }}/certified-image
+      - name: Publish certified image
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/certified-image"
+          sha256sum -c kernel-image.sha256
+          docker load -i kernel-image.tar
+          image="ghcr.io/${GITHUB_REPOSITORY,,}-kernel"
+          docker tag forge-kernel:local "$image:$GITHUB_SHA"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          docker push "$image:$GITHUB_SHA"
+          digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$image:$GITHUB_SHA")
+          [[ "$digest" == "$image"@sha256:* ]]
+          expected=$(docker image inspect --format '{{.Id}}' "$image:$GITHUB_SHA")
+          docker image rm "$image:$GITHUB_SHA" forge-kernel:local
+          docker pull "$digest"
+          test "$(docker image inspect --format '{{.Id}}' "$digest")" = "$expected"
+          printf '%s\n' "$digest" >> "$GITHUB_STEP_SUMMARY"
