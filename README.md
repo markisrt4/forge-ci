@@ -350,6 +350,8 @@ Explicit agent dispatch additionally requires `agent_dispatch = true` and an
 allowed `agent_branches` entry. Manual correction publication remains a separate
 explicit operation with its existing branch protections.
 
-During development, run `forge-ci fix` followed by `forge-ci validate`, review
-changes and commit only after successful validation. Formal CI does not apply
-corrections unless explicitly requested.
+During authorized development, run `forge-ci fix --push` from a clean checkout
+to validate and publish safe corrections. Use `forge-ci fix` followed by
+`forge-ci validate` when publication is not authorized. Use `--include-existing`
+only after reviewing existing unstaged tracked changes. Formal CI does not
+apply corrections unless explicitly requested.

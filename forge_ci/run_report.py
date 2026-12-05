@@ -60,7 +60,7 @@ def failed_diagnostics(raw: str) -> list[str]:
             indices.update(range(max(0, index - 20), index + 1))
         elif re.search(
             r"(?i)error:|warning:|^FAILED |^E\s+|invalid-syntax|"
-            r"##\[error\]|traceback|assertionerror|would reformat",
+            r"##\[error\]|traceback|assertionerror|would reformat|Lifecycle: superseded",
             line,
         ):
             indices.add(index)
@@ -138,6 +138,28 @@ def collect(repo: str, run_id: int) -> tuple[dict[str, Any], list[dict[str, Any]
     ]
 
 
+def lifecycle(run: dict[str, Any], errors: list[dict[str, Any]]) -> str:
+    """Classify observed outcomes without treating unvalidated code as passing."""
+    conclusion = run["conclusion"]
+    if conclusion == "success":
+        return "validated"
+    if conclusion == "cancelled":
+        return "cancelled"
+    if conclusion == "timed_out" or any(
+        job["conclusion"] == "timed_out" for job in run["jobs"]
+    ):
+        return "infrastructure_timeout"
+    if any(
+        entry["message"].startswith("Lifecycle: superseded (")
+        or entry["message"].startswith("##[notice]Lifecycle: superseded (")
+        for entry in errors
+    ):
+        return "superseded"
+    if conclusion == "failure":
+        return "validation_failed"
+    return "unconfirmed"
+
+
 def write_report(
     directory: Path, run: dict[str, Any], errors: list[dict[str, Any]]
 ) -> str:
@@ -153,6 +175,7 @@ def write_report(
                 "FORGE CI VALIDATION SUMMARY",
                 sanitize(run["displayTitle"]),
                 f"Result: {run['conclusion'] or run['status']}",
+                f"Lifecycle: {lifecycle(run, errors)}",
                 sanitize(run["url"]),
                 f"Unique diagnostic entries: {len(errors)}",
                 "",
@@ -181,6 +204,7 @@ def write_report(
                 "title": sanitize(run["displayTitle"]),
                 "status": run["status"],
                 "conclusion": run["conclusion"],
+                "lifecycle": lifecycle(run, errors),
                 "jobs": jobs,
             },
             indent=2,

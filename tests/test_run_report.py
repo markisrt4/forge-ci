@@ -45,3 +45,17 @@ def test_deduplication_and_root_cause(monkeypatch, tmp_path):
     assert "Result: failure" in result
     assert (tmp_path / "errors.json").is_file()
     assert (tmp_path / "summary.md").is_file()
+
+
+def test_lifecycle_does_not_turn_superseded_into_success():
+    run = {"conclusion": "failure", "jobs": []}
+    errors = [{"message": "##[notice]Lifecycle: superseded (branch moved)"}]
+    assert run_report.lifecycle(run, errors) == "superseded"
+    assert run["conclusion"] == "failure"
+    assert run_report.lifecycle(run, []) == "validation_failed"
+    run["jobs"] = [{"conclusion": "timed_out"}]
+    assert run_report.lifecycle(run, []) == "infrastructure_timeout"
+    run["conclusion"] = "cancelled"
+    assert run_report.lifecycle(run, []) == "cancelled"
+    run["conclusion"] = "success"
+    assert run_report.lifecycle(run, []) == "validated"
