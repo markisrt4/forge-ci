@@ -27,6 +27,11 @@ secret = (credentials / "webhook-secret").read_bytes().strip()
 token = (credentials / "dispatch-token").read_text().strip()
 db = sqlite3.connect("/var/lib/forge-ci-webhook/deliveries.sqlite3")
 db.execute("CREATE TABLE IF NOT EXISTS deliveries (id TEXT PRIMARY KEY, stamp INTEGER)")
+db.execute(
+    "CREATE TABLE IF NOT EXISTS push_revisions ("
+    "repository TEXT, branch TEXT, sha TEXT, stamp INTEGER, "
+    "PRIMARY KEY (repository, branch, sha))"
+)
 db.commit()
 
 
@@ -94,6 +99,13 @@ class Handler(BaseHTTPRequestHandler):
                 "SELECT 1 FROM deliveries WHERE id=?", (delivery,)
             ).fetchone():
                 return self.reply(204)
+            with db:
+                reserved = db.execute(
+                    "INSERT OR IGNORE INTO push_revisions VALUES (?, ?, ?, unixepoch())",
+                    (repository, branch, sha),
+                ).rowcount
+            if not reserved:
+                return self.reply(204)
             request = urllib.request.Request(
                 f"https://api.github.com/repos/{central_repository}/actions/workflows/ruff-quality.yml/dispatches",
                 data=json.dumps(
@@ -117,6 +129,7 @@ class Handler(BaseHTTPRequestHandler):
                 },
                 method="POST",
             )
+            # Preserve reservations on ambiguous transport failures to avoid duplicates.
             with urllib.request.urlopen(request, timeout=5) as response:
                 if response.status not in (200, 204):
                     return self.reply(502)

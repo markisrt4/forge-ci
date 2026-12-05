@@ -6,6 +6,7 @@ Wants=network-online.target
 [Service]
 DynamicUser=yes
 WorkingDirectory=/opt/forge-ci-agent-dispatch
+EnvironmentFile=/etc/forge-ci/agent-dispatch.env
 Environment=PYTHONPATH=/opt/forge-ci-agent-dispatch
 Environment=FORGE_AGENT_REGISTRY=/opt/forge-ci-agent-dispatch/repositories.toml
 LoadCredential=agent-app:/etc/forge-ci/agent-app.json

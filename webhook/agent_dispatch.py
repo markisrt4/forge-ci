@@ -14,9 +14,9 @@ import uuid
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
-from forge_ci.registry import permits
+from forge_ci.registry import permits, valid_repository
 
-TARGET = "markisrt4/forge-ci"
+TARGET = os.environ.get("FORGE_CI_TARGET_REPOSITORY", "")
 API = "https://api.github.com"
 WORKFLOW = f"/repos/{TARGET}/actions/workflows/ruff-quality.yml"
 DISPATCH = f"{WORKFLOW}/dispatches"
@@ -66,7 +66,7 @@ def installation_token(credentials, app):
     return github(
         f"/app/installations/{installation}/access_tokens",
         (message + b"." + b64(signature)).decode(),
-        {"repositories": ["forge-ci"], "permissions": {"actions": "write"}},
+        {"repositories": [TARGET.split("/")[1]], "permissions": {"actions": "write"}},
     )["token"]
 
 
@@ -233,7 +233,9 @@ class Handler(BaseHTTPRequestHandler):
             )
             if not all(isinstance(value, str) for value in (repository, branch, sha)):
                 raise ValueError
-            if not re.fullmatch(r"markisrt4/[A-Za-z0-9_-]+", repository):
+            if not valid_repository(repository) or (
+                repository.split("/")[0].lower() != TARGET.split("/")[0].lower()
+            ):
                 raise ValueError
             if not re.fullmatch(r"[0-9a-f]{40}", sha) or sha == "0" * 40:
                 raise ValueError
@@ -275,6 +277,8 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     """Load systemd credentials and local dispatch state."""
+    if not valid_repository(TARGET):
+        raise ValueError("FORGE_CI_TARGET_REPOSITORY must identify the central repository")
     credentials = Path(os.environ["CREDENTIALS_DIRECTORY"])
     app = json.loads((credentials / "agent-app").read_text())
     grants = json.loads((credentials / "agent-grants").read_text())

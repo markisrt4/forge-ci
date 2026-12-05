@@ -10,7 +10,7 @@ request body limit and keep credentials out of proxy logs.
 
 1. Create a GitHub App dedicated to agent validation with repository **Actions:
    read and write** and the required **Metadata: read** permission. Install it
-   only on `markisrt4/forge-ci`. Set the central repository Actions variable
+   only on `example/forge-ci`. Set the central repository Actions variable
    `FORGE_AGENT_ACTOR` to the app login including the `[bot]` suffix. The app
    key stays on the VPS. Agent callers receive their own bearer credentials.
 2. Install the trusted Forge CI checkout from `main` at
@@ -26,7 +26,10 @@ request body limit and keep credentials out of proxy logs.
      with `secrets.token_urlsafe(32)` and load it into the caller's secret store.
      The service hashes the exact token bytes, without a newline. Remove the
      corresponding digest and restart the service to revoke a token.
-4. Install and start `forge-ci-agent-dispatch.service`. Update the server URL
+4. Create `/etc/forge-ci/agent-dispatch.env` with
+   `FORGE_CI_TARGET_REPOSITORY=example/forge-ci`, substituting your actual central
+   repository. Agent dispatch is disabled unless `agent_dispatch = true` is set
+   for the consumer in the trusted registry. Install and start `forge-ci-agent-dispatch.service`. Update the server URL
    in the [OpenAPI schema](agent-dispatch.openapi.yaml) for clients that can
    import an authenticated HTTP action. Configure the bearer token in the
    client credential store. Shell-capable agents can use the same HTTPS route.
@@ -35,8 +38,8 @@ GitHub grants Actions write at repository scope. The proxy fixes the workflow,
 ref and validation mode. The workflow verifies the App actor and registry and
 keeps the agent path away from correction publication and commit-status writes.
 List exact trusted branches in `agent_branches` for each repository that opts
-in to agent validation. The pilot registry permits
-`markisrt4/OpenRoadCode` on `feature/noaa-rf-weather-provider`, subject to a
+in to agent validation. For example, an opted-in registry can permit
+`example/OpenRoadCode` on `feature/noaa-rf-weather-provider`, subject to a
 matching agent grant. The requested commit must contain a valid
 `forge-ci.toml` describing its validation pipeline.
 
@@ -49,7 +52,7 @@ in `FORGE_DISPATCH_URL` and the agent credential in `FORGE_AGENT_TOKEN`, run:
 ```sh
 printf 'Authorization: Bearer %s\n' "$FORGE_AGENT_TOKEN" |
   curl --silent --show-error --fail-with-body --header @- \
-    --json '{"repository":"markisrt4/OpenRoadCode","branch":"feature/noaa-rf-weather-provider","sha":"REPLACE_WITH_FULL_PUSHED_SHA"}' \
+    --json '{"repository":"example/OpenRoadCode","branch":"feature/noaa-rf-weather-provider","sha":"REPLACE_WITH_FULL_PUSHED_SHA"}' \
     "$FORGE_DISPATCH_URL/v1/validation-runs"
 ```
 
@@ -61,7 +64,7 @@ request for the same repository and SHA returns the original receipt with
 `duplicate: true` (HTTP 200).
 
 Use a separate read-authorized GitHub connection for status and reporting.
-In a shell, use `gh run view RUN_ID -R markisrt4/forge-ci --json status,conclusion,url`.
+In a shell, use `gh run view RUN_ID -R example/forge-ci --json status,conclusion,url`.
 Once complete, run `forge-ci report --run RUN_ID --concise` or fetch the
 `forge-ci-report` artifact using the GitHub connector. The concise mode keeps
 the sanitized report files for deeper investigation. Watching is optional.
