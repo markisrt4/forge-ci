@@ -22,6 +22,7 @@ def database(tmp_path):
 
 def test_concurrent_deliveries(database):
     """Only one concurrent delivery can reserve a revision."""
+
     def submit(_):
         with sqlite3.connect(database) as db:
             return reserve(db, "example/repo", "main", "a" * 40)

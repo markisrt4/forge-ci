@@ -6,10 +6,12 @@ import sqlite3
 def reserve(db: sqlite3.Connection, repository: str, branch: str, sha: str) -> bool:
     """Atomically reserve one revision across deliveries and processes."""
     with db:
-        return bool(db.execute(
-            "INSERT OR IGNORE INTO push_revisions VALUES (?, ?, ?, unixepoch())",
-            (repository, branch, sha),
-        ).rowcount)
+        return bool(
+            db.execute(
+                "INSERT OR IGNORE INTO push_revisions VALUES (?, ?, ?, unixepoch())",
+                (repository, branch, sha),
+            ).rowcount
+        )
 
 
 def release_rejected(
