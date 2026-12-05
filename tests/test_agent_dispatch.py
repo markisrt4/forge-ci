@@ -37,9 +37,9 @@ def service(tmp_path, monkeypatch):
         server.db = db
         server.registry = tmp_path / "repositories.toml"
         server.registry.write_text(
-            (ROOT / "repositories.toml").read_text().replace(
-                "agent_dispatch = false", "agent_dispatch = true"
-            )
+            (ROOT / "repositories.toml")
+            .read_text()
+            .replace("agent_dispatch = false", "agent_dispatch = true")
         )
         server.grants = {
             hashlib.sha256(TOKEN.encode()).hexdigest(): [REPO, "markisrt4/libSDRForge"]

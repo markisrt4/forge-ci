@@ -7,15 +7,13 @@ from forge_ci.trigger_policy import permits_push
 def test_push_policy(tmp_path):
     """Default branches run read-only validation; feature pushes do not."""
     registry = tmp_path / "repositories.toml"
-    registry.write_text(
-        'schema_version = 1\n[repositories.example]\nenabled = true\n'
-    )
+    registry.write_text("schema_version = 1\n[repositories.example]\nenabled = true\n")
     assert permits_push(registry, "example", "main", "main")
     assert not permits_push(registry, "example", "feature/test", "main")
     assert not permits_push(registry, "unknown", "main", "main")
     registry.write_text(
-        'schema_version = 1\n[repositories.example]\nenabled = true\n'
-        'feature_push = true\ndefault_branch_push = false\n'
+        "schema_version = 1\n[repositories.example]\nenabled = true\n"
+        "feature_push = true\ndefault_branch_push = false\n"
     )
     assert permits_push(registry, "example", "feature/test", "main")
     assert not permits_push(registry, "example", "main", "main")
@@ -25,7 +23,7 @@ def test_agent_requires_opt_in(tmp_path):
     """An authorized branch alone does not enable agent dispatch."""
     registry = tmp_path / "repositories.toml"
     policy = (
-        'schema_version = 1\n[repositories.example]\n'
+        "schema_version = 1\n[repositories.example]\n"
         'agent_branches = ["feature/test"]\n'
     )
     registry.write_text(policy)

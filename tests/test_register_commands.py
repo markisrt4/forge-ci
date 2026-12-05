@@ -89,6 +89,7 @@ def test_fresh_shell_uses_quality_environment(
             [executable, flags, f'command -v {name}; {name} "argument with spaces"'],
             env=env,
             check=True,
+            start_new_session=True,
             capture_output=True,
             text=True,
         )
@@ -154,6 +155,7 @@ def test_path_guard_keeps_existing_local_bin_entry(
         ["bash", "-ic", 'printf "%s\\n" "$PATH"'],
         env={"HOME": str(home), "PATH": path},
         check=True,
+        start_new_session=True,
         capture_output=True,
         text=True,
     )

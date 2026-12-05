@@ -112,9 +112,9 @@ def test_agent_authorization_checks_out_exact_ancestor(tmp_path, agent):
     newer = commit("Update policy")
     assert newer != requested
     (tmp_path / "repositories.toml").write_text(
-        (WORKFLOW.parents[2] / "repositories.toml").read_text().replace(
-            "agent_dispatch = false", "agent_dispatch = true"
-        )
+        (WORKFLOW.parents[2] / "repositories.toml")
+        .read_text()
+        .replace("agent_dispatch = false", "agent_dispatch = true")
     )
     script = WORKFLOW.read_text().split("      - id: language\n", 1)[1]
     script = script.split("      - id: policy\n", 1)[0].split("        run: |\n", 1)[1]
