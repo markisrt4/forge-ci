@@ -105,7 +105,9 @@ class Handler(BaseHTTPRequestHandler):
                 f"{repository}/{branch}/{sha}".encode()
             ).hexdigest()
             if not reserve(db, repository, branch, sha):
-                title = f"Forge CI / {repository_name} / {branch} / {sha} / {correlation}"
+                title = (
+                    f"Forge CI / {repository_name} / {branch} / {sha} / {correlation}"
+                )
                 lookup = urllib.request.Request(
                     f"https://api.github.com/repos/{central_repository}/actions/workflows/ruff-quality.yml/runs?event=workflow_dispatch&branch=main&per_page=100",
                     headers={
