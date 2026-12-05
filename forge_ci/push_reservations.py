@@ -26,3 +26,8 @@ def release_rejected(
             (repository, branch, sha),
         )
     return True
+
+
+def matching_run(runs: list[dict[str, object]], title: str) -> bool:
+    """Recognize only a unique workflow run with the exact correlation title."""
+    return sum(run.get("display_title") == title for run in runs) == 1

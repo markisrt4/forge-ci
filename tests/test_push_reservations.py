@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from forge_ci.push_reservations import release_rejected, reserve
+from forge_ci.push_reservations import matching_run, release_rejected, reserve
 
 
 @pytest.fixture
@@ -50,3 +50,13 @@ def test_rejection_retry_policy(database, status):
         retry = status < 500
         assert release_rejected(db, *key, status) is retry
         assert reserve(db, *key) is retry
+
+
+def test_reconciliation_requires_unique_exact_title():
+    """Never mistake another revision or request for an accepted dispatch."""
+    title = "Forge CI / repo / main / sha / correlation"
+    match = {"display_title": title}
+    assert matching_run([match, {"display_title": title + "-other"}], title)
+    assert not matching_run([], title)
+    assert not matching_run([match, match], title)
+    assert not matching_run([{"display_title": title + "-other"}], title)

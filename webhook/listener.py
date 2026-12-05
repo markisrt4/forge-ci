@@ -11,7 +11,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
-from forge_ci.push_reservations import release_rejected, reserve
+from forge_ci.push_reservations import matching_run, release_rejected, reserve
 from forge_ci.registry import valid_repository
 from forge_ci.trigger_policy import permits_push
 
@@ -101,8 +101,22 @@ class Handler(BaseHTTPRequestHandler):
                 "SELECT 1 FROM deliveries WHERE id=?", (delivery,)
             ).fetchone():
                 return self.reply(204)
+            correlation = hashlib.sha256(
+                f"{repository}/{branch}/{sha}".encode()
+            ).hexdigest()
             if not reserve(db, repository, branch, sha):
-                return self.reply(204)
+                title = f"Forge CI / {repository_name} / {branch} / {sha} / {correlation}"
+                lookup = urllib.request.Request(
+                    f"https://api.github.com/repos/{central_repository}/actions/workflows/ruff-quality.yml/runs?event=workflow_dispatch&branch=main&per_page=100",
+                    headers={
+                        "Authorization": "Bearer " + token,
+                        "Accept": "application/vnd.github+json",
+                        "User-Agent": "forge-ci-webhook",
+                    },
+                )
+                with urllib.request.urlopen(lookup, timeout=5) as response:
+                    runs = json.load(response)["workflow_runs"]
+                return self.reply(204 if matching_run(runs, title) else 503)
             request = urllib.request.Request(
                 f"https://api.github.com/repos/{central_repository}/actions/workflows/ruff-quality.yml/dispatches",
                 data=json.dumps(
@@ -115,6 +129,7 @@ class Handler(BaseHTTPRequestHandler):
                             "full_gate": "true",
                             "report_status": "true",
                             "expected_sha": sha,
+                            "request_id": correlation,
                         },
                     }
                 ).encode(),
