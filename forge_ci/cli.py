@@ -84,6 +84,8 @@ def main(*, _config: dict[str, Any] | None = None) -> int:
             "test",
             "build",
             "validate",
+            "static",
+            "quality",
             "docs",
             "docs-build",
             "setup",
@@ -100,6 +102,11 @@ def main(*, _config: dict[str, Any] | None = None) -> int:
     separator = arguments.index("--") if "--" in arguments else len(arguments)
     args = parser.parse_args(arguments[:separator])
     forwarded = arguments[separator + 1 :]
+    if args.action == "static":
+        args.action = "validate"
+        args.static_only = True
+    elif args.action == "quality":
+        args.action = "validate"
     if args.static_only and args.action != "validate":
         parser.error("--static-only requires validate")
     if args.suite and args.action != "test":
