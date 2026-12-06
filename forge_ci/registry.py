@@ -136,9 +136,13 @@ def quality_extras(path: Path, repository: str) -> str:
     """Return trusted Python extras for hosted project provisioning."""
     entry = repository_entry(path, repository)
     extras = entry.get("quality_extras", ["dev", "quality"])
-    if not isinstance(extras, list) or not extras or not all(
-        isinstance(extra, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", extra)
-        for extra in extras
+    if (
+        not isinstance(extras, list)
+        or not extras
+        or not all(
+            isinstance(extra, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", extra)
+            for extra in extras
+        )
     ):
         raise ValueError("Invalid quality extras")
     return ",".join(extras)
