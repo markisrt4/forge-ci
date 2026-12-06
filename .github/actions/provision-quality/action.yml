@@ -22,7 +22,9 @@ runs:
         version=0.10.0
         work=$(mktemp -d)
         trap 'rm -rf -- "$work"' EXIT
-        base="https://github.com/markisrt4/forge-ci-dist/releases/download/v$version"
+        : "${FORGE_CI_DIST_REPOSITORY:?Set the distribution owner/repository}"
+        [[ "$FORGE_CI_DIST_REPOSITORY" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$ ]]
+        base="https://github.com/$FORGE_CI_DIST_REPOSITORY/releases/download/v$version"
         for asset in bootstrap_quality.sh SHA256SUMS; do
           curl --fail --silent --show-error --location --retry 3 --retry-all-errors --retry-max-time 60 --connect-timeout 15 --max-time 120 "$base/$asset" --output "$work/$asset"
         done
@@ -30,6 +32,6 @@ runs:
           cd "$work"
           grep -E '^[0-9a-f]{64}  bootstrap_quality[.]sh$' SHA256SUMS | sha256sum -c -
         )
-        bash "$work/bootstrap_quality.sh" "$version" "$PWD"
+        FORGE_CI_REGISTER_COMMANDS=0 bash "$work/bootstrap_quality.sh" "$version" "$PWD"
         .venv-quality/bin/python -I -c 'from forge_ci.cli import main; from importlib.metadata import version; assert version("forge-ci") == "0.10.0"'
         .venv-quality/bin/python -m pip check

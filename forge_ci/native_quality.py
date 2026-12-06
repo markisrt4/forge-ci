@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import json
-import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
 
+from forge_ci.environment import platform_tool
 from forge_ci.native_adapter import sources
 from forge_ci.native_build import build_directory
 
@@ -18,7 +18,7 @@ def analyze(root: Path, roots: list[str], settings: dict[str, Any]) -> int:
     database = target / "compile_commands.json"
     if database.resolve() != database or not database.is_file():
         raise ValueError("Run forge-ci build to generate compile_commands.json")
-    executable = shutil.which("clang-tidy")
+    executable = platform_tool("clang-tidy")
     if executable is None:
         raise ValueError("clang-tidy is required")
     entries = json.loads(database.read_text(encoding="utf-8"))
@@ -52,7 +52,7 @@ def test_native(root: Path, settings: dict[str, Any]) -> int:
     target = build_directory(root, settings)
     if not (target / "CTestTestfile.cmake").is_file():
         raise ValueError("Run forge-ci build with CTest enabled")
-    executable = shutil.which("ctest")
+    executable = platform_tool("ctest")
     if executable is None:
         raise ValueError("ctest is required")
     report = target / "forge-ci-tests.xml"

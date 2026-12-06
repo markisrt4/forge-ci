@@ -1,0 +1,50 @@
+name: Publish native validation image
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  certify:
+    uses: ./.github/workflows/native-certification.yml
+  publish:
+    needs: certify
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: certified-native-image
+          path: ${{ runner.temp }}/certified-image
+      - name: Load certified image
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/certified-image"
+          sha256sum -c native-image.sha256
+          docker load -i native-image.tar
+          image="ghcr.io/${GITHUB_REPOSITORY,,}-native"
+          docker tag localhost/forge-native-certification:local "$image:$GITHUB_SHA"
+      - name: Publish certified toolchain image
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}-native"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          docker push "$image:$GITHUB_SHA"
+          digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$image:$GITHUB_SHA")
+          [[ "$digest" == "$image"@sha256:* ]]
+          [[ "${digest##*@sha256:}" =~ ^[0-9a-f]{64}$ ]]
+          expected=$(docker image inspect --format '{{.Id}}' "$image:$GITHUB_SHA")
+          docker image rm "$image:$GITHUB_SHA" localhost/forge-native-certification:local
+          docker pull "$digest"
+          test "$(docker image inspect --format '{{.Id}}' "$digest")" = "$expected"
+          docker run --rm --network none "$digest" clang --version
+          printf '%s\n' "$digest" >> "$GITHUB_STEP_SUMMARY"

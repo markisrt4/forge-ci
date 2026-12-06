@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "forge-ci"
-version = "0.10.0"
+version = "0.10.1"
 requires-python = ">=3.11"
 description = "Shared Forge development quality tools"
 
@@ -14,9 +14,6 @@ forge-clipboard = "forge_ci.clipboard:main"
 
 [tool.setuptools]
 packages = ["forge_ci", "forge_ci_engine"]
-
-[tool.setuptools.package-dir]
-forge_ci_engine = "scripts"
 
 [tool.setuptools.package-data]
 forge_ci_engine = ["install_quality_doxygen.sh"]
@@ -29,7 +26,7 @@ force-exclude = true
 strict = true
 files = [
     "forge_ci",
-    "scripts/check_docstrings.py",
-    "scripts/check_markdown_links.py",
-    "scripts/check_mermaid_legends.py",
+    "forge_ci_engine/check_docstrings.py",
+    "forge_ci_engine/check_markdown_links.py",
+    "forge_ci_engine/check_mermaid_legends.py",
 ]

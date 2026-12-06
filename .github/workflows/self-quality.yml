@@ -6,6 +6,11 @@ on:
       - 'forge_ci/**'
       - 'tests/**'
       - 'scripts/**'
+      - 'development/**'
+      - 'infrastructure/**'
+      - 'webhook/**'
+      - 'forge_ci_engine/**'
+      - 'repositories.toml'
       - 'pyproject.toml'
       - '.github/workflows/**'
   workflow_dispatch:
@@ -15,8 +20,42 @@ concurrency:
   group: forge-self-maintenance-${{ github.ref }}
   cancel-in-progress: false
 jobs:
+  verify:
+    if: vars.FORGE_CI_ACTOR == '' || github.actor != vars.FORGE_CI_ACTOR
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Install quality tools
+        run: |
+          python -m pip install -e . ruff==0.17.6 mypy==2.4.1 pytest==9.2.0 build
+          sudo apt-get update
+          sudo apt-get install -y clang clang-format clang-tidy gcc g++ cmake make doxygen graphviz
+      - name: Validate checkout
+        run: |
+          set -euo pipefail
+          ruff check .
+          ruff format --check .
+          python -m mypy --strict
+          python -m pytest -q -rs --junitxml="$RUNNER_TEMP/self-tests.xml"
+          python - <<'PYTEST'
+          import os
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          report = ET.parse(Path(os.environ["RUNNER_TEMP"]) / "self-tests.xml")
+          if any("test_native_" in case.attrib.get("classname", "")
+                 and case.find("skipped") is not None for case in report.iter("testcase")):
+              raise SystemExit("Native integration tests skipped")
+          PYTEST
+          python -m build --outdir "$RUNNER_TEMP/distributions"
   correct:
-    if: github.actor == 'markisrt4' && github.repository == 'markisrt4/forge-ci' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/feature/'))
+    if: vars.FORGE_CI_ACTOR != '' && github.actor == vars.FORGE_CI_ACTOR && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/feature/'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -44,10 +83,10 @@ jobs:
         run: |
           set -euo pipefail
           test -z "$(git diff HEAD)"
-          ruff check --fix --no-unsafe-fixes forge_ci tests scripts
-          ruff format forge_ci tests scripts
-          ruff check forge_ci tests scripts
-          ruff format --check forge_ci tests scripts
+          ruff check --fix --no-unsafe-fixes forge_ci tests scripts forge_ci_engine development infrastructure webhook
+          ruff format forge_ci tests scripts forge_ci_engine development infrastructure webhook
+          ruff check forge_ci tests scripts forge_ci_engine development infrastructure webhook
+          ruff format --check forge_ci tests scripts forge_ci_engine development infrastructure webhook
           git diff --binary > "$RUNNER_TEMP/correction.patch"
           python -m pytest -q -rs --junitxml="$RUNNER_TEMP/self-tests.xml"
           python - <<'PY'
@@ -61,7 +100,7 @@ jobs:
           if skipped:
               raise SystemExit(f"Native integration tests skipped: {skipped}")
           PY
-          python -m mypy --strict forge_ci scripts/check_docstrings.py scripts/check_markdown_links.py scripts/check_mermaid_legends.py
+          python -m mypy --strict forge_ci forge_ci_engine/check_docstrings.py forge_ci_engine/check_markdown_links.py forge_ci_engine/check_mermaid_legends.py
           python -m build --wheel --outdir "$RUNNER_TEMP/wheels"
           git diff --binary | cmp "$RUNNER_TEMP/correction.patch" -
           python - <<'PY'
@@ -77,7 +116,7 @@ jobs:
                   fields[0] != b":100644"
                   or fields[1] != b"100644"
                   or fields[-1] != b"M"
-                  or path.parts[0] not in {"forge_ci", "tests", "scripts"}
+                  or path.parts[0] not in {"forge_ci", "tests", "scripts", "forge_ci_engine", "development", "infrastructure", "webhook"}
                   or path.suffix not in {".py", ".pyi"}
               ):
                   raise SystemExit(f"Unexpected correction: {path}")

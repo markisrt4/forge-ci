@@ -31,7 +31,7 @@ def test_shell_admission(tmp_path: Path, state: str, allowed: bool) -> None:
         (admission / state).mkdir()
     if state == "symlink":
         (admission / "runner.pending").symlink_to(root / "absent")
-    source = Path("scripts/vps_storage_lock.sh").read_text()
+    source = Path("infrastructure/vps_storage_lock.sh").read_text()
     helper = tmp_path / "helper.sh"
     helper.write_text(source.replace("/var/lib/forge-ci-locks", str(root)))
     command = 'source "$1"; forge_workload_lock try-exclusive'

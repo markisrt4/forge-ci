@@ -6,7 +6,9 @@ from pathlib import Path
 
 def test_storage_lock_contention(tmp_path: Path) -> None:
     """Readers coexist and an exclusive writer must wait for readers."""
-    source = Path(__file__).resolve().parents[1] / "scripts" / "vps_storage_lock.sh"
+    source = (
+        Path(__file__).resolve().parents[1] / "infrastructure" / "vps_storage_lock.sh"
+    )
     lock = tmp_path / "storage.lock"
     lock.touch()
     helper = tmp_path / "helper.sh"
@@ -43,7 +45,7 @@ def test_storage_lock_contention(tmp_path: Path) -> None:
 
 def test_workload_lock_contention(tmp_path: Path) -> None:
     """! @brief Verify exclusive workload acquisition and release on process exit."""
-    source = Path(__file__).resolve().parents[1] / "scripts/vps_storage_lock.sh"
+    source = Path(__file__).resolve().parents[1] / "infrastructure/vps_storage_lock.sh"
     lock = tmp_path / "workload.lock"
     lock.touch()
     (tmp_path / "admission").mkdir()

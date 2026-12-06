@@ -15,7 +15,7 @@ import pytest
 from webhook import agent_dispatch
 
 ROOT = Path(__file__).resolve().parents[1]
-REPO = "markisrt4/OpenRoadCode"
+REPO = "example/OpenRoadCode"
 BRANCH = "feature/noaa-rf-weather-provider"
 SHA = "a" * 40
 TOKEN = "a" * 43
@@ -24,6 +24,15 @@ TOKEN = "a" * 43
 @pytest.fixture
 def service(tmp_path, monkeypatch):
     """Run the loopback HTTP handler with a mocked GitHub response."""
+    monkeypatch.setattr(agent_dispatch, "TARGET", "example/central-ci")
+    monkeypatch.setattr(
+        agent_dispatch,
+        "WORKFLOW",
+        "/repos/example/central-ci/actions/workflows/ruff-quality.yml",
+    )
+    monkeypatch.setattr(
+        agent_dispatch, "DISPATCH", agent_dispatch.WORKFLOW + "/dispatches"
+    )
     post = Mock(return_value={"workflow_run_id": 123})
     monkeypatch.setattr(agent_dispatch, "github", post)
     with (
@@ -35,9 +44,14 @@ def service(tmp_path, monkeypatch):
             "request_id TEXT UNIQUE, run_id INTEGER, PRIMARY KEY (repository, sha))"
         )
         server.db = db
-        server.registry = ROOT / "repositories.toml"
+        server.registry = tmp_path / "repositories.toml"
+        server.registry.write_text(
+            (ROOT / "repositories.toml")
+            .read_text()
+            .replace("agent_dispatch = false", "agent_dispatch = true")
+        )
         server.grants = {
-            hashlib.sha256(TOKEN.encode()).hexdigest(): [REPO, "markisrt4/libSDRForge"]
+            hashlib.sha256(TOKEN.encode()).hexdigest(): [REPO, "example/libSDRForge"]
         }
         server.mint_token = Mock(return_value="app-token")
         thread = threading.Thread(target=server.serve_forever)
@@ -75,7 +89,7 @@ def test_returns_github_receipt_once(service):
         "branch": BRANCH,
         "sha": SHA,
         "run_id": 123,
-        "url": "https://github.com/markisrt4/forge-ci/actions/runs/123",
+        "url": "https://github.com/example/central-ci/actions/runs/123",
         "duplicate": False,
     }
     assert submit() == (200, data | {"duplicate": True})
@@ -103,7 +117,7 @@ def test_rejects_unauthorized_or_unpinned_requests(service):
     """Caller credentials, repository enablement and a full SHA are mandatory."""
     submit, post, mint = service
     assert submit(token="b" * 43)[0] == 401
-    assert submit(repository="markisrt4/libSDRForge")[0] == 403
+    assert submit(repository="example/libSDRForge")[0] == 403
     assert submit(branch="feature/native-adsb-map")[0] == 403
     assert submit(branch="main")[0] == 403
     assert submit(sha="a" * 12)[0] == 400

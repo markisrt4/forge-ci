@@ -1,0 +1,74 @@
+name: Hosted consumer validation
+on:
+  workflow_dispatch:
+    inputs:
+      repository:
+        description: Registered repository name in the same GitHub organization
+        required: true
+        type: string
+      branch:
+        description: Registered branch
+        required: true
+        type: string
+      revision:
+        description: Exact commit SHA at the tip of the registered branch
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/main' && vars.FORGE_CI_ACTOR != '' && github.actor == vars.FORGE_CI_ACTOR
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Authorize target and check out exact revision
+        env:
+          TARGET_REPO: ${{ inputs.repository }}
+          TARGET_BRANCH: ${{ inputs.branch }}
+          REVISION: ${{ inputs.revision }}
+        run: |
+          set -euo pipefail
+          git check-ref-format "refs/heads/$TARGET_BRANCH"
+          [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
+          python -B - <<'PY'
+          import os
+          from pathlib import Path
+          from forge_ci.registry import permits, valid_repository
+
+          owner = os.environ["GITHUB_REPOSITORY_OWNER"]
+          repository = os.environ["TARGET_REPO"]
+          if not valid_repository(f"{owner}/{repository}") or not permits(
+              Path("repositories.toml"), repository, os.environ["TARGET_BRANCH"]
+          ):
+              raise SystemExit("Repository branch is not enabled in trusted registry")
+          PY
+          git -c core.hooksPath=/dev/null clone --depth 1 --single-branch \
+            --branch "$TARGET_BRANCH" -- \
+            "https://github.com/$GITHUB_REPOSITORY_OWNER/$TARGET_REPO.git" consumer
+          test "$(git -C consumer rev-parse HEAD)" = "$REVISION"
+      - name: Install validation tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang clang-format clang-tidy gcc g++ cmake make doxygen graphviz
+          python -m venv "$RUNNER_TEMP/forge-quality"
+          "$RUNNER_TEMP/forge-quality/bin/python" -m pip install .
+      - name: Run consumer quality policy
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/forge-quality/bin/activate"
+          token=$(cat /proc/sys/kernel/random/uuid)
+          echo "::stop-commands::$token"
+          status=0
+          forge-ci --repo consumer setup-tools &&
+            forge-ci --repo consumer setup &&
+            python -m pip check &&
+            forge-ci --repo consumer validate || status=$?
+          echo "::$token::"
+          exit "$status"

@@ -50,9 +50,9 @@ jobs:
   authorize:
     if: >-
       github.ref == 'refs/heads/main' &&
-      ((!inputs.agent_dispatch && github.actor == 'markisrt4') ||
-       (inputs.agent_dispatch && github.actor == vars.FORGE_AGENT_ACTOR &&
-        github.actor != 'markisrt4' && !inputs.apply && inputs.full_gate &&
+      ((!inputs.agent_dispatch && vars.FORGE_CI_ACTOR != '' && github.actor == vars.FORGE_CI_ACTOR) ||
+       (inputs.agent_dispatch && vars.FORGE_AGENT_ACTOR != '' && github.actor == vars.FORGE_AGENT_ACTOR &&
+        github.actor != vars.FORGE_CI_ACTOR && !inputs.apply && inputs.full_gate &&
         !inputs.report_status))
     runs-on: ubuntu-latest
     permissions:
@@ -73,15 +73,15 @@ jobs:
           AGENT_DISPATCH: ${{ inputs.agent_dispatch }}
         run: |
           set -euo pipefail
-          case "$TARGET_REPO" in
-            OpenRoadCode|libSDRForge|libNetworkForge|libMusicForge) ;;
-            *) exit 1 ;;
-          esac
+          python3 -c 'import sys; from pathlib import Path; from forge_ci.registry import permits_validation; sys.exit(not permits_validation(Path("repositories.toml"), sys.argv[1]))' "$TARGET_REPO"
           git check-ref-format "refs/heads/$TARGET_BRANCH"
-          url="https://github.com/markisrt4/$TARGET_REPO.git"
+          url="https://github.com/$GITHUB_REPOSITORY_OWNER/$TARGET_REPO.git"
           if [[ "$AGENT_DISPATCH" == true ]]; then
             [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
             python3 -c 'import sys; from pathlib import Path; from forge_ci.registry import permits; sys.exit(not permits(Path("repositories.toml"), *sys.argv[1:], agent=True))' "$TARGET_REPO" "$TARGET_BRANCH"
+          fi
+          if [[ -n "$EXPECTED_SHA" ]]; then
+            [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
             git -c core.hooksPath=/dev/null clone --no-checkout --single-branch --branch "$TARGET_BRANCH" -- "$url" consumer
             test "$(git -C consumer cat-file -t "$EXPECTED_SHA")" = commit
             git -C consumer merge-base --is-ancestor "$EXPECTED_SHA" HEAD
@@ -90,6 +90,7 @@ jobs:
             git -c core.hooksPath=/dev/null clone --depth 1 --single-branch --branch "$TARGET_BRANCH" -- "$url" consumer
           fi
           revision=$(git -C consumer rev-parse HEAD)
+          echo "Authorized revision: $revision (requested: ${EXPECTED_SHA:-branch HEAD})"
           [[ -z "$EXPECTED_SHA" || "$revision" == "$EXPECTED_SHA" ]]
           language=$(python3 -c 'from pathlib import Path; from forge_ci.language import repository_language; print(repository_language(Path("consumer")))')
           echo "language=$language" >> "$GITHUB_OUTPUT"
@@ -116,8 +117,8 @@ jobs:
             main|master|release/*) exit 0 ;;
           esac
           encoded=$(jq -rn --arg branch "$TARGET_BRANCH" '$branch|@uri')
-          default=$(gh api "repos/markisrt4/$TARGET_REPO" --jq .default_branch)
-          protected=$(gh api "repos/markisrt4/$TARGET_REPO/branches/$encoded" --jq .protected)
+          default=$(gh api "repos/$GITHUB_REPOSITORY_OWNER/$TARGET_REPO" --jq .default_branch)
+          protected=$(gh api "repos/$GITHUB_REPOSITORY_OWNER/$TARGET_REPO/branches/$encoded" --jq .protected)
           [[ -n "$default" && "$protected" == false && "$TARGET_BRANCH" != "$default" ]] || exit 0
           echo "apply=true" >> "$GITHUB_OUTPUT"
   quality:
@@ -181,15 +182,15 @@ jobs:
           export GIT_CONFIG_NOSYSTEM=1
           export GIT_CONFIG_GLOBAL=/dev/null
           remote_status=0
-          git ls-remote --exit-code --heads "https://github.com/markisrt4/$TARGET_REPO.git" "refs/heads/$TARGET_BRANCH" >/dev/null || remote_status=$?
+          git ls-remote --exit-code --heads "https://github.com/$GITHUB_REPOSITORY_OWNER/$TARGET_REPO.git" "refs/heads/$TARGET_BRANCH" >/dev/null || remote_status=$?
           case "$remote_status" in
             0) ;;
             2) echo "::notice::Lifecycle: obsolete (branch missing)"; exit 1 ;;
             *) echo "::error::Lifecycle: infrastructure failure (remote lookup failed)"; exit 1 ;;
           esac
-          git -c core.hooksPath=/dev/null clone --depth 1 --single-branch --branch "$TARGET_BRANCH" -- "https://github.com/markisrt4/$TARGET_REPO.git" "$work/source"
+          git -c core.hooksPath=/dev/null clone --depth 1 --single-branch --branch "$TARGET_BRANCH" -- "https://github.com/$GITHUB_REPOSITORY_OWNER/$TARGET_REPO.git" "$work/source"
           cd "$work/source"
-          if [[ "$AGENT_DISPATCH" == true ]]; then
+          if [[ "$APPLY_FIXES" != true ]]; then
             git -c core.hooksPath=/dev/null fetch --depth 1 --no-tags origin "$EXPECTED_SHA"
             git -c core.hooksPath=/dev/null checkout --detach FETCH_HEAD
           fi
@@ -203,16 +204,22 @@ jobs:
           if [[ "$APPLY_FIXES" == true ]]; then
             test -f pyproject.toml
           fi
+          export FORGE_CI_PYTHON="$base/venvs/quality/bin/python"
           export PATH="$base/venvs/quality/bin:$PATH"
           export RUFF_CACHE_DIR="$work/cache"
-          test "$(ruff --version)" = 'ruff 0.17.6'
-          ruff --version
+          ruff="$base/venvs/quality/bin/ruff"
+          actual_version=$("$ruff" --version)
+          if [[ "$actual_version" != 'ruff 0.17.6' ]]; then
+            printf 'Expected Ruff 0.17.6 at %s, got %s. Run forge-ci sync-tools.\n' "$ruff" "$actual_version" >&2
+            exit 1
+          fi
+          printf '%s (%s)\n' "$actual_version" "$ruff"
           if [[ "$APPLY_FIXES" != true ]]; then
             token=$(cat /proc/sys/kernel/random/uuid)
             echo "::stop-commands::$token"
             status=0
-            ruff check --extend-select E4,E7,E9,F,B,I --line-length 100 --no-fix --no-fix-only . || status=$?
-            ruff format --line-length 100 --check . || status=$?
+            "$ruff" check --extend-select E4,E7,E9,F,B,I --line-length 100 --no-fix --no-fix-only . || status=$?
+            "$ruff" format --line-length 100 --check . || status=$?
             echo "::$token::"
             echo "original=$original" >> "$GITHUB_OUTPUT"
             echo "changed=false" >> "$GITHUB_OUTPUT"
@@ -223,8 +230,8 @@ jobs:
           bash "$GITHUB_WORKSPACE/scripts/apply_candidate.sh" "$PWD" "" "$TARGET_REPO"
           git diff --stat
           git diff --no-ext-diff --no-textconv
-          ruff check --extend-select E4,E7,E9,F,B,I --line-length 100 --no-fix --no-fix-only .
-          ruff format --line-length 100 --check .
+          "$ruff" check --extend-select E4,E7,E9,F,B,I --line-length 100 --no-fix --no-fix-only .
+          "$ruff" format --line-length 100 --check .
           echo "::$token::"
           echo "original=$original" >> "$GITHUB_OUTPUT"
           echo "changed=false" >> "$GITHUB_OUTPUT"
@@ -242,7 +249,7 @@ jobs:
       needs.specialized.result == 'success' &&
       ((inputs.repository == 'OpenRoadCode' && needs.build.result == 'skipped') ||
        (inputs.repository != 'OpenRoadCode' && needs.build.result == 'success')) &&
-      needs.authorize.outputs.apply == 'true' && needs.quality.outputs.changed == 'true' && github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
+      needs.authorize.outputs.apply == 'true' && needs.quality.outputs.changed == 'true' && github.ref == 'refs/heads/main' && vars.FORGE_CI_ACTOR != '' && github.actor == vars.FORGE_CI_ACTOR
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -274,7 +281,7 @@ jobs:
               raise SystemExit("Repository branch is not enabled in trusted registry")
           PY
           [[ "$ORIGINAL" =~ ^[0-9a-f]{40}$ ]]
-          git -c core.hooksPath=/dev/null clone --depth 1 --single-branch --branch "$TARGET_BRANCH" -- "https://github.com/markisrt4/$TARGET_REPO.git" source
+          git -c core.hooksPath=/dev/null clone --depth 1 --single-branch --branch "$TARGET_BRANCH" -- "https://github.com/$GITHUB_REPOSITORY_OWNER/$TARGET_REPO.git" source
           python -m pip install ruff==0.17.6
           cd source
           test "$(git rev-parse HEAD)" = "$ORIGINAL"
@@ -309,8 +316,8 @@ jobs:
             main|master|release/*) exit 1 ;;
           esac
           encoded=$(jq -rn --arg branch "$TARGET_BRANCH" '$branch|@uri')
-          default=$(GH_TOKEN="$QUALITY_TOKEN" gh api "repos/markisrt4/$TARGET_REPO" --jq .default_branch)
-          protected=$(GH_TOKEN="$QUALITY_TOKEN" gh api "repos/markisrt4/$TARGET_REPO/branches/$encoded" --jq .protected)
+          default=$(GH_TOKEN="$QUALITY_TOKEN" gh api "repos/$GITHUB_REPOSITORY_OWNER/$TARGET_REPO" --jq .default_branch)
+          protected=$(GH_TOKEN="$QUALITY_TOKEN" gh api "repos/$GITHUB_REPOSITORY_OWNER/$TARGET_REPO/branches/$encoded" --jq .protected)
           [[ -n "$default" && "$protected" == false && "$TARGET_BRANCH" != "$default" ]]
           test "$(git ls-remote --heads origin "refs/heads/$TARGET_BRANCH" | cut -f1)" = "$ORIGINAL"
           auth=$(printf 'x-access-token:%s' "$QUALITY_TOKEN" | base64 -w0)
@@ -378,6 +385,8 @@ jobs:
     if: needs.authorize.result == 'success' && contains(fromJSON('["c","cpp","mixed"]'), needs.authorize.outputs.language)
     uses: ./.github/workflows/native-validation.yml
     with:
+      engine_repository: ${{ github.repository }}
+      engine_revision: ${{ github.sha }}
       repository: ${{ inputs.repository }}
       revision: ${{ needs.authorize.outputs.revision }}
   gate:
@@ -444,7 +453,7 @@ jobs:
     needs: [authorize, native, quality, publish, static, types, unit, build, specialized, gate]
     if: >-
       always() && !cancelled() && (inputs.apply || (inputs.report_status && (inputs.full_gate || needs.authorize.outputs.language != 'python'))) &&
-      github.ref == 'refs/heads/main' && github.actor == 'markisrt4'
+      github.ref == 'refs/heads/main' && vars.FORGE_CI_ACTOR != '' && github.actor == vars.FORGE_CI_ACTOR
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
@@ -489,7 +498,7 @@ jobs:
           if [[ "$LANGUAGE" != python ]]; then
             description="Native: $NATIVE_RESULT; gate: $GATE_RESULT"
           fi
-          gh api --method POST "repos/markisrt4/$TARGET_REPO/statuses/$REVISION" \
+          gh api --method POST "repos/$GITHUB_REPOSITORY_OWNER/$TARGET_REPO/statuses/$REVISION" \
             -f state="$state" \
             -f context="Forge CI / validation" \
             -f description="$description" \
@@ -500,8 +509,8 @@ jobs:
     needs: [authorize, native, quality, static, types, unit, build, specialized, publish, gate, report]
     if: >-
       always() && !cancelled() && github.ref == 'refs/heads/main' &&
-      (github.actor == 'markisrt4' ||
-       (inputs.agent_dispatch && github.actor == vars.FORGE_AGENT_ACTOR))
+      ((vars.FORGE_CI_ACTOR != '' && github.actor == vars.FORGE_CI_ACTOR) ||
+       (inputs.agent_dispatch && vars.FORGE_AGENT_ACTOR != '' && github.actor == vars.FORGE_AGENT_ACTOR))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

@@ -1,5 +1,6 @@
 # forge-ci
 Centralized quality automation for M.R. TechForge repositories
+See [Operate a centralized Forge CI repository](docs/centralized-ci.md) for local and hosted onboarding and optional VPS deployment.
 
 
 ## Python consumer configuration
@@ -44,6 +45,9 @@ forge-ci validate
 forge-ci build
 ```
 
+The v0.10.1 bootstrap makes `forge-ci` and `forge-clipboard` available in new
+terminals. See [user-local CLI installation](docs/centralized-ci.md#install-cli-commands-for-future-terminals).
+
 Use forge-ci fix for explicit safe corrections. Validation is read-only with
 respect to source files. Only run these commands on trusted checkouts; tests,
 builds and dependency installation execute repository-controlled code.
@@ -63,29 +67,12 @@ See the [agent dispatch setup](deployment/agent-dispatch.md).
 
 ## Central validation and rollout
 
-The Forge CI validation workflow (`.github/workflows/ruff-quality.yml`) runs
-Ruff and static validators on the VPS, and strict mypy, unit tests and library
-package builds on GitHub-hosted Ubuntu. Full validation requires the aggregate
-gate to succeed. OpenRoadCode is an application and does not require a wheel.
-
-Dispatch read-only validation with an exact current branch revision:
-
-```sh
-repo=OpenRoadCode
-branch=master
-revision=$(gh api "repos/markisrt4/$repo/commits/$branch" --jq .sha)
-gh workflow run ruff-quality.yml -R markisrt4/forge-ci --ref main \
-  -f repository="$repo" -f branch="$branch" -f expected_sha="$revision" \
-  -f apply=false -f full_gate=true
-gh run list -R markisrt4/forge-ci --workflow ruff-quality.yml --limit 5
-# Watch the dispatch run ID returned by the list.
-gh run watch RUN_ID -R markisrt4/forge-ci --exit-status
-```
-
-The library default branches are main. libWeatherForge supports read-only
-validation and optional commit-status reporting. Default branches never receive
-automatic corrections. Manual correction authorization is separate from
-webhook activation. Do not authorize a deleted branch or a fork.
+Use [centralized CI onboarding](docs/centralized-ci.md) to register a consumer
+and validate an exact revision on GitHub-hosted Ubuntu. The specialized
+pipeline in `.github/workflows/ruff-quality.yml` runs Ruff and static validation
+on a self-hosted runner and runs typing, unit tests and applicable package
+builds on hosted Ubuntu. Its aggregate gate requires all applicable checks.
+Default and protected branches cannot receive automatic corrections.
 
 Before retiring consumer workflows, verify an active same-repository PR:
 safe correction reproduction, exact patch digest, non-force push, all applicable
@@ -141,6 +128,7 @@ language = "cpp"
 source_roots = ["src", "include", "tests"]
 
 [native.build]
+source_directory = "."
 directory = "build/forge-ci"
 configuration = "Debug"
 compiler = "gcc"
@@ -157,6 +145,8 @@ config = "Doxyfile"
 ```
 
 Use existing source directories and a repository-local .clang-format file.
+The optional build source_directory selects a repository-relative CMake project
+(default: repository root). Build output must not contain the source directory.
 The matrix and documentation tables are optional. Use language = "c" for C,
 or language = "mixed" to combine native and Python validation in one repository.
 Mixed projects retain their Python configuration alongside the native table.
@@ -320,15 +310,12 @@ stashes or resets changes. Ordinary `forge-ci validate` remains suitable for
 uncommitted work. Forge CI itself includes a configuration for its existing
 lint, format, strict typing, unit test and package build checks.
 
-Dispatch and monitor a read-only central validation run:
-
-```sh
-forge-ci report --dispatch OpenRoadCode --branch feature/native-adsb-map --clipboard
-```
-
-The dispatch resolves the exact remote revision and monitors the returned run
-ID. Retrieve an existing run with `forge-ci report --run RUN_ID --clipboard`,
-or use `forge-ci watch-ci RUN_ID --target-repo markisrt4/forge-ci`.
+Dispatch hosted validation with the [centralized CI instructions](docs/centralized-ci.md).
+Retrieve an existing run with
+`forge-ci report --run RUN_ID --target-repo example-org/central-ci --clipboard`,
+or monitor it with `forge-ci watch-ci RUN_ID --target-repo example-org/central-ci`.
+The `report --dispatch` option dispatches the specialized validation workflow
+and monitors the exact run it returns.
 The `ci-logs` command uses the same concise reporting path. Reports preserve
 failed-step context and deduplicate repeated diagnostics across jobs.
 
@@ -351,3 +338,20 @@ support without changing the clipboard. Advertised support is not proof of
 Android clipboard access. Use `forge-clipboard --full --verify FILE` to compare
 actual readback bytes. Verification failure may occur after a successful write.
 The relay accepts at most 1 MiB per request.
+
+
+## Validation trigger policy
+
+The trusted repository registry controls automatic push validation. For an enabled
+repository, default-branch pushes are enabled by default and feature pushes are
+disabled by default. Override with `default_branch_push` and `feature_push`
+boolean keys in the repository entry. Automatic validation is read-only.
+Explicit agent dispatch additionally requires `agent_dispatch = true` and an
+allowed `agent_branches` entry. Manual correction publication remains a separate
+explicit operation with its existing branch protections.
+
+During authorized development, run `forge-ci fix --push` from a clean checkout
+to validate and publish safe corrections. Use `forge-ci fix` followed by
+`forge-ci validate` when publication is not authorized. Use `--include-existing`
+only after reviewing existing unstaged tracked changes. Formal CI does not
+apply corrections unless explicitly requested.

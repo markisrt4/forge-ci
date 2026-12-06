@@ -31,7 +31,7 @@ def test_invalid_settings(tmp_path: Path, settings: dict[str, object]) -> None:
 def test_configure_failure(tmp_path: Path) -> None:
     (tmp_path / "CMakeLists.txt").touch()
     with (
-        patch("forge_ci.native_build.shutil.which", return_value="/usr/bin/cmake"),
+        patch("forge_ci.native_build.platform_tool", return_value="/usr/bin/cmake"),
         patch("forge_ci.native_build.subprocess.run") as run,
     ):
         run.return_value.returncode = 2
@@ -94,3 +94,39 @@ def test_sanitizer_build(tmp_path: Path, sanitizer: str) -> None:
     assert all(f"-fsanitize={sanitizer}" in entry["command"] for entry in commands)
     assert any("-DFORGE_C=1" in entry["command"] for entry in commands)
     assert any("-DFORGE_CPP=1" in entry["command"] for entry in commands)
+
+
+@pytest.mark.parametrize("name", ["../outside", "/outside", "", 42, "missing"])
+def test_invalid_source_directory(tmp_path: Path, name: object) -> None:
+    with pytest.raises(ValueError):
+        build(tmp_path, {"source_directory": name})
+
+
+def test_symlink_source_directory(tmp_path: Path) -> None:
+    real = tmp_path / "real"
+    real.mkdir()
+    (tmp_path / "alias").symlink_to(real, target_is_directory=True)
+    with pytest.raises(ValueError):
+        build(tmp_path, {"source_directory": "alias"})
+
+
+def test_nested_source_directory(tmp_path: Path) -> None:
+    source = tmp_path / "apps" / "native"
+    source.mkdir(parents=True)
+    (source / "CMakeLists.txt").touch()
+    with (
+        patch("forge_ci.native_build.platform_tool", return_value="/usr/bin/cmake"),
+        patch("forge_ci.native_build.subprocess.run") as run,
+    ):
+        run.return_value.returncode = 0
+        assert build(tmp_path, {"source_directory": "apps/native"}) == 0
+        configure = run.call_args_list[0].args[0]
+        assert configure[configure.index("-S") + 1] == str(source)
+        assert configure[configure.index("-B") + 1] == str(tmp_path / "build/forge-ci")
+
+
+def test_build_directory_cannot_contain_source(tmp_path: Path) -> None:
+    source = tmp_path / "apps" / "native"
+    source.mkdir(parents=True)
+    with pytest.raises(ValueError):
+        build(tmp_path, {"source_directory": "apps/native", "directory": "apps"})

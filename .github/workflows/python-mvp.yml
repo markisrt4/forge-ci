@@ -23,11 +23,11 @@ jobs:
         with:
           python-version: '3.13'
       - run: python -m pip install . ruff==0.17.6 mypy==2.4.1 pytest==9.2.0
-      - run: ruff check forge_ci tests scripts/check_markdown_links.py scripts/check_mermaid_legends.py
+      - run: ruff check forge_ci tests forge_ci_engine/check_markdown_links.py forge_ci_engine/check_mermaid_legends.py
       - if: always() && !cancelled()
-        run: ruff format --check forge_ci tests scripts/check_markdown_links.py scripts/check_mermaid_legends.py
+        run: ruff format --check forge_ci tests forge_ci_engine/check_markdown_links.py forge_ci_engine/check_mermaid_legends.py
       - if: always() && !cancelled()
-        run: python -m mypy --strict forge_ci scripts/check_markdown_links.py scripts/check_mermaid_legends.py
+        run: python -m mypy --strict forge_ci forge_ci_engine/check_markdown_links.py forge_ci_engine/check_mermaid_legends.py
       - if: always() && !cancelled()
         run: python -m pytest tests
       - run: forge-ci --help

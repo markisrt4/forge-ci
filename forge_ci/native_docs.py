@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import shutil
 import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from forge_ci.environment import platform_tool
 from forge_ci.native_adapter import sources
 
 
@@ -16,7 +16,7 @@ def documentation(root: Path, roots: list[str], config: str) -> int:
     path = root / config
     if path.resolve() != path or not path.is_relative_to(root) or not path.is_file():
         raise ValueError("Doxygen configuration must be a repository-local file")
-    executable = shutil.which("doxygen")
+    executable = platform_tool("doxygen")
     if executable is None:
         raise ValueError("doxygen is required")
     files = sources(root, roots)

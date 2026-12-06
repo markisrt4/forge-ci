@@ -1,0 +1,26 @@
+[Unit]
+Description=Forge CI agent validation dispatch
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+DynamicUser=yes
+WorkingDirectory=/opt/forge-ci-agent-dispatch
+EnvironmentFile=/etc/forge-ci/agent-dispatch.env
+Environment=PYTHONPATH=/opt/forge-ci-agent-dispatch
+Environment=FORGE_AGENT_REGISTRY=/opt/forge-ci-agent-dispatch/repositories.toml
+LoadCredential=agent-app:/etc/forge-ci/agent-app.json
+LoadCredential=agent-app-key:/etc/forge-ci/agent-app.pem
+LoadCredential=agent-grants:/etc/forge-ci/agent-grants.json
+StateDirectory=forge-ci-agent-dispatch
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 /opt/forge-ci-agent-dispatch/webhook/agent_dispatch.py
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+UMask=0077
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

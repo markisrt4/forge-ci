@@ -4,18 +4,27 @@ schema_version = 1
 adapter = "python"
 enabled = true
 branches = ["feature/noaa-rf-weather-provider"]
+release = { branch = "main", pins = "installer" }
+static = { root = "src/sdrforge", docs = "docstrings", size_exceptions = true }
 
 [repositories.libMusicForge]
 adapter = "python"
 enabled = false
+release = { branch = "main", pins = "installer" }
+static = { root = "src/musicforge", docs = "docstrings", size_exceptions = false }
 
 [repositories.libNetworkForge]
 adapter = "python"
 enabled = false
+release = { branch = "main", pins = "installer" }
+static = { root = "src/networkforge", docs = "interfaces", size_exceptions = false }
 
 [repositories.OpenRoadCode]
 adapter = "python"
 enabled = false
+release = { branch = "master", pins = "application" }
+static = { root = "apps/orcUi", docs = "interfaces", size_exceptions = true }
+agent_dispatch = false
 agent_branches = ["feature/noaa-rf-weather-provider"]
 
 [repositories.openroadcode-android-bridge]
@@ -29,3 +38,8 @@ enabled = false
 [repositories.openroadcode-site]
 adapter = "web"
 enabled = false
+
+[repositories.libWeatherForge]
+adapter = "python"
+enabled = false
+static = { root = "src/weatherforge", docs = "none", size_exceptions = false }

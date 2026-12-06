@@ -1,0 +1,6 @@
+schema_version = 1
+
+[repositories.sample-library]
+adapter = "python"
+enabled = false
+branches = ["feature/ci-onboarding"]

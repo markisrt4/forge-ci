@@ -1,10 +1,105 @@
-"""Verify the installed Python quality toolchain."""
+"""Verify and explicitly synchronize the pinned Python quality toolchain."""
 
 import argparse
 import subprocess
 import sys
+from importlib import metadata
 
+from forge_ci.environment import is_termux, ruff_executable
 from forge_ci.policy import TOOL_VERSIONS
+
+PYTHON_TOOLS = ("ruff", "mypy", "pytest")
+
+
+def check_tool(tool: str) -> str | None:
+    """Return a diagnostic if the executable does not report the pinned version."""
+    command = (
+        [ruff_executable()] if tool == "ruff" else [sys.executable, "-I", "-m", tool]
+    )
+    executable = " ".join(command)
+    try:
+        result = subprocess.run(
+            [*command, "--version"], capture_output=True, text=True, check=True
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return f"{tool}: unavailable or failed to report its version ({executable})"
+    expected = TOOL_VERSIONS[tool]
+    output = result.stdout.strip()
+    if output.split()[:2] != [tool, expected]:
+        return f"{tool}: expected {expected}, got {output} ({executable})"
+    return None
+
+
+def report_problem(tool: str, problem: str) -> None:
+    """Point users to the explicit repair appropriate for the tool."""
+    print(problem, file=sys.stderr)
+    if tool == "ruff" and is_termux():
+        print(
+            f"Use the Termux package manager (pkg install ruff) to provide Ruff "
+            f"{TOOL_VERSIONS['ruff']}, then run forge-ci sync-tools.",
+            file=sys.stderr,
+        )
+    else:
+        print("Run forge-ci sync-tools in the quality environment.", file=sys.stderr)
+
+
+def verify() -> int:
+    """Check all pinned executable versions without changing the environment."""
+    status = 0
+    for tool in PYTHON_TOOLS:
+        if problem := check_tool(tool):
+            report_problem(tool, problem)
+            status = 1
+    return status
+
+
+def sync_tools() -> int:
+    """Install only missing or mismatched pins, then check the environment."""
+    if sys.prefix == sys.base_prefix:
+        print(
+            "forge-ci sync-tools requires a quality virtual environment.",
+            file=sys.stderr,
+        )
+        return 1
+
+    termux = is_termux()
+    if termux and (problem := check_tool("ruff")):
+        report_problem("ruff", problem)
+        return 1
+
+    changed = []
+    damaged = []
+    for tool in PYTHON_TOOLS:
+        if termux and tool == "ruff":
+            continue
+        expected = TOOL_VERSIONS[tool]
+        pin = f"{tool}=={expected}"
+        try:
+            installed = metadata.version(tool)
+        except metadata.PackageNotFoundError:
+            installed = None
+        if installed != expected:
+            changed.append(pin)
+        elif check_tool(tool):
+            damaged.append(pin)
+
+    pip = [sys.executable, "-I", "-m", "pip"]
+    try:
+        if changed:
+            subprocess.run([*pip, "install", *changed], check=True)
+        if damaged:
+            subprocess.run(
+                [*pip, "install", "--force-reinstall", "--no-deps", *damaged],
+                check=True,
+            )
+        if verify():
+            return 1
+        subprocess.run([*pip, "check"], check=True)
+    except (OSError, subprocess.CalledProcessError) as exc:
+        print(f"Tool synchronization failed: {exc}", file=sys.stderr)
+        return 1
+    print("Pinned quality tools are synchronized.")
+    return 0
 
 
 def main() -> int:
@@ -12,27 +107,13 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--require-build", action="store_true")
     args = parser.parse_args()
-    status = 0
-    for tool in ("ruff", "mypy", "pytest"):
-        command = (
-            ["ruff", "--version"]
-            if tool == "ruff"
-            else [sys.executable, "-m", tool, "--version"]
-        )
-        expected = TOOL_VERSIONS[tool]
-        try:
-            output = subprocess.check_output(command, text=True).strip()
-        except (OSError, subprocess.CalledProcessError) as exc:
-            print(f"{tool}: {exc}", file=sys.stderr)
-            status = 1
-            continue
-        if output.split()[:2] != [tool, expected]:
-            print(f"{tool}: expected {expected}, got {output}", file=sys.stderr)
-            status = 1
+    status = verify()
     if args.require_build:
         try:
-            subprocess.check_output(
-                [sys.executable, "-m", "build", "--version"], text=True
+            subprocess.run(
+                [sys.executable, "-I", "-m", "build", "--version"],
+                capture_output=True,
+                check=True,
             )
         except (OSError, subprocess.CalledProcessError):
             print(

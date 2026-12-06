@@ -15,7 +15,9 @@ export PYTHONNOUSERSITE=1
 
 artifact_dir="$(mktemp -d)"
 trap 'rm -rf "$artifact_dir"' EXIT
-base="https://github.com/markisrt4/forge-ci-dist/releases/download/v$version"
+: "${FORGE_CI_DIST_REPOSITORY:?Set the distribution owner/repository}"
+[[ "$FORGE_CI_DIST_REPOSITORY" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$ ]]
+base="https://github.com/$FORGE_CI_DIST_REPOSITORY/releases/download/v$version"
 for asset in "forge_ci-$version-py3-none-any.whl" SHA256SUMS; do
     curl --fail --silent --show-error --location \
         "$base/$asset" --output "$artifact_dir/$asset"
@@ -48,3 +50,9 @@ export PIP_DISABLE_PIP_VERSION_CHECK=1
     "$version"
 export PATH="$PWD/.venv-quality/bin:$PATH"
 .venv-quality/bin/python -I -c 'from forge_ci.cli import main; raise SystemExit(main())' setup-tools
+
+# A historical wheel may predate the user-local registration module.
+if [[ "${FORGE_CI_REGISTER_COMMANDS:-1}" != 0 ]] &&
+    .venv-quality/bin/python -I -c 'from importlib.util import find_spec; import sys; sys.exit(find_spec("forge_ci.register_commands") is None)'; then
+    .venv-quality/bin/python -I -m forge_ci.register_commands
+fi

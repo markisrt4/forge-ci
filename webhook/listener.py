@@ -6,15 +6,34 @@ import json
 import os
 import re
 import sqlite3
+import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+
+from forge_ci.push_reservations import matching_run, release_rejected, reserve
+from forge_ci.registry import valid_repository
+from forge_ci.trigger_policy import permits_push
+
+central_repository = os.environ["FORGE_CI_TARGET_REPOSITORY"]
+sender = os.environ["FORGE_CI_ACTOR"]
+registry = Path(os.environ["FORGE_CI_REGISTRY"])
+if not valid_repository(central_repository) or not re.fullmatch(
+    r"[A-Za-z0-9-]+(?:\[bot\])?", sender
+):
+    raise RuntimeError("Invalid dispatch configuration")
+owner = central_repository.split("/", 1)[0]
 
 credentials = Path(os.environ["CREDENTIALS_DIRECTORY"])
 secret = (credentials / "webhook-secret").read_bytes().strip()
 token = (credentials / "dispatch-token").read_text().strip()
 db = sqlite3.connect("/var/lib/forge-ci-webhook/deliveries.sqlite3")
 db.execute("CREATE TABLE IF NOT EXISTS deliveries (id TEXT PRIMARY KEY, stamp INTEGER)")
+db.execute(
+    "CREATE TABLE IF NOT EXISTS push_revisions ("
+    "repository TEXT, branch TEXT, sha TEXT, stamp INTEGER, "
+    "PRIMARY KEY (repository, branch, sha))"
+)
 db.commit()
 
 
@@ -50,20 +69,20 @@ class Handler(BaseHTTPRequestHandler):
             repository = data["repository"]["full_name"]
             ref = data["ref"]
             if (
-                repository
-                not in {
-                    "markisrt4/OpenRoadCode",
-                    "markisrt4/libSDRForge",
-                    "markisrt4/libMusicForge",
-                    "markisrt4/libNetworkForge",
-                }
+                not isinstance(repository, str)
+                or not valid_repository(repository)
+                or repository.split("/", 1)[0].lower() != owner.lower()
                 or not ref.startswith("refs/heads/")
                 or data.get("deleted")
-                or data.get("sender", {}).get("login") != "markisrt4"
+                or data.get("sender", {}).get("login") != sender
             ):
                 return self.reply(204)
-            # Feature branches require an explicit validation request.
-            if ref != "refs/heads/" + data["repository"]["default_branch"]:
+            repository_name = repository.split("/", 1)[1]
+            branch = ref.removeprefix("refs/heads/")
+
+            if not permits_push(
+                registry, repository_name, branch, data["repository"]["default_branch"]
+            ):
                 return self.reply(204)
             sha = data["after"]
             if not re.fullmatch(r"[0-9a-f]{40}", sha):
@@ -82,18 +101,37 @@ class Handler(BaseHTTPRequestHandler):
                 "SELECT 1 FROM deliveries WHERE id=?", (delivery,)
             ).fetchone():
                 return self.reply(204)
+            correlation = hashlib.sha256(
+                f"{repository}/{branch}/{sha}".encode()
+            ).hexdigest()
+            if not reserve(db, repository, branch, sha):
+                title = (
+                    f"Forge CI / {repository_name} / {branch} / {sha} / {correlation}"
+                )
+                lookup = urllib.request.Request(
+                    f"https://api.github.com/repos/{central_repository}/actions/workflows/ruff-quality.yml/runs?event=workflow_dispatch&branch=main&per_page=100",
+                    headers={
+                        "Authorization": "Bearer " + token,
+                        "Accept": "application/vnd.github+json",
+                        "User-Agent": "forge-ci-webhook",
+                    },
+                )
+                with urllib.request.urlopen(lookup, timeout=5) as response:
+                    runs = json.load(response)["workflow_runs"]
+                return self.reply(204 if matching_run(runs, title) else 503)
             request = urllib.request.Request(
-                "https://api.github.com/repos/markisrt4/forge-ci/actions/workflows/ruff-quality.yml/dispatches",
+                f"https://api.github.com/repos/{central_repository}/actions/workflows/ruff-quality.yml/dispatches",
                 data=json.dumps(
                     {
                         "ref": "main",
                         "inputs": {
-                            "repository": repository.split("/", 1)[1],
-                            "branch": ref.removeprefix("refs/heads/"),
-                            "apply": "true",
+                            "repository": repository_name,
+                            "branch": branch,
+                            "apply": "false",
                             "full_gate": "true",
                             "report_status": "true",
                             "expected_sha": sha,
+                            "request_id": correlation,
                         },
                     }
                 ).encode(),
@@ -105,9 +143,14 @@ class Handler(BaseHTTPRequestHandler):
                 },
                 method="POST",
             )
-            with urllib.request.urlopen(request, timeout=5) as response:
-                if response.status not in (200, 204):
-                    return self.reply(502)
+            # Preserve reservations on ambiguous transport failures to avoid duplicates.
+            try:
+                with urllib.request.urlopen(request, timeout=5) as response:
+                    if response.status not in (200, 204):
+                        return self.reply(502)
+            except urllib.error.HTTPError as exc:
+                release_rejected(db, repository, branch, sha, exc.code)
+                return self.reply(502)
             with db:
                 db.execute("DELETE FROM deliveries WHERE stamp < unixepoch()-604800")
                 db.execute(

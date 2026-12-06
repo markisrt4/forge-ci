@@ -1,11 +1,11 @@
 """Read trusted repository activation policy."""
 
+import re
 import tomllib
 from pathlib import Path
 
 
-def permits(path: Path, repository: str, branch: str, *, agent: bool = False) -> bool:
-    """Return whether a repository and explicitly enabled branch are enabled."""
+def _repositories(path: Path) -> dict[str, object]:
     with path.open("rb") as stream:
         config = tomllib.load(stream)
     if type(config.get("schema_version")) is not int or config["schema_version"] != 1:
@@ -13,10 +13,28 @@ def permits(path: Path, repository: str, branch: str, *, agent: bool = False) ->
     repositories = config.get("repositories")
     if not isinstance(repositories, dict):
         raise TypeError("Invalid repository registry")
+    return repositories
+
+
+def repository_entry(path: Path, repository: str) -> dict[str, object]:
+    """Return an explicitly registered repository's trusted policy."""
+    entry = _repositories(path).get(repository)
+    if entry is None:
+        raise ValueError("Unknown repository")
+    if not isinstance(entry, dict):
+        raise TypeError("Invalid repository registry entry")
+    return entry
+
+
+def permits(path: Path, repository: str, branch: str, *, agent: bool = False) -> bool:
+    """Return whether a repository and explicitly enabled branch are enabled."""
+    repositories = _repositories(path)
     entry = repositories.get(repository)
     if not isinstance(entry, dict):
         return False
     if agent:
+        if entry.get("agent_dispatch", False) is not True:
+            return False
         branches = entry.get("agent_branches", [])
         if not isinstance(branches, list) or not all(
             isinstance(item, str) for item in branches
@@ -35,3 +53,99 @@ def permits(path: Path, repository: str, branch: str, *, agent: bool = False) ->
     return branch in branches or (
         "feature/*" in branches and branch.startswith("feature/") and len(branch) > 8
     )
+
+
+def permits_validation(path: Path, repository: str) -> bool:
+    """Allow manual validation of registered quality-workflow consumers."""
+    try:
+        entry = repository_entry(path, repository)
+    except ValueError:
+        return False
+    return entry.get("adapter") == "python"
+
+
+def valid_repository(repository: str) -> bool:
+    """Check that a value can identify exactly one GitHub repository."""
+    owner, separator, name = repository.partition("/")
+    return (
+        bool(separator)
+        and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}", owner) is not None
+        and re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", name) is not None
+        and name not in {".", ".."}
+    )
+
+
+def release_targets(path: Path, owner: str) -> list[tuple[str, str, str]]:
+    """Return explicitly enrolled release targets and their pin layouts."""
+    targets = []
+    for repository, entry in _repositories(path).items():
+        if not isinstance(entry, dict):
+            raise TypeError("Invalid repository registry entry")
+        if "release" not in entry:
+            continue
+        release = entry["release"]
+        if not isinstance(release, dict) or release.keys() != {"branch", "pins"}:
+            raise ValueError("Release enrollment requires branch and pins")
+        branch, pins = release["branch"], release["pins"]
+        if (
+            not valid_repository(f"{owner}/{repository}")
+            or not isinstance(branch, str)
+            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_./-]*", branch)
+            or ".." in branch
+            or "//" in branch
+            or branch.endswith(("/", "."))
+            or any(
+                part.startswith(".") or part.endswith(".lock")
+                for part in branch.split("/")
+            )
+            or pins not in ("installer", "application")
+        ):
+            raise ValueError("Invalid release enrollment")
+        targets.append((repository, branch, pins))
+    return targets
+
+
+def static_profile(path: Path, repository: str) -> tuple[str, str, str]:
+    """Return the configured module root, docs check and size exceptions mode."""
+    entry = _repositories(path).get(repository)
+    profile = entry.get("static") if isinstance(entry, dict) else None
+    if not isinstance(profile, dict) or profile.keys() != {
+        "root",
+        "docs",
+        "size_exceptions",
+    }:
+        raise ValueError("Repository requires a trusted static profile")
+    root, docs, exceptions = (
+        profile["root"],
+        profile["docs"],
+        profile["size_exceptions"],
+    )
+    if (
+        not isinstance(root, str)
+        or not re.fullmatch(
+            r"[A-Za-z0-9_][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_][A-Za-z0-9_.-]*)*", root
+        )
+        or docs not in ("docstrings", "interfaces", "none")
+        or type(exceptions) is not bool
+    ):
+        raise ValueError("Invalid static profile")
+    return root, docs, "true" if exceptions else "false"
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(
+        description="List trusted repository release targets"
+    )
+    parser.add_argument("registry", type=Path)
+    parser.add_argument("owner", nargs="?")
+    parser.add_argument("--static", metavar="REPOSITORY")
+    args = parser.parse_args()
+    if args.static is not None:
+        print("\t".join(static_profile(args.registry, args.static)))
+    else:
+        if args.owner is None:
+            parser.error("release target listing requires an owner")
+        for target in release_targets(args.registry, args.owner):
+            print("\t".join(target))

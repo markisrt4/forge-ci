@@ -2,6 +2,12 @@ name: Forge CI native validation
 on:
   workflow_call:
     inputs:
+      engine_revision:
+        required: true
+        type: string
+      engine_repository:
+        required: true
+        type: string
       repository:
         required: true
         type: string
@@ -17,8 +23,8 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          repository: markisrt4/forge-ci
-          ref: ${{ github.sha }}
+          repository: ${{ inputs.engine_repository }}
+          ref: ${{ inputs.engine_revision }}
           persist-credentials: false
           path: engine
       - uses: actions/setup-python@v6
@@ -41,22 +47,37 @@ jobs:
             *) exit 1 ;;
           esac
           [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
-          git -c core.hooksPath=/dev/null clone --no-checkout "https://github.com/markisrt4/$TARGET_REPO.git" source
+          git -c core.hooksPath=/dev/null clone --no-checkout "https://github.com/$GITHUB_REPOSITORY_OWNER/$TARGET_REPO.git" source
           git -C source checkout --detach "$REVISION"
           test "$(git -C source rev-parse HEAD)" = "$REVISION"
           token=$(cat /proc/sys/kernel/random/uuid)
           echo "::stop-commands::$token"
           source "$RUNNER_TEMP/native-quality/bin/activate"
           language=$(python -c 'from pathlib import Path; from forge_ci.language import repository_language; print(repository_language(Path("source")))')
-          if [[ "$language" == mixed ]]; then
-            forge-ci --repo source setup-tools
-            forge-ci --repo source setup
-            python -m pip check
-          elif [[ "$language" != c && "$language" != cpp ]]; then
+          if [[ "$language" != mixed && "$language" != c && "$language" != cpp ]]; then
             echo "Unexpected language for native validation"
             exit 1
           fi
-          status=0
-          forge-ci --repo source validate || status=$?
+          native_status=0
+          python_status=0
+          python -I -m forge_ci.native_container hosted --repo source --engine engine --repository "$TARGET_REPO" --output "$RUNNER_TEMP/native-output" || native_status=$?
+          if [[ "$language" == mixed ]]; then
+            profile=$(python -c 'import tomllib; print(tomllib.load(open("source/forge-ci.toml", "rb")).get("profile", "library"))')
+            if [[ "$profile" == application ]]; then
+              python -I -m forge_ci.native_container python --repo source --engine engine --repository "$TARGET_REPO" || python_status=$?
+            else
+              (forge-ci --repo source setup-tools && forge-ci --repo source setup && python -m pip check && python -I -m forge_ci.native_container python --repo source) || python_status=$?
+            fi
+          fi
           echo "::$token::"
-          exit "$status"
+          printf "Native gate: %s\\nPython gate: %s\\n" "$native_status" "$python_status" >> "$GITHUB_STEP_SUMMARY"
+          test "$native_status" = 0 && test "$python_status" = 0
+      - name: Upload native test reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-test-reports
+          path: |
+            ${{ runner.temp }}/native-output/**/forge-ci-tests.xml
+            source/**/forge-ci-tests.xml
+          if-no-files-found: ignore

@@ -1,0 +1,147 @@
+# Operate a centralized Forge CI repository
+
+## Create the central repository
+
+Create a GitHub repository in the same organization as the consumers. Put a reviewed
+Forge CI revision on its protected `main` branch. Use `repositories.toml` in that
+branch as the repository registry. Copy the structure in
+[repositories.example.toml](../repositories.example.toml), replace the example
+name with a consumer repository name and explicitly enable the branches you
+intend to validate. Give registry changes the same review as workflow changes.
+
+## Validate locally
+
+From the central checkout, install the engine in an isolated environment and
+point it at a consumer checkout. Run `forge-ci --repo ../sample-library init`
+once if the consumer needs an initial policy, then review and commit the
+generated policy in the consumer. For a configured consumer, run:
+
+```sh
+python -m venv .venv-quality
+. .venv-quality/bin/activate
+python -m pip install .
+forge-ci --repo ../sample-library setup-tools
+forge-ci --repo ../sample-library setup
+python -m pip check
+forge-ci --repo ../sample-library validate
+```
+
+Native projects also need the compiler, CMake or Make, and the native lint and
+documentation tools required by their policy. Use
+`forge-ci watch-ci RUN_ID --target-repo example-org/central-ci` to retrieve a
+workflow report where available. The report command also accepts the central
+repository in `FORGE_CI_TARGET_REPOSITORY`.
+
+## Install CLI commands for future terminals
+
+The v0.10.1 bootstrap registers the wheel's commands, including `forge-ci` and
+`forge-clipboard`, in `~/.local/bin`. The launchers use the installed entry
+points and put the repository's `.venv-quality/bin` first for child processes.
+Keep that environment in place after installation.
+
+Bootstrap adds a guarded PATH entry to the user's Bash startup files on Linux
+and Termux. Zsh and Fish use their own configuration files. Other POSIX-style
+shells use `~/.profile` for login sessions. Open a new terminal and verify the
+commands without activating the quality environment:
+
+```sh
+command -v forge-ci forge-clipboard
+forge-ci --help
+forge-clipboard --help
+```
+
+Rerunning bootstrap upgrades the user-local launchers to the most recently
+bootstrapped environment and repairs dangling links from moved quality
+environments. If a command name is already in use, bootstrap reports the
+conflict and preserves the existing command. Set
+`FORGE_CI_REGISTER_COMMANDS=0` for CI jobs or other installations that should
+skip user-local links and shell startup changes.
+
+## Synchronize pinned quality tools
+
+Run `forge-ci sync-tools` from the shared quality environment, or through the
+bootstrap's user-local launcher, after updating the engine. It installs only
+missing or mismatched Ruff, mypy, and pytest pins, repairs broken entry points,
+and verifies the resulting versions and dependency consistency. It can run
+from any directory. Ordinary validation checks the tool versions without
+installing packages. Preflight, validation, and corrections resolve Ruff
+beside the Python interpreter that runs Forge CI. Python modules such as mypy,
+pytest, and build run through that same interpreter. This works when the CLI
+is invoked through a symbolic link. Version diagnostics show the selected
+executable. Native tools such as CMake and Doxygen prefer the quality
+environment and can use the platform installation when needed.
+
+On Termux, use the package manager to provide the required Ruff version.
+`sync-tools` manages the Python-installed tools there. Use `forge-ci setup-tools`
+for initial provisioning, including the build frontend where required.
+
+## Run on GitHub-hosted runners
+
+Set the central repository variable `FORGE_CI_ACTOR` to the GitHub login
+authorized to dispatch validation. An unset variable disables dispatch jobs.
+Enable GitHub Actions and dispatch **Hosted consumer validation** from
+`main` with the registered repository name, branch and exact tip commit SHA.
+This workflow supports public consumers in the same organization. It uses
+read-only permissions and runs the consumer's Forge CI policy on Ubuntu.
+
+```sh
+gh workflow run hosted-validation.yml -R example-org/central-ci --ref main \
+  -f repository=sample-library -f branch=feature/ci-onboarding -f revision="$revision"
+```
+
+Use the run ID from GitHub Actions with `gh run watch RUN_ID --exit-status`.
+Use a dedicated distribution repository if you operate the release workflows.
+Set `FORGE_CI_DIST_REPOSITORY` to its `owner/repository` in GitHub Actions and
+in the environment of callers of the checkout's bootstrap script.
+
+## Optional VPS execution
+
+[Infrastructure](../infrastructure/) contains the VPS administration scripts
+and [deployment templates](../infrastructure/deployment/). The independent
+worker retains its standard service unit, service account, state directory and
+locking protocol. Set `FORGE_CI_OWNER` in the worker's systemd drop-in and in
+the provisioning environment. Set `FORGE_CI_TARGET_REPOSITORY`, `FORGE_CI_ACTOR`
+and `FORGE_CI_REGISTRY` in the webhook service environment. Use an absolute
+path to a reviewed registry and install Forge CI in the interpreter that runs the
+listener. Keep service credentials in systemd credentials and SSH keys in
+host-local protected storage.
+
+The specialized correction and VPS pipelines still use legacy consumer
+profiles. Follow the [maintenance](../infrastructure/deployment/maintenance.md)
+and [runner coordination](../infrastructure/deployment/runner-coordination.md)
+documentation for an established installation. Keep the worker and runner
+coordination pilots disabled unless you are conducting a separately authorized
+pilot.
+
+## Enroll consumers in a release rollout
+
+Add a `release` table to a repository entry in the trusted registry to opt in
+to version-pin synchronization and full consumer validation. For example:
+
+```toml
+release = { branch = "main", pins = "installer" }
+```
+
+Choose the consumer's default branch. The `installer` layout updates the
+consumer bootstrap pin. The `application` layout also updates its quality
+gate and matching regression test. Release enrollment is independent of
+webhook activation. The central action pin is synchronized separately.
+
+Configure `FORGE_RELEASE_TOKEN` for the GitHub API calls and configure
+`FORGE_RELEASE_SSH_KEY` and `FORGE_RELEASE_SSH_KNOWN_HOSTS` for Git transport.
+The SSH identity needs write access to the central repository and enrolled
+consumers. The workflow checks that the SSH transport can read the enrolled
+branches before creating release artifacts.
+
+The specialized static and correction gates use the same trusted registry to
+select each consumer's module root and documentation check. Set `static` on
+the consumer entry when enrolling it in these gates:
+
+```toml
+static = { root = "src/sample", docs = "docstrings", size_exceptions = false }
+```
+
+The documentation modes are `docstrings`, `interfaces`, and `none`.
+Enabling size exceptions selects the consumer's `forge-ci-exceptions.toml`.
+A static profile configures checks and does not grant correction or webhook
+authorization.

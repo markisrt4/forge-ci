@@ -36,9 +36,13 @@ jobs:
   validate:
     if: >-
       github.ref == 'refs/heads/main' &&
-      (github.actor == 'markisrt4' ||
-       (github.actor == vars.FORGE_AGENT_ACTOR &&
-        github.workflow_ref == 'markisrt4/forge-ci/.github/workflows/ruff-quality.yml@refs/heads/main'))
+      ((vars.FORGE_CI_ACTOR != '' &&
+        github.actor == vars.FORGE_CI_ACTOR) ||
+       (vars.FORGE_AGENT_ACTOR != '' &&
+        github.actor == vars.FORGE_AGENT_ACTOR &&
+        github.workflow_ref == format(
+          '{0}/.github/workflows/ruff-quality.yml@refs/heads/main',
+          github.repository)))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -66,7 +70,7 @@ jobs:
           git check-ref-format "refs/heads/$TARGET_BRANCH"
           [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
           git init source
-          git -C source remote add origin "https://github.com/markisrt4/$TARGET_REPO.git"
+          git -C source remote add origin "https://github.com/$GITHUB_REPOSITORY_OWNER/$TARGET_REPO.git"
           git -C source -c core.hooksPath=/dev/null fetch --depth 1 --no-tags origin "$REVISION"
           git -C source -c core.hooksPath=/dev/null checkout --detach FETCH_HEAD
           cd source
@@ -99,6 +103,8 @@ jobs:
       - name: Provision shared Forge CI
         id: provision
         uses: ./.github/actions/provision-quality
+        env:
+          FORGE_CI_DIST_REPOSITORY: ${{ vars.FORGE_CI_DIST_REPOSITORY }}
         with:
           install-project: ${{ inputs.repository == 'libWeatherForge' }}
       - name: Unit tests

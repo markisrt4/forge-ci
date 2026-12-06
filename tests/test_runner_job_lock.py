@@ -26,7 +26,7 @@ def test_lock_holder_releases_after_worker_exit(
             sys.executable,
             "-c",
             (
-                "from scripts.runner_job_lock import hold; import sys; from pathlib import Path; "
+                "from infrastructure.runner_job_lock import hold; import sys; from pathlib import Path; "
                 "hold(int(sys.argv[1]), int(sys.argv[2]), Path(sys.argv[3]))"
             ),
             str(pidfd),
@@ -85,7 +85,7 @@ def test_runner_rejects_stale_admission(tmp_path: Path, marker: str) -> None:
                 sys.executable,
                 "-c",
                 (
-                    "from scripts.runner_job_lock import hold; import sys; "
+                    "from infrastructure.runner_job_lock import hold; import sys; "
                     "from pathlib import Path; "
                     "hold(int(sys.argv[1]), int(sys.argv[2]), Path(sys.argv[3]))"
                 ),

@@ -36,9 +36,13 @@ jobs:
   validate:
     if: >-
       github.ref == 'refs/heads/main' &&
-      (github.actor == 'markisrt4' ||
-       (github.actor == vars.FORGE_AGENT_ACTOR &&
-        github.workflow_ref == 'markisrt4/forge-ci/.github/workflows/ruff-quality.yml@refs/heads/main'))
+      ((vars.FORGE_CI_ACTOR != '' &&
+        github.actor == vars.FORGE_CI_ACTOR) ||
+       (vars.FORGE_AGENT_ACTOR != '' &&
+        github.actor == vars.FORGE_AGENT_ACTOR &&
+        github.workflow_ref == format(
+          '{0}/.github/workflows/ruff-quality.yml@refs/heads/main',
+          github.repository)))
     runs-on: [self-hosted, linux, x64, forge-quality]
     timeout-minutes: 5
     env:
@@ -65,7 +69,7 @@ jobs:
           work=$(mktemp -d "$base/work/static.XXXXXX")
           trap 'rm -rf -- "$work"' EXIT
           git init "$work/source"
-          git -C "$work/source" remote add origin "https://github.com/markisrt4/$TARGET_REPO.git"
+          git -C "$work/source" remote add origin "https://github.com/$GITHUB_REPOSITORY_OWNER/$TARGET_REPO.git"
           git -C "$work/source" -c core.hooksPath=/dev/null fetch --depth 1 --no-tags origin "$REVISION"
           git -C "$work/source" -c core.hooksPath=/dev/null checkout --detach FETCH_HEAD
           if [[ "$(git -C "$work/source" rev-parse HEAD)" != "$REVISION" ]]; then
@@ -73,6 +77,7 @@ jobs:
             exit 1
           fi
           if [[ -n "$PATCH_SHA256" ]]; then
+            export FORGE_CI_PYTHON="$base/venvs/quality/bin/python"
             export PATH="$base/venvs/quality/bin:$PATH"
             bash "$GITHUB_WORKSPACE/scripts/apply_candidate.sh" "$work/source" "$PATCH_SHA256"
           fi

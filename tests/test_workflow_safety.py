@@ -44,6 +44,7 @@ def test_authorization(
         **os.environ,
         "PATH": f"{tmp_path}:{os.environ['PATH']}",
         "TARGET_REPO": repository,
+        "GITHUB_REPOSITORY_OWNER": "example-org",
         "TARGET_BRANCH": branch,
         "REQUESTED": requested,
         "LANGUAGE": "python",
@@ -76,7 +77,8 @@ def test_publish_requires_all_validation_jobs():
     assert "!cancelled()" in publish
 
 
-def test_agent_authorization_checks_out_exact_ancestor(tmp_path):
+@pytest.mark.parametrize("agent", ["true", "false"])
+def test_agent_authorization_checks_out_exact_ancestor(tmp_path, agent):
     """Execute the workflow authorization against a branch that advanced."""
     branch = "feature/noaa-rf-weather-provider"
     source = tmp_path / "upstream"
@@ -110,7 +112,9 @@ def test_agent_authorization_checks_out_exact_ancestor(tmp_path):
     newer = commit("Update policy")
     assert newer != requested
     (tmp_path / "repositories.toml").write_text(
-        (WORKFLOW.parents[2] / "repositories.toml").read_text()
+        (WORKFLOW.parents[2] / "repositories.toml")
+        .read_text()
+        .replace("agent_dispatch = false", "agent_dispatch = true")
     )
     script = WORKFLOW.read_text().split("      - id: language\n", 1)[1]
     script = script.split("      - id: policy\n", 1)[0].split("        run: |\n", 1)[1]
@@ -122,9 +126,10 @@ def test_agent_authorization_checks_out_exact_ancestor(tmp_path):
         "GIT_CONFIG_COUNT": "1",
         "GIT_CONFIG_KEY_0": f"url.{source}.insteadOf",
         "GIT_CONFIG_VALUE_0": "https://github.com/markisrt4/OpenRoadCode.git",
+        "GITHUB_REPOSITORY_OWNER": "markisrt4",
         "TARGET_REPO": "OpenRoadCode",
         "TARGET_BRANCH": branch,
-        "AGENT_DISPATCH": "true",
+        "AGENT_DISPATCH": agent,
         "EXPECTED_SHA": requested,
         "GITHUB_OUTPUT": str(output),
     }
@@ -133,3 +138,15 @@ def test_agent_authorization_checks_out_exact_ancestor(tmp_path):
         "language=python",
         f"revision={requested}",
     ]
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["static", "types", "unit", "build", "specialized"],
+)
+def test_downstream_validation_pins_revision(name):
+    """Prevent downstream jobs from reverting to branch-head validation."""
+    workflow = WORKFLOW.with_name(f"{name}-validation.yml").read_text()
+    assert 'fetch --depth 1 --no-tags origin "$REVISION"' in workflow
+    assert "checkout --detach FETCH_HEAD" in workflow
+    assert "rev-parse HEAD" in workflow

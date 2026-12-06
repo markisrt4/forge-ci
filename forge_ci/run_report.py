@@ -11,8 +11,10 @@ import tempfile
 import time
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from forge_ci.clipboard import copy
+from forge_ci.registry import valid_repository
 
 ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 SECRET = re.compile(
@@ -58,7 +60,7 @@ def failed_diagnostics(raw: str) -> list[str]:
             indices.update(range(max(0, index - 20), index + 1))
         elif re.search(
             r"(?i)error:|warning:|^FAILED |^E\s+|invalid-syntax|"
-            r"##\[error\]|traceback|assertionerror|would reformat",
+            r"##\[error\]|traceback|assertionerror|would reformat|Lifecycle: superseded",
             line,
         ):
             indices.add(index)
@@ -136,6 +138,28 @@ def collect(repo: str, run_id: int) -> tuple[dict[str, Any], list[dict[str, Any]
     ]
 
 
+def lifecycle(run: dict[str, Any], errors: list[dict[str, Any]]) -> str:
+    """Classify observed outcomes without treating unvalidated code as passing."""
+    conclusion = run["conclusion"]
+    if conclusion == "success":
+        return "validated"
+    if conclusion == "cancelled":
+        return "cancelled"
+    if conclusion == "timed_out" or any(
+        job["conclusion"] == "timed_out" for job in run["jobs"]
+    ):
+        return "infrastructure_timeout"
+    if any(
+        entry["message"].startswith("Lifecycle: superseded (")
+        or entry["message"].startswith("##[notice]Lifecycle: superseded (")
+        for entry in errors
+    ):
+        return "superseded"
+    if conclusion == "failure":
+        return "validation_failed"
+    return "unconfirmed"
+
+
 def write_report(
     directory: Path, run: dict[str, Any], errors: list[dict[str, Any]]
 ) -> str:
@@ -151,6 +175,7 @@ def write_report(
                 "FORGE CI VALIDATION SUMMARY",
                 sanitize(run["displayTitle"]),
                 f"Result: {run['conclusion'] or run['status']}",
+                f"Lifecycle: {lifecycle(run, errors)}",
                 sanitize(run["url"]),
                 f"Unique diagnostic entries: {len(errors)}",
                 "",
@@ -179,6 +204,7 @@ def write_report(
                 "title": sanitize(run["displayTitle"]),
                 "status": run["status"],
                 "conclusion": run["conclusion"],
+                "lifecycle": lifecycle(run, errors),
                 "jobs": jobs,
             },
             indent=2,
@@ -199,7 +225,9 @@ def main(arguments: list[str] | None = None) -> int:
     group.add_argument("--run", type=int)
     group.add_argument("--dispatch", metavar="REPOSITORY")
     parser.add_argument("--branch")
-    parser.add_argument("--target-repo", default="markisrt4/forge-ci")
+    parser.add_argument(
+        "--target-repo", default=os.environ.get("FORGE_CI_TARGET_REPOSITORY")
+    )
     parser.add_argument("--watch", action="store_true")
     parser.add_argument("--clipboard", action="store_true")
     parser.add_argument(
@@ -209,13 +237,18 @@ def main(arguments: list[str] | None = None) -> int:
     )
     parser.add_argument("--output", type=Path)
     args = parser.parse_args(arguments)
+    if not args.target_repo or not valid_repository(args.target_repo):
+        parser.error("set --target-repo to a GitHub owner/repository")
     try:
         if args.dispatch:
             if not args.branch:
                 parser.error("--dispatch requires --branch")
+            consumer = f"{args.target_repo.split('/', 1)[0]}/{args.dispatch}"
+            if not valid_repository(consumer):
+                parser.error("--dispatch requires a consumer repository name")
             revision = gh(
                 "api",
-                f"repos/markisrt4/{args.dispatch}/commits/{args.branch}",
+                f"repos/{consumer}/commits/{quote(args.branch, safe='')}",
                 "--jq",
                 ".sha",
             ).strip()
