@@ -35,6 +35,7 @@ jobs:
       matrix:
         python-version: ['3.11', '3.12', '3.13']
     env:
+      FORGE_CI_DIST_REPOSITORY: ${{ vars.FORGE_CI_DIST_REPOSITORY }}
       TARGET_REPO: ${{ inputs.repository }}
       TARGET_BRANCH: ${{ inputs.branch }}
       REVISION: ${{ inputs.revision }}

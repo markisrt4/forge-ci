@@ -150,3 +150,14 @@ def test_downstream_validation_pins_revision(name):
     assert 'fetch --depth 1 --no-tags origin "$REVISION"' in workflow
     assert "checkout --detach FETCH_HEAD" in workflow
     assert "rev-parse HEAD" in workflow
+
+
+@pytest.mark.parametrize("name", ["build", "types", "unit", "specialized"])
+def test_legacy_installers_inherit_distribution_repository(name):
+    """Provide the release bootstrap configuration to every job step."""
+    workflow = WORKFLOW.with_name(f"{name}-validation.yml").read_text()
+    assert (
+        "    env:\n"
+        "      FORGE_CI_DIST_REPOSITORY: ${{ vars.FORGE_CI_DIST_REPOSITORY }}\n"
+        in workflow
+    )
