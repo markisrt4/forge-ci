@@ -14,7 +14,8 @@ runs:
         set -euo pipefail
         [[ ! -e .venv-quality && ! -L .venv-quality ]]
         python -m venv .venv-quality
-        .venv-quality/bin/python -m pip install -e '.[dev,quality]'
+        extras=$(python -I ../forge_ci/registry.py ../repositories.toml --quality-extras "$TARGET_REPO")
+        .venv-quality/bin/python -m pip install -e ".[$extras]"
     - shell: bash
       working-directory: source
       run: |

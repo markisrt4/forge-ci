@@ -132,6 +132,18 @@ def static_profile(path: Path, repository: str) -> tuple[str, str, str]:
     return root, docs, "true" if exceptions else "false"
 
 
+def quality_extras(path: Path, repository: str) -> str:
+    """Return trusted Python extras for hosted project provisioning."""
+    entry = repository_entry(path, repository)
+    extras = entry.get("quality_extras", ["dev", "quality"])
+    if not isinstance(extras, list) or not extras or not all(
+        isinstance(extra, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", extra)
+        for extra in extras
+    ):
+        raise ValueError("Invalid quality extras")
+    return ",".join(extras)
+
+
 if __name__ == "__main__":
     import argparse
 
@@ -141,8 +153,11 @@ if __name__ == "__main__":
     parser.add_argument("registry", type=Path)
     parser.add_argument("owner", nargs="?")
     parser.add_argument("--static", metavar="REPOSITORY")
+    parser.add_argument("--quality-extras", metavar="REPOSITORY")
     args = parser.parse_args()
-    if args.static is not None:
+    if args.quality_extras is not None:
+        print(quality_extras(args.registry, args.quality_extras))
+    elif args.static is not None:
         print("\t".join(static_profile(args.registry, args.static)))
     else:
         if args.owner is None:
