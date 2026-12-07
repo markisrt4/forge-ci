@@ -84,12 +84,23 @@ def main(arguments: list[str], *, root: Path) -> int:
     modes.add_argument("--dry-run", action="store_true")
     modes.add_argument("--preflight", action="store_true", help="Post a separate credential probe status")
     modes.add_argument("--apply", action="store_true", help="Prepare a local registry proposal")
+    onboard.add_argument("--distribution")
+    onboard.add_argument("--version")
     onboard.add_argument("--module-root")
     onboard.add_argument("--docs", choices=("interfaces", "docstrings"))
     args = parser.parse_args(arguments)
     try:
         if args.action == "onboard":
             result = inspect(root, args.repository)
+            if args.distribution or args.version:
+                from forge_ci.onboarding_templates import consumer_files
+
+                if not all((args.distribution, args.version, args.module_root, args.docs)):
+                    raise ValueError("Templates require distribution, version, module root and docs")
+                result["proposed_files"] = consumer_files(
+                    args.module_root, args.docs, args.distribution, args.version
+                )
+                result["template_warning"] = "Review existing files before installation"
             if args.apply:
                 from forge_ci.github_tools import repository
                 from forge_ci.onboarding_enrollment import enroll

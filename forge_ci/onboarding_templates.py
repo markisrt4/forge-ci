@@ -1,0 +1,49 @@
+"""Generate reviewable Python consumer provisioning files."""
+
+import json
+import re
+
+from forge_ci.registry import valid_repository
+
+
+def consumer_files(
+    module_root: str, docs: str, distribution: str, version: str
+) -> dict[str, str]:
+    """Render configuration and a checksum-verifying pinned installer."""
+    if not valid_repository(distribution) or not re.fullmatch(r"\d+\.\d+\.\d+", version):
+        raise ValueError("Invalid distribution repository or release version")
+    if not re.fullmatch(
+        r"[A-Za-z0-9_][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_][A-Za-z0-9_.-]*)*",
+        module_root,
+    ) or docs not in {"interfaces", "docstrings"}:
+        raise ValueError("Invalid consumer static policy")
+    root = json.dumps(module_root)
+    doc_root = f"doxygen_root = {root}\n" if docs == "docstrings" else ""
+    interface = "interface_contracts = true\n" if docs == "interfaces" else ""
+    config = (
+        'schema_version = 1\npolicy_version = 1\nlanguage = "python"\n'
+        'profile = "library"\n'
+        f"{doc_root}\n[documentation]\n{interface}"
+        'markdown_links = true\nmermaid_legends = true\n'
+        'mermaid_legend_class = "forge-diagram-legend"\n'
+        f"\n[quality]\nmodule_root = {root}\nmax_module_lines = 500\n"
+        'stages = ["check", "types", "docs", "size", "test", "build"]\n'
+        "\n[diagnostics]\npersist_logs = true\nclipboard_on_failure = true\n"
+    )
+    installer = (
+        "#!/usr/bin/env bash\nset -euo pipefail\n"
+        'cd "$(dirname "${BASH_SOURCE[0]}")/.."\n'
+        f"version={version}\n"
+        'artifact_dir="$(mktemp -d)"\n'
+        "trap 'rm -rf \"$artifact_dir\"' EXIT\n"
+        f'export FORGE_CI_DIST_REPOSITORY="${{FORGE_CI_DIST_REPOSITORY:-{distribution}}}"\n'
+        'base="https://github.com/$FORGE_CI_DIST_REPOSITORY/releases/download/v$version"\n'
+        "for asset in bootstrap_quality.sh SHA256SUMS; do\n"
+        '    curl --fail --silent --show-error --location "$base/$asset" '
+        '--output "$artifact_dir/$asset"\n'
+        "done\n"
+        '(cd "$artifact_dir"; grep -E \'^[0-9a-f]{64}  bootstrap_quality[.]sh$\' '
+        "SHA256SUMS | sha256sum -c -)\n"
+        'bash "$artifact_dir/bootstrap_quality.sh" "$version" "$PWD"\n'
+    )
+    return {"forge-ci.toml": config, "scripts/install_forge_ci.sh": installer}
