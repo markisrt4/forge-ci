@@ -7,6 +7,7 @@ from pathlib import Path
 
 from forge_ci.registry import static_profile
 from forge_ci.static_commands import markdown, mermaid, validator
+from forge_ci.static_policy import verify_static_policy
 
 
 def plan(engine: Path, registry: Path, repository: str, root: Path) -> list[list[str]]:
@@ -50,8 +51,15 @@ def main() -> int:
     registry = Path(
         os.environ.get("FORGE_CI_REGISTRY", str(engine / "repositories.toml"))
     )
+    root = Path.cwd()
+    repository = sys.argv[1]
+    try:
+        verify_static_policy(root, *static_profile(registry, repository))
+    except (OSError, ValueError, TypeError) as exc:
+        print(f"Hosted static policy rejected: {exc}", file=sys.stderr)
+        return 1
     status = 0
-    for command in plan(engine, registry, sys.argv[1], Path.cwd()):
+    for command in plan(engine, registry, repository, root):
         if subprocess.run(command, check=False).returncode:
             status = 1
     return status

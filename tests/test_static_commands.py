@@ -34,3 +34,22 @@ def test_hosted_plan(tmp_path: Path) -> None:
     assert commands[2] == mermaid(root, "forge-diagram-legend", engine=engine)
     assert commands[3][-2:] == ["--exceptions", str(root / "forge-ci-exceptions.toml")]
     assert commands[0][3] == str(engine / "forge_ci/interface_docs.py")
+
+
+def test_policy_drift(tmp_path: Path) -> None:
+    """Reject a consumer that disables a trusted documentation check."""
+    import pytest
+
+    from forge_ci.static_policy import verify_static_policy
+
+    config = tmp_path / "forge-ci.toml"
+    valid = (
+        '[quality]\nmodule_root = "src"\nstages = ["docs", "size"]\n'
+        '[documentation]\ninterface_contracts = true\nmarkdown_links = true\n'
+        'mermaid_legends = true\nmermaid_legend_class = "forge-diagram-legend"\n'
+    )
+    config.write_text(valid, encoding="utf-8")
+    verify_static_policy(tmp_path, "src", "interfaces", "false")
+    config.write_text(valid.replace("interface_contracts = true", "interface_contracts = false"), encoding="utf-8")
+    with pytest.raises(ValueError, match="interface_contracts"):
+        verify_static_policy(tmp_path, "src", "interfaces", "false")
