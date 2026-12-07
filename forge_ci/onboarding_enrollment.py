@@ -17,7 +17,7 @@ def enroll(
     *,
     language: str = "python",
 ) -> bool:
-    """Append an explicit Python enrollment without replacing existing policy."""
+    """Append an explicit consumer enrollment without replacing existing policy."""
     if not valid_repository(repository):
         raise ValueError("Invalid repository")
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_./-]*", branch):
@@ -43,7 +43,7 @@ def enroll(
         raise ValueError("Unsupported enrollment language")
     adapter = "python" if language in {"python", "mixed"} else "native"
     name = repository.split("/")[1]
-    entry = {
+    entry: dict[str, object] = {
         "adapter": adapter,
         "enabled": False,
         "agent_dispatch": False,

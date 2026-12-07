@@ -94,7 +94,7 @@ def main(arguments: list[str], *, root: Path) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
     repositories = sub.add_parser("repositories")
-    repositories.add_argument("operation", choices=("discover", "list"))
+    repositories.add_argument("operation", choices=("discover", "list", "audit"))
     repositories.add_argument("--owner")
     repositories.add_argument(
         "--registry", type=Path, default=root / "repositories.toml"
@@ -205,6 +205,12 @@ def main(arguments: list[str], *, root: Path) -> int:
                 parser.error("discover requires --owner")
             print(json.dumps(discover(root, args.owner), indent=2, sort_keys=True))
             return 0
+        elif args.operation == "audit":
+            from forge_ci.registry_audit import audit
+
+            findings = audit(args.registry)
+            print(json.dumps(findings, indent=2, sort_keys=True))
+            return int(bool(findings))
         else:
             with args.registry.open("rb") as stream:
                 result = tomllib.load(stream)["repositories"]

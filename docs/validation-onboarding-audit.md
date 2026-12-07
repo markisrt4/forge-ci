@@ -1,25 +1,45 @@
-# Forge CI 0.10.2 development audit
+# Unified validation and onboarding
 
-Tracking: MAR-104. Baseline: 468881781e6d6147bee995e7d9136caab90c6e80.
+The registry is trusted engine policy. Consumer configuration does not grant
+publication or agent dispatch permission.
 
-## Existing implementation
+## Repository lifecycle
 
-- Python CLI: validate, validate --static-only, fix, individual stages, setup, init.
-- Existing aggregation, clipboard, Termux detection and safe publication should be reused.
-- Local policy: forge-ci.toml, policy.py and python_adapter.py.
-- Hosted static policy: repositories.toml, scripts/static_gate.sh and static-validation.yml. This independently selects documentation, roots, exceptions and Mermaid policy.
-- Native validation uses native_matrix and native adapter; static-only is not currently supported.
-- OpenRoadCode PR #74 head 8438dcb727f97af1dfac689869835ee51389c24d already declares interface contracts, module size, Markdown, Mermaid and architecture checks locally. The reported local pytest/Ruff/mypy sequence did not establish that the complete local gate was executed.
+Run `forge-ci repositories list` to inspect enrollment and
+`forge-ci repositories audit` to check policy without changing it.
+Use `forge-ci repositories discover --owner OWNER` to discover accessible
+repositories. Discovery does not activate repositories or delete branches.
 
-## Implementation sequence
+Use `forge-ci onboard OWNER/REPOSITORY --dry-run` to inspect the default
+branch at its exact revision. Nested CMake projects are reported; language
+detection is heuristic and must be reviewed.
 
-1. Preserve existing CLI behavior; expose static and quality aliases.
-2. Extract a shared validated static plan usable by the isolated hosted runner and local CLI; preserve trusted registry constraints and container isolation. Reject policy conflicts explicitly.
-3. Audit logging and architecture checks and add Git whitespace checks covering committed revisions and local changes. Define explicit applicability and skipped reasons.
-4. Consolidate hosted typing, lint and unit policy with local implementation. Preserve matrix and hardware distinctions, aggregate diagnostics and Termux support.
-5. Implement discovery, credential preflight, dry-run, idempotent onboarding and exact-revision certification for Python and native repositories.
-6. Test parity against PR #74, all five Python consumers and native fixtures; certify new repository onboarding before release.
+For a mixed project, generate a proposal with:
 
-## Current limitations
+```sh
+forge-ci onboard OWNER/REPOSITORY --dry-run \
+  --distribution OWNER/DISTRIBUTION --version VERSION \
+  --module-root src/package --docs interfaces \
+  --native-root native/src --cmake-directory native
+```
 
-The initial aliases only expose existing behavior; they do not establish parity. Native static-only remains unsupported. No release or production deployment is authorized by this commit.
+Replace placeholders with the actual repository and published release.
+Review existing configuration, dependency extras, CMake dependencies and
+clang-format style before applying. Use --preflight for credential probes.
+Use --apply to prepare a registry proposal, and --checkout with a verified
+local consumer checkout to create missing provisioning files. Existing
+divergent files are not overwritten. Enrollment does not enable corrections
+or agent dispatch. Review the proposal before incorporating it into the
+trusted registry.
+
+## Validation and acceptance
+
+Local static and quality aliases use the shared engine. Native static
+validation includes formatting, build and analysis; full native validation
+also runs CTest. Mixed validation runs both language gates.
+
+Certification requires successful validation of the exact committed consumer
+revision. A generated proposal is not certification. Verify Python, native
+and mixed fixtures, existing consumers, and a newly enrolled repository
+before publishing a release. Deployment credentials and live runner
+availability must be verified separately.
