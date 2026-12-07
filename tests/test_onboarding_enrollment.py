@@ -20,3 +20,13 @@ def test_enrollment(tmp_path: Path) -> None:
     assert not enroll(registry, "example/library", "main", "src/library", "interfaces")
     with pytest.raises(ValueError, match="differs"):
         enroll(registry, "example/library", "main", "src/other", "interfaces")
+
+
+def test_proposal_symlink(tmp_path: Path) -> None:
+    """Reject a proposal redirected outside the registry."""
+    registry = tmp_path / "repositories.toml"
+    registry.write_text("schema_version = 1\n[repositories]\n", encoding="utf-8")
+    proposal = registry.with_name("repositories.toml.onboarding")
+    proposal.symlink_to(tmp_path / "missing")
+    with pytest.raises(ValueError, match="symlink"):
+        enroll(registry, "example/library", "main", "src/library", "interfaces")

@@ -49,13 +49,21 @@ def inspect(root: Path, repository: str) -> dict[str, Any]:
     )
     names = {entry["name"] for entry in files}
     python = "pyproject.toml" in names
-    native = "CMakeLists.txt" in names
+    tree = json.loads(
+        capture(root, "gh", "api", f"repos/{repository}/git/trees/{revision}?recursive=1")
+    )
+    if tree.get("truncated"):
+        raise ValueError("Repository tree truncated; inspect language manually")
+    paths = {entry["path"] for entry in tree["tree"] if entry["type"] == "blob"}
+    cmake = sorted(path for path in paths if Path(path).name == "CMakeLists.txt")
+    native = bool(cmake)
+    cpp = any(Path(path).suffix.lower() in {".cc", ".cpp", ".cxx"} for path in paths)
     language = (
         "mixed"
         if python and native
         else "python"
         if python
-        else "cpp"
+        else ("cpp" if cpp else "c")
         if native
         else "unknown"
     )
@@ -64,6 +72,7 @@ def inspect(root: Path, repository: str) -> dict[str, Any]:
         "branch": branch,
         "revision": revision,
         "language": language,
+        "cmake_projects": cmake,
         "existing_configuration": "forge-ci.toml" in names,
         "existing_workflows": ".github" in names,
         "private": metadata["private"],

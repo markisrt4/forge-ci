@@ -14,15 +14,15 @@ runs:
       run: |
         set -euo pipefail
         setup=$(python -I ../forge_ci/registry.py ../repositories.toml --quality-setup "$TARGET_REPO")
+        extras=$(python -I ../forge_ci/registry.py ../repositories.toml --quality-extras "$TARGET_REPO")
+        printf 'extras=%s\n' "$extras" >> "$GITHUB_OUTPUT"
         if [[ "$setup" != standard ]]; then
           bash "$setup"
           exit 0
         fi
         [[ ! -e .venv-quality && ! -L .venv-quality ]]
         python -m venv .venv-quality
-        extras=$(python -I ../forge_ci/registry.py ../repositories.toml --quality-extras "$TARGET_REPO")
         .venv-quality/bin/python -m pip install -e ".[$extras]"
-        printf 'extras=%s\n' "$extras" >> "$GITHUB_OUTPUT"
     - shell: bash
       working-directory: source
       run: |

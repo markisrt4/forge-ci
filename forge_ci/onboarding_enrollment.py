@@ -58,6 +58,8 @@ def enroll(
         raise ValueError("Generated enrollment mismatch")
     # Exclusive creation avoids overwriting an unrelated review artifact.
     output = registry.with_name(registry.name + ".onboarding")
+    if output.is_symlink():
+        raise ValueError("Onboarding proposal must not be a symlink")
     if output.exists():
         if output.read_text(encoding="utf-8") != candidate:
             raise ValueError("Existing onboarding proposal differs")
