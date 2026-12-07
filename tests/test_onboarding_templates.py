@@ -35,3 +35,22 @@ def test_manual_workflow() -> None:
     assert "contents: read" in workflow
     assert "forge-ci quality" in workflow
     assert "bash scripts/install_forge_ci.sh" in workflow
+
+
+@pytest.mark.parametrize("language", ["c", "cpp", "mixed"])
+def test_native_templates(language: str) -> None:
+    """Generate explicit native settings and hosted tool provisioning."""
+    files = consumer_files(
+        "src/example",
+        "interfaces",
+        "example/dist",
+        "0.10.2",
+        language=language,
+        native_root="native/src",
+        cmake_directory="native",
+    )
+    config = tomllib.loads(files["forge-ci.toml"])
+    assert config["language"] == language
+    assert config["native"]["source_roots"] == ["native/src"]
+    assert config["native"]["build"]["source_directory"] == "native"
+    assert "clang-format-18" in files[".github/workflows/forge-quality.yml"]

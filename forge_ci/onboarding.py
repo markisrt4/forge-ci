@@ -115,6 +115,8 @@ def main(arguments: list[str], *, root: Path) -> int:
     onboard.add_argument("--distribution")
     onboard.add_argument("--version")
     onboard.add_argument("--module-root")
+    onboard.add_argument("--native-root")
+    onboard.add_argument("--cmake-directory", default=".")
     onboard.add_argument("--docs", choices=("interfaces", "docstrings"))
     args = parser.parse_args(arguments)
     try:
@@ -130,7 +132,13 @@ def main(arguments: list[str], *, root: Path) -> int:
                         "Templates require distribution, version, module root and docs"
                     )
                 result["proposed_files"] = consumer_files(
-                    args.module_root, args.docs, args.distribution, args.version
+                    args.module_root,
+                    args.docs,
+                    args.distribution,
+                    args.version,
+                    language=result["language"],
+                    native_root=args.native_root,
+                    cmake_directory=args.cmake_directory,
                 )
                 result["template_warning"] = "Review existing files before installation"
             if args.checkout and not args.apply:
@@ -153,12 +161,12 @@ def main(arguments: list[str], *, root: Path) -> int:
                 ):
                     raise ValueError("Consumer must belong to the registry owner")
                 if (
-                    result["language"] != "python"
+                    result["language"] not in {"python", "c", "cpp", "mixed"}
                     or not args.module_root
                     or not args.docs
                 ):
                     raise ValueError(
-                        "Python enrollment requires --module-root and --docs"
+                        "Enrollment requires a supported language, --module-root and --docs"
                     )
                 checks = preflight(root, args.repository, result["revision"])
                 if not all(checks.values()):
@@ -169,6 +177,7 @@ def main(arguments: list[str], *, root: Path) -> int:
                     result["branch"],
                     args.module_root,
                     args.docs,
+                    language=result["language"],
                 )
                 result["proposal"] = "repositories.toml.onboarding"
                 if args.checkout:

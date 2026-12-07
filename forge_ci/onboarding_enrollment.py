@@ -9,7 +9,13 @@ from forge_ci.registry import static_profile, valid_repository
 
 
 def enroll(
-    registry: Path, repository: str, branch: str, module_root: str, docs: str
+    registry: Path,
+    repository: str,
+    branch: str,
+    module_root: str,
+    docs: str,
+    *,
+    language: str = "python",
 ) -> bool:
     """Append an explicit Python enrollment without replacing existing policy."""
     if not valid_repository(repository):
@@ -33,9 +39,12 @@ def enroll(
     config = tomllib.loads(original)
     if config.get("schema_version") != 1:
         raise ValueError("Unsupported registry schema")
+    if language not in {"python", "c", "cpp", "mixed"}:
+        raise ValueError("Unsupported enrollment language")
+    adapter = "python" if language in {"python", "mixed"} else "native"
     name = repository.split("/")[1]
     entry = {
-        "adapter": "python",
+        "adapter": adapter,
         "enabled": False,
         "agent_dispatch": False,
         "release": {"branch": branch, "pins": "installer"},
@@ -48,7 +57,7 @@ def enroll(
         return False
     addition = (
         f"\n[repositories.{json.dumps(name)}]\n"
-        'adapter = "python"\nenabled = false\nagent_dispatch = false\n'
+        f'adapter = "{adapter}"\nenabled = false\nagent_dispatch = false\n'
         f'release = {{ branch = {json.dumps(branch)}, pins = "installer" }}\n'
         f"static = {{ root = {json.dumps(module_root)}, docs = {json.dumps(docs)}, "
         "size_exceptions = false }\n"

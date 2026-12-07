@@ -7,7 +7,14 @@ from forge_ci.registry import valid_repository
 
 
 def consumer_files(
-    module_root: str, docs: str, distribution: str, version: str
+    module_root: str,
+    docs: str,
+    distribution: str,
+    version: str,
+    *,
+    language: str = "python",
+    native_root: str | None = None,
+    cmake_directory: str = ".",
 ) -> dict[str, str]:
     """Render configuration and a checksum-verifying pinned installer."""
     if not valid_repository(distribution) or not re.fullmatch(
@@ -32,6 +39,27 @@ def consumer_files(
         'stages = ["check", "types", "docs", "size", "test", "build"]\n'
         "\n[diagnostics]\npersist_logs = true\nclipboard_on_failure = true\n"
     )
+    if language not in {"python", "c", "cpp", "mixed"}:
+        raise ValueError("Unsupported consumer language")
+    if language != "python":
+        if not native_root or not all(
+            re.fullmatch(
+                r"[A-Za-z0-9_][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_][A-Za-z0-9_.-]*)*",
+                path,
+            )
+            or path == "."
+            for path in (native_root, cmake_directory)
+        ):
+            raise ValueError("Explicit native source and CMake directories required")
+        native = (
+            f"\n[native]\nsource_roots = [{json.dumps(native_root)}]\n"
+            f"\n[native.build]\nsource_directory = {json.dumps(cmake_directory)}\n"
+        )
+        if language == "mixed":
+            config = config.replace('language = "python"', 'language = "mixed"')
+        else:
+            config = f'schema_version = 1\nlanguage = "{language}"\n'
+        config += native
     installer = (
         "#!/usr/bin/env bash\nset -euo pipefail\n"
         'cd "$(dirname "${BASH_SOURCE[0]}")/.."\n'
@@ -75,6 +103,21 @@ jobs:
           source .venv-quality/bin/activate
           forge-ci quality
 """
+    if language != "python":
+        workflow = workflow.replace(
+            "    runs-on: ubuntu-latest", "    runs-on: ubuntu-24.04"
+        ).replace(
+            "      - name: Install pinned Forge CI",
+            "      - name: Install native tools\n"
+            "        run: sudo apt-get update && sudo apt-get install -y "
+            "clang-18 clang-format-18 clang-tidy-18 libclang-rt-18-dev "
+            "gcc g++ cmake make\n"
+            "      - name: Install pinned Forge CI",
+        )
+        if language != "mixed":
+            start = workflow.index("      - name: Provision dependencies")
+            end = workflow.index("      - name: Shared quality gate")
+            workflow = workflow[:start] + workflow[end:]
     return {
         "forge-ci.toml": config,
         "scripts/install_forge_ci.sh": installer,

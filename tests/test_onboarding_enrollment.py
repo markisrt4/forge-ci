@@ -30,3 +30,15 @@ def test_proposal_symlink(tmp_path: Path) -> None:
     proposal.symlink_to(tmp_path / "missing")
     with pytest.raises(ValueError, match="symlink"):
         enroll(registry, "example/library", "main", "src/library", "interfaces")
+
+
+def test_native_enrollment(tmp_path: Path) -> None:
+    """Keep native enrollment disabled until reviewed."""
+    registry = tmp_path / "repositories.toml"
+    registry.write_text("schema_version = 1\n[repositories]\n", encoding="utf-8")
+    assert enroll(
+        registry, "example/native", "main", "src", "interfaces", language="cpp"
+    )
+    entry = repository_entry(registry.with_name("repositories.toml.onboarding"), "native")
+    assert entry["adapter"] == "native"
+    assert entry["enabled"] is False
