@@ -21,7 +21,7 @@ def is_termux() -> bool:
 def platform_tool(name: str) -> str | None:
     """Prefer the selected environment for tools also supplied by the platform."""
     directory = Path(sys.executable).parent
-    candidates = (name,)
+    candidates: tuple[str, ...] = (name,)
     if name in {"clang", "clang++", "clang-format", "clang-tidy"}:
         candidates = (f"{name}-18", name)
     for candidate in candidates:
