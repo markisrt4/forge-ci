@@ -29,7 +29,9 @@ def test_static_execution(tmp_path: Path, lines: int, exception: bool) -> None:
         f"size_exceptions = {str(exception).lower()}\n",
         encoding="utf-8",
     )
-    size = validator("forge_ci.module_size", "--max-lines", "500", "--root", str(source))
+    size = validator(
+        "forge_ci.module_size", "--max-lines", "500", "--root", str(source)
+    )
     if exception:
         exceptions = root / "forge-ci-exceptions.toml"
         exceptions.write_text(
@@ -50,8 +52,7 @@ def test_static_execution(tmp_path: Path, lines: int, exception: bool) -> None:
             int(lines > 500 and not exception),
         ]
     (root / "README.md").write_text(
-        '<div class="forge-diagram-legend">Legend</div>\n'
-        "[Missing](missing.md)\n",
+        '<div class="forge-diagram-legend">Legend</div>\n[Missing](missing.md)\n',
         encoding="utf-8",
     )
     for commands in (local, hosted):
@@ -73,7 +74,9 @@ def test_documentation_execution(tmp_path: Path, docs: str) -> None:
     )
     if docs == "docstrings":
         target = source / "example.py"
-        invalid = '"""! @brief Example module."""\ndef value(x: int) -> int:\n    return x\n'
+        invalid = (
+            '"""! @brief Example module."""\ndef value(x: int) -> int:\n    return x\n'
+        )
         valid = (
             '"""! @brief Example module."""\n'
             "def value(x: int) -> int:\n"
@@ -85,7 +88,9 @@ def test_documentation_execution(tmp_path: Path, docs: str) -> None:
         local = validator("forge_ci_engine.check_docstrings", "--root", str(source))
     else:
         target = source / "example_if.py"
-        invalid = "class Example:\n    def value(self, x: int) -> int:\n        return x\n"
+        invalid = (
+            "class Example:\n    def value(self, x: int) -> int:\n        return x\n"
+        )
         valid = (
             "class Example:\n"
             "    def value(self, x: int) -> int:\n"
