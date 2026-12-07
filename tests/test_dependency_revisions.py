@@ -326,3 +326,31 @@ def test_project_setup_guard_preserves_local_checkout(monkeypatch, tmp_path, cap
     )
     assert revisions.main(["protect"], root=tmp_path) == 1
     assert "could replace a local or editable dependency" in capsys.readouterr().err
+
+
+def test_deleted_local_editable_is_unverifiable(monkeypatch, tmp_path):
+    checkout = tmp_path / "deleted"
+    write_manifest(tmp_path, f"example_pkg @ {checkout.as_uri()}")
+    installed(
+        monkeypatch,
+        tmp_path,
+        {"url": checkout.as_uri(), "dir_info": {"editable": True}},
+    )
+    status = revisions.inspect(revisions.declarations(tmp_path)["example-pkg"])
+    assert status.editable and status.result == "unverifiable"
+
+
+def test_local_sync_does_not_fetch_build_dependencies(monkeypatch, tmp_path):
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    write_manifest(tmp_path, f"example_pkg @ {checkout.as_uri()}")
+    dep = revisions.declarations(tmp_path)["example-pkg"]
+    verified = revisions.Status(dep.name, dep.source, result="matching")
+    monkeypatch.setattr(revisions, "inspect", Mock(return_value=verified))
+    pip = Mock(return_value=subprocess.CompletedProcess([], 0))
+    monkeypatch.setattr(revisions.subprocess, "run", pip)
+    assert revisions.synchronize(
+        dep, revisions.Status(dep.name, dep.source), dry_run=False
+    )
+    assert "--no-build-isolation" in pip.call_args.args[0]
+    assert "--no-deps" in pip.call_args.args[0]

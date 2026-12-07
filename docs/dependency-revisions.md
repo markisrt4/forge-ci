@@ -88,7 +88,8 @@ offline when the installed metadata is available.
 active set. Matching dependencies are skipped. It runs pip through the
 selected interpreter, installs only the distribution being repaired, and
 checks the result. Continue using the project's installer for transitive and
-native dependencies. Pip and Git diagnostics during sync are suppressed so
+native dependencies. Local source builds use the build tools already in the
+selected environment. Pip and Git diagnostics during sync are suppressed so
 authenticated URLs cannot be accidentally printed. Failures identify the
 package, stage, and pip exit code where applicable. Check local package access,
 Git authentication, and the selected environment if installation fails.

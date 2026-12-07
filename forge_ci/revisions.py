@@ -243,6 +243,8 @@ def compare_source(status: Status, dep: Dependency, direct: dict[str, object]) -
         status.provenance = "editable" if status.editable else "local"
         status.source = path.as_uri()
         if status.editable:
+            if not path.is_dir():
+                return "unverifiable"
             try:
                 checkout = Path(
                     git_read(path, "rev-parse", "--show-toplevel")
@@ -398,6 +400,8 @@ def synchronize(dep: Dependency, status: Status, *, dry_run: bool) -> bool:
     ]
     if dep.source:
         command.append("--force-reinstall")
+    if dep.source.startswith("file:"):
+        command.append("--no-build-isolation")
     try:
         result = subprocess.run(
             [*command, "--", dep.target],
