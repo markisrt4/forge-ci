@@ -41,6 +41,11 @@ def main(*, _config: dict[str, Any] | None = None) -> int:
     """Execute a configured repository's quality gates."""
     arguments = sys.argv[1:]
     action_index = 2 if arguments[:1] == ["--repo"] else 0
+    if arguments[action_index : action_index + 1] == ["dependencies"]:
+        from forge_ci.revisions import main as revisions_main
+
+        root = Path(arguments[1]).resolve() if action_index else Path.cwd()
+        return revisions_main(arguments[action_index + 1 :], root=root)
     if arguments[action_index : action_index + 1] == ["report"]:
         from forge_ci.run_report import main as report_main
 
@@ -664,6 +669,7 @@ def main(*, _config: dict[str, Any] | None = None) -> int:
         and (not application or "build" in stages)
     ):
         verify_command.append("--require-build")
+    revision_command = [sys.executable, "-I", "-m", "forge_ci.revisions"]
     if args.action == "doctor":
         plan = [verify_command, [sys.executable, "-I", "-m", "forge_ci.dependencies"]]
         plan.append([sys.executable, "-I", "-m", "forge_ci.environment_health"])
@@ -713,8 +719,14 @@ def main(*, _config: dict[str, Any] | None = None) -> int:
             install.append("--no-deps")
         if constraint_path is not None:
             install.extend(["-c", str(constraint_path)])
+        selected_extras = [
+            value for extra in args.extra for value in ("--extra", extra)
+        ]
         plan = [
+            [*revision_command, "protect", *selected_extras],
             [*install, "-e", target],
+            [*revision_command, "sync", *selected_extras],
+            [*revision_command, "check", *selected_extras],
             [sys.executable, "-I", "-m", "forge_ci.dependencies"],
         ]
         if strict:
@@ -832,6 +844,8 @@ def main(*, _config: dict[str, Any] | None = None) -> int:
             [sys.executable, "-I", "-m", "forge_ci.dependencies"],
             [sys.executable, "-I", "-m", "forge_ci.environment_health"],
         ]
+    if args.action in {"validate", "fix", "check", "types", "test", "build", "doctor"}:
+        plan.insert(0, [*revision_command, "check"])
     if args.action == "setup-tools" or (strict and args.action == "setup"):
         plan.append(
             [sys.executable, "-I", "-m", "forge_ci.environment_health", "--record"]

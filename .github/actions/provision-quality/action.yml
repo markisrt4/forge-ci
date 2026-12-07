@@ -35,3 +35,16 @@ runs:
         FORGE_CI_REGISTER_COMMANDS=0 bash "$work/bootstrap_quality.sh" "$version" "$PWD"
         .venv-quality/bin/python -I -c 'from forge_ci.cli import main; from importlib.metadata import version; assert version("forge-ci") == "0.10.0"'
         .venv-quality/bin/python -m pip check
+    - name: Verify dependency revisions
+      shell: bash
+      working-directory: source
+      env:
+        INSTALL_PROJECT: ${{ inputs.install-project }}
+      run: |
+        set -euo pipefail
+        verifier="$GITHUB_ACTION_PATH/../../../forge_ci/revisions.py"
+        extras=()
+        if [[ "$INSTALL_PROJECT" == true ]]; then
+          extras=(--extra dev --extra quality)
+        fi
+        .venv-quality/bin/python -I "$verifier" check "${extras[@]}"

@@ -10,6 +10,7 @@ def prerequisite(command: list[str], action: str) -> bool:
         for module in (
             "forge_ci.verify_tools",
             "forge_ci.dependencies",
+            "forge_ci.revisions",
             "forge_ci.environment_health",
         )
     )
@@ -27,6 +28,7 @@ def stage_name(command: list[str]) -> str:
         "build": "Package build",
         "forge_ci.verify_tools": "Tool preflight",
         "forge_ci.dependencies": "Environment preflight",
+        "forge_ci.revisions": "Dependency revisions",
         "forge_ci.environment_health": "Environment fingerprint",
         "forge_ci_engine.check_docstrings": "Doxygen contracts",
         "forge_ci.interface_docs": "Interface contracts",

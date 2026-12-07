@@ -39,6 +39,7 @@ jobs:
       - name: Validate checkout
         run: |
           set -euo pipefail
+          forge-ci dependencies check
           ruff check .
           ruff format --check .
           python -m mypy --strict
