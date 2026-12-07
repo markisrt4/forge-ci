@@ -214,7 +214,7 @@ def main(*, _config: dict[str, Any] | None = None) -> int:
                 "docs-build",
                 "doctor",
             }:
-                if forwarded or args.extra or args.static_only or args.suite:
+                if forwarded or args.extra or args.suite:
                     parser.error(
                         "Mixed quality actions do not accept additional options"
                     )
@@ -271,7 +271,7 @@ def main(*, _config: dict[str, Any] | None = None) -> int:
                 "validate",
             }:
                 parser.error("Native action is not implemented yet")
-            if forwarded or args.extra or args.static_only or args.suite:
+            if forwarded or args.extra or args.suite:
                 parser.error("Native formatting does not accept additional options")
             try:
                 settings = native.get("build", {})
@@ -303,18 +303,22 @@ def main(*, _config: dict[str, Any] | None = None) -> int:
                         else "Doxyfile",
                     )
                 if args.action == "validate":
-                    status = format_sources(root, roots)
-                    if status:
-                        return status
-                if args.action in {"build", "types", "test", "validate"}:
-                    status = run(root, roots, variants, args.action)
-                    if (
-                        not status
-                        and args.action == "validate"
-                        and native_docs is not None
-                    ):
-                        return documentation(root, roots, native_docs["config"])
-                    return status
+                    format_status = format_sources(root, roots)
+                    if format_status and args.fail_fast:
+                        return format_status
+                    status = run(
+                        root, roots, variants, "static" if args.static_only else "validate"
+                    )
+                    if (format_status or status) and args.fail_fast:
+                        return 1
+                    docs_status = (
+                        documentation(root, roots, native_docs["config"])
+                        if native_docs is not None
+                        else 0
+                    )
+                    return int(bool(format_status or status or docs_status))
+                if args.action in {"build", "types", "test"}:
+                    return run(root, roots, variants, args.action)
                 return format_sources(root, roots, fix=args.action != "check")
             except (
                 TypeError,
