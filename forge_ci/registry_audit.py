@@ -8,6 +8,7 @@ from forge_ci.registry import (
     permits,
     quality_extras,
     quality_setup,
+    release_targets,
     static_profile,
     valid_repository,
 )
@@ -42,4 +43,8 @@ def audit(path: Path) -> list[dict[str, str]]:
                 execution_policy(path, name)
         except (TypeError, ValueError) as exc:
             findings.append({"repository": name, "error": str(exc)})
+    try:
+        release_targets(path, "owner")
+    except (TypeError, ValueError) as exc:
+        findings.append({"repository": "<release policy>", "error": str(exc)})
     return findings

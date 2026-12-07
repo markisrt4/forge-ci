@@ -43,3 +43,12 @@ revision. A generated proposal is not certification. Verify Python, native
 and mixed fixtures, existing consumers, and a newly enrolled repository
 before publishing a release. Deployment credentials and live runner
 availability must be verified separately.
+
+
+## Hosted isolation
+
+The hosted documentation and size gate validates the trusted static profile
+before executing engine-owned validators. It rejects symlinked configuration,
+module roots and exception files. Consumer architecture scripts belong in
+the separate consumer execution gate, not the isolated documentation gate.
+Successful documentation checks alone do not establish full static parity.

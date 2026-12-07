@@ -10,7 +10,10 @@ def verify_static_policy(
     root: Path, module_root: str, docs: str, exceptions: str
 ) -> None:
     """Reject consumer policy drift before executing trusted hosted validators."""
-    with (root / "forge-ci.toml").open("rb") as stream:
+    config_path = root / "forge-ci.toml"
+    if config_path.is_symlink() or not config_path.is_file():
+        raise ValueError("Unsafe or missing consumer configuration")
+    with config_path.open("rb") as stream:
         config = tomllib.load(stream)
     quality = config.get("quality", {})
     documentation = config.get("documentation", {})

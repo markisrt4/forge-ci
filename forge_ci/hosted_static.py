@@ -14,6 +14,10 @@ def plan(engine: Path, registry: Path, repository: str, root: Path) -> list[list
     """Resolve the trusted hosted documentation and size policy."""
     module_root, docs, exceptions = static_profile(registry, repository)
     source = root / module_root
+    if source.resolve() != source or not source.is_relative_to(root):
+        raise ValueError("Unsafe hosted module root")
+    if not source.is_dir():
+        raise ValueError("Missing hosted module root")
     commands = []
     if docs == "docstrings":
         commands.append(
@@ -40,7 +44,10 @@ def plan(engine: Path, registry: Path, repository: str, root: Path) -> list[list
         engine=engine,
     )
     if exceptions == "true":
-        size.extend(["--exceptions", str(root / "forge-ci-exceptions.toml")])
+        exception_file = root / "forge-ci-exceptions.toml"
+        if exception_file.is_symlink() or not exception_file.is_file():
+            raise ValueError("Unsafe or missing hosted module exceptions")
+        size.extend(["--exceptions", str(exception_file)])
     commands.append(size)
     return commands
 
@@ -55,11 +62,12 @@ def main() -> int:
     repository = sys.argv[1]
     try:
         verify_static_policy(root, *static_profile(registry, repository))
+        commands = plan(engine, registry, repository, root)
     except (OSError, ValueError, TypeError) as exc:
         print(f"Hosted static policy rejected: {exc}", file=sys.stderr)
         return 1
     status = 0
-    for command in plan(engine, registry, repository, root):
+    for command in commands:
         if subprocess.run(command, check=False).returncode:
             status = 1
     return status
