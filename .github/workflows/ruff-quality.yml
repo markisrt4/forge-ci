@@ -13,13 +13,7 @@ on:
         required: false
       repository:
         description: Repository to inspect
-        type: choice
-        options:
-          - libSDRForge
-          - OpenRoadCode
-          - libNetworkForge
-          - libWeatherForge
-          - libMusicForge
+        type: string
         required: true
       branch:
         description: Existing repository branch
@@ -105,13 +99,14 @@ jobs:
           LANGUAGE: ${{ steps.language.outputs.language }}
         run: |
           set -euo pipefail
-          case "$TARGET_REPO" in
-            OpenRoadCode|libSDRForge|libNetworkForge|libMusicForge|libWeatherForge) ;;
-            *) exit 1 ;;
-          esac
+          # The preceding language step already authorized this repository.
           git check-ref-format "refs/heads/$TARGET_BRANCH"
           echo "apply=false" >> "$GITHUB_OUTPUT"
-          [[ "$REQUESTED" == true && "$TARGET_REPO" != libWeatherForge ]] || exit 0
+          [[ "$REQUESTED" == true ]] || exit 0
+          case "$TARGET_REPO" in
+            OpenRoadCode|libSDRForge|libNetworkForge|libMusicForge) ;;
+            *) exit 0 ;;
+          esac
           [[ "$LANGUAGE" == python ]] || { echo "Native correction publication is unsupported"; exit 1; }
           case "$TARGET_BRANCH" in
             main|master|release/*) exit 0 ;;
@@ -145,10 +140,7 @@ jobs:
         id: ruff
         run: |
           set -euo pipefail
-          case "$TARGET_REPO" in
-            libSDRForge|OpenRoadCode|libNetworkForge|libMusicForge|libWeatherForge) ;;
-            *) exit 1 ;;
-          esac
+          python3 -I -B -c 'import sys; from pathlib import Path; sys.path.insert(0, str(Path.cwd())); from forge_ci.registry import permits_validation; sys.exit(not permits_validation(Path("repositories.toml"), sys.argv[1]))' "$TARGET_REPO"
           git check-ref-format "refs/heads/$TARGET_BRANCH"
           if [[ "$APPLY_FIXES" == true ]]; then
             case "$TARGET_BRANCH" in
@@ -414,10 +406,7 @@ jobs:
       - name: Require all applicable validation jobs
         run: |
           set -euo pipefail
-          case "$TARGET_REPO" in
-            OpenRoadCode|libSDRForge|libMusicForge|libNetworkForge|libWeatherForge) ;;
-            *) exit 1 ;;
-          esac
+          test "$AUTHORIZATION" = success
           git check-ref-format "refs/heads/$TARGET_BRANCH"
           [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
           test "$AUTHORIZATION" = success
@@ -459,6 +448,7 @@ jobs:
     permissions: {}
     env:
       GH_TOKEN: ${{ secrets.FORGE_QUALITY_TOKEN }}
+      AUTHORIZATION: ${{ needs.authorize.result }}
       TARGET_REPO: ${{ inputs.repository }}
       TARGET_BRANCH: ${{ inputs.branch }}
       REVISION: ${{ needs.publish.outputs.revision || needs.quality.outputs.original || needs.authorize.outputs.revision || inputs.expected_sha }}
@@ -477,10 +467,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          case "$TARGET_REPO/$TARGET_BRANCH" in
-            libSDRForge/*|OpenRoadCode/*|libMusicForge/*|libNetworkForge/*|libWeatherForge/*) ;;
-            *) exit 1 ;;
-          esac
+          test "$AUTHORIZATION" = success
           [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
           git check-ref-format "refs/heads/$TARGET_BRANCH"
           test -n "$GH_TOKEN"
