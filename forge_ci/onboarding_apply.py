@@ -17,13 +17,14 @@ def apply_files(
         raise ValueError("Consumer checkout revision mismatch")
     if capture(checkout, "git", "rev-parse", "--show-toplevel") != str(checkout):
         raise ValueError("Consumer checkout must be the repository root")
-    allowed = {"forge-ci.toml", "scripts/install_forge_ci.sh"}
+    allowed = {"forge-ci.toml", "scripts/install_forge_ci.sh", ".github/workflows/forge-quality.yml"}
     if not files.keys() <= allowed:
         raise ValueError("Unexpected provisioning file")
     pending = []
     for name, content in files.items():
         path = checkout / name
-        if path.is_symlink() or path.parent.is_symlink():
+        if any((checkout / Path(*Path(name).parts[:index])).is_symlink()
+               for index in range(1, len(Path(name).parts) + 1)):
             raise ValueError(f"Refusing symlink: {name}")
         if path.exists():
             if not path.is_file() or path.read_text(encoding="utf-8") != content:

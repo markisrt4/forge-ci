@@ -48,4 +48,35 @@ def consumer_files(
         "SHA256SUMS | sha256sum -c -)\n"
         'bash "$artifact_dir/bootstrap_quality.sh" "$version" "$PWD"\n'
     )
-    return {"forge-ci.toml": config, "scripts/install_forge_ci.sh": installer}
+    workflow = """name: Forge CI quality
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Install pinned Forge CI
+        run: bash scripts/install_forge_ci.sh
+      - name: Provision dependencies
+        run: |
+          source .venv-quality/bin/activate
+          forge-ci setup --extra dev --extra quality
+      - name: Shared quality gate
+        run: |
+          source .venv-quality/bin/activate
+          forge-ci quality
+"""
+    return {
+        "forge-ci.toml": config,
+        "scripts/install_forge_ci.sh": installer,
+        ".github/workflows/forge-quality.yml": workflow,
+    }
