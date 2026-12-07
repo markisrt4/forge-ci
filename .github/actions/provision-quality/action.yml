@@ -7,11 +7,15 @@ inputs:
 runs:
   using: composite
   steps:
-    - if: inputs.install-project == 'true'
-      shell: bash
+    - shell: bash
       working-directory: source
       run: |
         set -euo pipefail
+        setup=$(python -I ../forge_ci/registry.py ../repositories.toml --quality-setup "$TARGET_REPO")
+        if [[ "$setup" != standard ]]; then
+          bash "$setup"
+          exit 0
+        fi
         [[ ! -e .venv-quality && ! -L .venv-quality ]]
         python -m venv .venv-quality
         extras=$(python -I ../forge_ci/registry.py ../repositories.toml --quality-extras "$TARGET_REPO")

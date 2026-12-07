@@ -1,6 +1,7 @@
 schema_version = 1
 
 [repositories.libSDRForge]
+quality_setup = "scripts/setup_quality_env.sh"
 adapter = "python"
 enabled = true
 branches = ["feature/noaa-rf-weather-provider"]
@@ -8,18 +9,21 @@ release = { branch = "main", pins = "installer" }
 static = { root = "src/sdrforge", docs = "docstrings", size_exceptions = true }
 
 [repositories.libMusicForge]
+quality_setup = "scripts/setup_quality_env.sh"
 adapter = "python"
 enabled = false
 release = { branch = "main", pins = "installer" }
 static = { root = "src/musicforge", docs = "docstrings", size_exceptions = false }
 
 [repositories.libNetworkForge]
+quality_setup = "ci/setup_quality_env.sh"
 adapter = "python"
 enabled = false
 release = { branch = "main", pins = "installer" }
 static = { root = "src/networkforge", docs = "interfaces", size_exceptions = false }
 
 [repositories.OpenRoadCode]
+quality_setup = "ci/setup_quality_env.sh"
 adapter = "python"
 enabled = false
 release = { branch = "master", pins = "application" }

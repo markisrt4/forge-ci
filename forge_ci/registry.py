@@ -148,6 +148,14 @@ def quality_extras(path: Path, repository: str) -> str:
     return ",".join(extras)
 
 
+def quality_setup(path: Path, repository: str) -> str:
+    """Return an approved legacy setup path or standard provisioning."""
+    setup = repository_entry(path, repository).get("quality_setup", "standard")
+    if setup not in ("standard", "ci/setup_quality_env.sh", "scripts/setup_quality_env.sh"):
+        raise ValueError("Invalid quality setup")
+    return str(setup)
+
+
 if __name__ == "__main__":
     import argparse
 
@@ -158,8 +166,11 @@ if __name__ == "__main__":
     parser.add_argument("owner", nargs="?")
     parser.add_argument("--static", metavar="REPOSITORY")
     parser.add_argument("--quality-extras", metavar="REPOSITORY")
+    parser.add_argument("--quality-setup", metavar="REPOSITORY")
     args = parser.parse_args()
-    if args.quality_extras is not None:
+    if args.quality_setup is not None:
+        print(quality_setup(args.registry, args.quality_setup))
+    elif args.quality_extras is not None:
         print(quality_extras(args.registry, args.quality_extras))
     elif args.static is not None:
         print("\t".join(static_profile(args.registry, args.static)))

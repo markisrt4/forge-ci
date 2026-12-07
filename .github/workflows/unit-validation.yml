@@ -87,23 +87,11 @@ jobs:
           set -euo pipefail
           python -m pip install ruff==0.17.6
           bash scripts/apply_candidate.sh source "$PATCH_SHA256"
-      - name: Install existing pinned quality environment
-        if: env.VALIDATE_REVISION == 'true' && inputs.repository != 'libWeatherForge'
-        working-directory: source
-        shell: bash
-        run: |
-          if [[ "$TARGET_REPO" == OpenRoadCode || "$TARGET_REPO" == libNetworkForge ]]; then
-            bash ci/setup_quality_env.sh
-          else
-            bash scripts/setup_quality_env.sh
-          fi
       - name: Provision shared Forge CI
         id: provision
         uses: ./.github/actions/provision-quality
         env:
           FORGE_CI_DIST_REPOSITORY: ${{ vars.FORGE_CI_DIST_REPOSITORY }}
-        with:
-          install-project: ${{ inputs.repository == 'libWeatherForge' }}
       - name: Unit tests
         if: env.VALIDATE_REVISION == 'true'
         working-directory: source
