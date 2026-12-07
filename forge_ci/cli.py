@@ -32,6 +32,7 @@ from forge_ci.policy import (
 )
 from forge_ci.publish import Publication
 from forge_ci.python_adapter import commands
+from forge_ci.static_commands import markdown, mermaid, validator
 from forge_ci.synchronize import synchronize
 from forge_ci.test_discovery import discover
 from forge_ci.types_fix import fix_types
@@ -438,14 +439,7 @@ def main(*, _config: dict[str, Any] | None = None) -> int:
                 parser.error("Module roots must not overlap")
             source_roots.append(source_root)
         if source_roots:
-            command = [
-                sys.executable,
-                "-I",
-                "-m",
-                "forge_ci.module_size",
-                "--max-lines",
-                str(limit),
-            ]
+            command = validator("forge_ci.module_size", "--max-lines", str(limit))
             for source_root in source_roots:
                 command.extend(["--root", str(source_root)])
             if "module_roots" in quality:
@@ -539,16 +533,7 @@ def main(*, _config: dict[str, Any] | None = None) -> int:
                 or not source.is_dir()
             ):
                 parser.error("doxygen_root must be a directory inside the repository")
-            docs = [
-                [
-                    sys.executable,
-                    "-I",
-                    "-m",
-                    "forge_ci_engine.check_docstrings",
-                    "--root",
-                    str(source),
-                ]
-            ]
+            docs = [validator("forge_ci_engine.check_docstrings", "--root", str(source))]
         documentation = config.get("documentation", {})
         if not isinstance(documentation, dict) or documentation.keys() - {
             "markdown_links",
@@ -566,43 +551,14 @@ def main(*, _config: dict[str, Any] | None = None) -> int:
         if type(documentation.get("interface_contracts", False)) is not bool:
             parser.error("interface_contracts must be a boolean")
         if documentation.get("interface_contracts"):
-            docs.append(
-                [
-                    sys.executable,
-                    "-I",
-                    "-m",
-                    "forge_ci.interface_docs",
-                    "--root",
-                    str(root),
-                ]
-            )
+            docs.append(validator("forge_ci.interface_docs", "--root", str(root)))
         if documentation.get("markdown_links"):
-            docs.append(
-                [
-                    sys.executable,
-                    "-I",
-                    "-m",
-                    "forge_ci_engine.check_markdown_links",
-                    "--root",
-                    str(root),
-                ]
-            )
+            docs.append(markdown(root))
         if documentation.get("mermaid_legends"):
             legend = documentation.get("mermaid_legend_class")
             if not isinstance(legend, str) or not legend.strip():
                 parser.error("mermaid_legend_class is required")
-            docs.append(
-                [
-                    sys.executable,
-                    "-I",
-                    "-m",
-                    "forge_ci_engine.check_mermaid_legends",
-                    "--root",
-                    str(root),
-                    "--legend-class",
-                    legend,
-                ]
-            )
+            docs.append(mermaid(root, legend))
         if args.action == "docs-build":
             if not documentation.get("doxygen_generate"):
                 parser.error("Doxygen generation is not enabled")
