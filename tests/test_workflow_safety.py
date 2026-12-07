@@ -176,3 +176,13 @@ def test_hosted_quality_extras(tmp_path):
     )
     with pytest.raises(ValueError, match="Invalid quality extras"):
         quality_extras(invalid, "example")
+
+
+@pytest.mark.parametrize("name", ["static", "types", "unit", "build", "specialized"])
+def test_child_registry_authorization(name):
+    """Require trusted registry authorization before consumer checkout."""
+    workflow = (WORKFLOW.parent / f"{name}-validation.yml").read_text()
+    assert "permits_validation" in workflow
+    assert workflow.index("actions/checkout@") < workflow.index("permits_validation")
+    assert workflow.index("permits_validation") < workflow.index("git init")
+    assert 'case "$TARGET_REPO/$TARGET_BRANCH" in' not in workflow
