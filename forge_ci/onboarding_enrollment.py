@@ -50,6 +50,8 @@ def enroll(
         "release": {"branch": branch, "pins": "installer"},
         "static": {"root": module_root, "docs": docs, "size_exceptions": False},
     }
+    if language == "mixed":
+        entry["native_validation"] = True
     existing = config["repositories"].get(name)
     if existing is not None:
         if existing != entry:
@@ -62,6 +64,8 @@ def enroll(
         f"static = {{ root = {json.dumps(module_root)}, docs = {json.dumps(docs)}, "
         "size_exceptions = false }\n"
     )
+    if language == "mixed":
+        addition += "native_validation = true\n"
     candidate = original.rstrip() + "\n" + addition
     if tomllib.loads(candidate)["repositories"][name] != entry:
         raise ValueError("Generated enrollment mismatch")

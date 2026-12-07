@@ -44,3 +44,18 @@ def test_native_enrollment(tmp_path: Path) -> None:
     )
     assert entry["adapter"] == "native"
     assert entry["enabled"] is False
+
+
+def test_native_authorization(tmp_path: Path) -> None:
+    """Require explicit native enrollment rather than a repository name list."""
+    from forge_ci.registry import permits_native_validation
+
+    registry = tmp_path / "repositories.toml"
+    registry.write_text("schema_version = 1\n[repositories]\n", encoding="utf-8")
+    assert not permits_native_validation(registry, "native")
+    assert enroll(
+        registry, "example/native", "main", "src", "interfaces", language="mixed"
+    )
+    proposal = registry.with_name("repositories.toml.onboarding")
+    assert permits_native_validation(proposal, "native")
+    assert not permits_native_validation(proposal, "unknown")

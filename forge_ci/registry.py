@@ -64,6 +64,15 @@ def permits_validation(path: Path, repository: str) -> bool:
     return entry.get("adapter") == "python"
 
 
+def permits_native_validation(path: Path, repository: str) -> bool:
+    """Authorize native validation only through explicit trusted enrollment."""
+    try:
+        entry = repository_entry(path, repository)
+    except ValueError:
+        return False
+    return entry.get("adapter") == "native" or entry.get("native_validation") is True
+
+
 def valid_repository(repository: str) -> bool:
     """Check that a value can identify exactly one GitHub repository."""
     owner, separator, name = repository.partition("/")
