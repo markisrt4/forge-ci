@@ -147,7 +147,8 @@ def test_agent_authorization_checks_out_exact_ancestor(tmp_path, agent):
 def test_downstream_validation_pins_revision(name):
     """Prevent downstream jobs from reverting to branch-head validation."""
     workflow = WORKFLOW.with_name(f"{name}-validation.yml").read_text()
-    assert 'fetch --depth 1 --no-tags origin "$REVISION"' in workflow
+    depth = 2 if name == "static" else 1
+    assert f'fetch --depth {depth} --no-tags origin "$REVISION"' in workflow
     assert "checkout --detach FETCH_HEAD" in workflow
     assert "rev-parse HEAD" in workflow
 

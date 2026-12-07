@@ -29,7 +29,7 @@ def discover(root: Path, owner: str) -> list[dict[str, Any]]:
         )
     )
     if not isinstance(result, list):
-        raise ValueError("Invalid repository discovery response")
+        raise TypeError("Invalid repository discovery response")
     return [entry for entry in result if not entry["isArchived"] and not entry["isFork"]]
 
 
@@ -128,7 +128,8 @@ def main(arguments: list[str], *, root: Path) -> int:
         elif args.operation == "discover":
             if not args.owner:
                 parser.error("discover requires --owner")
-            result = discover(root, args.owner)
+            print(json.dumps(discover(root, args.owner), indent=2, sort_keys=True))
+            return 0
         else:
             with args.registry.open("rb") as stream:
                 result = tomllib.load(stream)["repositories"]
