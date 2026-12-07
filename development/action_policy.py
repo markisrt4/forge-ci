@@ -4,9 +4,7 @@ import re
 import tomllib
 from pathlib import Path
 
-REFERENCE = re.compile(
-    r"""^\s*(?:-\s*)?uses:\s*['"]?([^\s'"#]+)""", re.MULTILINE
-)
+REFERENCE = re.compile(r"""^\s*(?:-\s*)?uses:\s*['"]?([^\s'"#]+)""", re.MULTILINE)
 
 
 def violations(root: Path) -> list[str]:
