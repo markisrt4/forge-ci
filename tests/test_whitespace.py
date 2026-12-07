@@ -27,3 +27,20 @@ def test_whitespace(tmp_path: Path) -> None:
     assert check(tmp_path) == 1
     git(tmp_path, "commit", "-m", "Dirty")
     assert check(tmp_path) == 1
+
+
+def test_unborn_head(tmp_path: Path) -> None:
+    """Check staged and unstaged changes before the initial commit."""
+    git(tmp_path, "init")
+    assert check(tmp_path) == 0
+    source = tmp_path / "example.txt"
+    source.write_text("clean\n", encoding="utf-8")
+    git(tmp_path, "add", "example.txt")
+    assert check(tmp_path) == 0
+    source.write_text("dirty \n", encoding="utf-8")
+    assert check(tmp_path) == 1
+    git(tmp_path, "add", "example.txt")
+    assert check(tmp_path) == 1
+    source.write_text("clean\n", encoding="utf-8")
+    git(tmp_path, "add", "example.txt")
+    assert check(tmp_path) == 0
