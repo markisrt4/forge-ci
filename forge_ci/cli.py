@@ -307,7 +307,10 @@ def main(*, _config: dict[str, Any] | None = None) -> int:
                     if format_status and args.fail_fast:
                         return format_status
                     status = run(
-                        root, roots, variants, "static" if args.static_only else "validate"
+                        root,
+                        roots,
+                        variants,
+                        "static" if args.static_only else "validate",
                     )
                     if (format_status or status) and args.fail_fast:
                         return 1

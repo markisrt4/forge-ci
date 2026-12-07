@@ -45,11 +45,14 @@ def test_policy_drift(tmp_path: Path) -> None:
     config = tmp_path / "forge-ci.toml"
     valid = (
         '[quality]\nmodule_root = "src"\nstages = ["docs", "size"]\n'
-        '[documentation]\ninterface_contracts = true\nmarkdown_links = true\n'
+        "[documentation]\ninterface_contracts = true\nmarkdown_links = true\n"
         'mermaid_legends = true\nmermaid_legend_class = "forge-diagram-legend"\n'
     )
     config.write_text(valid, encoding="utf-8")
     verify_static_policy(tmp_path, "src", "interfaces", "false")
-    config.write_text(valid.replace("interface_contracts = true", "interface_contracts = false"), encoding="utf-8")
+    config.write_text(
+        valid.replace("interface_contracts = true", "interface_contracts = false"),
+        encoding="utf-8",
+    )
     with pytest.raises(ValueError, match="interface_contracts"):
         verify_static_policy(tmp_path, "src", "interfaces", "false")

@@ -15,16 +15,16 @@ def verify_static_policy(
     quality = config.get("quality", {})
     documentation = config.get("documentation", {})
     expected_docstrings = module_root if docs == "docstrings" else None
-    expected_exceptions = (
-        "forge-ci-exceptions.toml" if exceptions == "true" else None
-    )
+    expected_exceptions = "forge-ci-exceptions.toml" if exceptions == "true" else None
     expected = {
         "module_root": module_root,
         "max_module_lines": DEFAULT_MODULE_LIMIT,
         "module_exceptions": expected_exceptions,
     }
     for key, value in expected.items():
-        actual = quality.get(key, DEFAULT_MODULE_LIMIT if key == "max_module_lines" else None)
+        actual = quality.get(
+            key, DEFAULT_MODULE_LIMIT if key == "max_module_lines" else None
+        )
         if actual != value:
             raise ValueError(f"Static policy mismatch: quality.{key}")
     if "module_roots" in quality:
