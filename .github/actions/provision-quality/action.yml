@@ -7,14 +7,17 @@ inputs:
 runs:
   using: composite
   steps:
-    - if: inputs.install-project == 'true'
+    - id: project
+      if: inputs.install-project == 'true'
       shell: bash
       working-directory: source
       run: |
         set -euo pipefail
         [[ ! -e .venv-quality && ! -L .venv-quality ]]
         python -m venv .venv-quality
-        .venv-quality/bin/python -m pip install -e '.[dev,quality]'
+        extras=$(python -I ../forge_ci/registry.py ../repositories.toml --quality-extras "$TARGET_REPO")
+        .venv-quality/bin/python -m pip install -e ".[$extras]"
+        printf 'extras=%s\n' "$extras" >> "$GITHUB_OUTPUT"
     - shell: bash
       working-directory: source
       run: |
@@ -39,12 +42,15 @@ runs:
       shell: bash
       working-directory: source
       env:
-        INSTALL_PROJECT: ${{ inputs.install-project }}
+        QUALITY_EXTRAS: ${{ steps.project.outputs.extras }}
       run: |
         set -euo pipefail
         verifier="$GITHUB_ACTION_PATH/../../../forge_ci/revisions.py"
         extras=()
-        if [[ "$INSTALL_PROJECT" == true ]]; then
-          extras=(--extra dev --extra quality)
+        if [[ -n "$QUALITY_EXTRAS" ]]; then
+          IFS=, read -r -a selected_extras <<< "$QUALITY_EXTRAS"
+          for extra in "${selected_extras[@]}"; do
+            extras+=(--extra "$extra")
+          done
         fi
         .venv-quality/bin/python -I "$verifier" check "${extras[@]}"

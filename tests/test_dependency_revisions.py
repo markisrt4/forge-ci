@@ -310,6 +310,8 @@ def test_hosted_provisioning_checks_with_consumer_interpreter():
     )
     action = (root / ".github/actions/provision-quality/action.yml").read_text()
     assert '.venv-quality/bin/python -I "$verifier" check' in action
+    assert '--quality-extras "$TARGET_REPO"' in action
+    assert "steps.project.outputs.extras" in action
 
 
 def test_project_setup_guard_preserves_local_checkout(monkeypatch, tmp_path, capsys):
