@@ -19,9 +19,7 @@ def markdown(root: Path, *, engine: Path | None = None) -> list[str]:
     )
 
 
-def mermaid(
-    root: Path, legend: str, *, engine: Path | None = None
-) -> list[str]:
+def mermaid(root: Path, legend: str, *, engine: Path | None = None) -> list[str]:
     """Validate diagram legends."""
     return validator(
         "forge_ci_engine.check_mermaid_legends",

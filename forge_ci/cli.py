@@ -533,7 +533,9 @@ def main(*, _config: dict[str, Any] | None = None) -> int:
                 or not source.is_dir()
             ):
                 parser.error("doxygen_root must be a directory inside the repository")
-            docs = [validator("forge_ci_engine.check_docstrings", "--root", str(source))]
+            docs = [
+                validator("forge_ci_engine.check_docstrings", "--root", str(source))
+            ]
         documentation = config.get("documentation", {})
         if not isinstance(documentation, dict) or documentation.keys() - {
             "markdown_links",

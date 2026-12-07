@@ -23,7 +23,7 @@ def test_hosted_plan(tmp_path: Path) -> None:
     """Hosted checks reuse the same validator builders without importing target code."""
     registry = tmp_path / "repositories.toml"
     registry.write_text(
-        'schema_version = 1\n[repositories.example.static]\n'
+        "schema_version = 1\n[repositories.example.static]\n"
         'root = "src"\ndocs = "interfaces"\nsize_exceptions = true\n',
         encoding="utf-8",
     )
