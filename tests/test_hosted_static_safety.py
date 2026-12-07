@@ -22,7 +22,7 @@ def test_symlinked_module_root(tmp_path: Path) -> None:
     (root / "src").symlink_to(tmp_path, target_is_directory=True)
     registry = tmp_path / "repositories.toml"
     registry.write_text(
-        'schema_version = 1\n[repositories.example]\n'
+        "schema_version = 1\n[repositories.example]\n"
         'static = { root = "src", docs = "interfaces", size_exceptions = false }\n',
         encoding="utf-8",
     )
