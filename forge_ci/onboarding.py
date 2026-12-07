@@ -80,11 +80,20 @@ def main(arguments: list[str], *, root: Path) -> int:
     repositories.add_argument("--registry", type=Path, default=root / "repositories.toml")
     onboard = sub.add_parser("onboard")
     onboard.add_argument("repository")
-    onboard.add_argument("--dry-run", action="store_true", required=True)
+    modes = onboard.add_mutually_exclusive_group(required=True)
+    modes.add_argument("--dry-run", action="store_true")
+    modes.add_argument("--preflight", action="store_true", help="Post a separate credential probe status")
     args = parser.parse_args(arguments)
     try:
         if args.action == "onboard":
             result = inspect(root, args.repository)
+            if args.preflight:
+                from forge_ci.onboarding_preflight import preflight
+
+                checks = preflight(root, args.repository, result["revision"])
+                result["preflight"] = checks
+                print(json.dumps(result, indent=2, sort_keys=True))
+                return int(not all(checks.values()))
         elif args.operation == "discover":
             if not args.owner:
                 parser.error("discover requires --owner")
