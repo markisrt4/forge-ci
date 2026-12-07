@@ -108,7 +108,7 @@ def test_native_cli_publication(checkout: Path, language: str, failure: str) -> 
         (checkout / "source.py").write_text("value=1\n")
         expected = 2 if failure == "python" else 1
         (checkout / "test_fixture.py").write_text(
-            f"def test_fixture():\n    assert 1 == {expected}\n"
+            f"from source import value\n\n\ndef test_fixture():\n    assert value == {expected}\n"
         )
         (checkout / ".gitignore").write_text(
             "build/\n__pycache__/\n.pytest_cache/\n.ruff_cache/\n.venv-quality/\n"
