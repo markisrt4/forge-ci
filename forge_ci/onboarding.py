@@ -100,6 +100,7 @@ def main(arguments: list[str], *, root: Path) -> int:
     modes.add_argument(
         "--apply", action="store_true", help="Prepare a local registry proposal"
     )
+    onboard.add_argument("--checkout", type=Path, help="Apply templates to a local consumer checkout")
     onboard.add_argument("--distribution")
     onboard.add_argument("--version")
     onboard.add_argument("--module-root")
@@ -121,6 +122,8 @@ def main(arguments: list[str], *, root: Path) -> int:
                     args.module_root, args.docs, args.distribution, args.version
                 )
                 result["template_warning"] = "Review existing files before installation"
+            if args.checkout and not args.apply:
+                raise ValueError("--checkout requires --apply")
             if args.apply:
                 from forge_ci.github_tools import repository
                 from forge_ci.onboarding_enrollment import enroll
@@ -150,6 +153,14 @@ def main(arguments: list[str], *, root: Path) -> int:
                     args.docs,
                 )
                 result["proposal"] = "repositories.toml.onboarding"
+                if args.checkout:
+                    from forge_ci.onboarding_apply import apply_files
+
+                    if "proposed_files" not in result:
+                        raise ValueError("--checkout requires distribution and version")
+                    result["created_files"] = apply_files(
+                        args.checkout, args.repository, result["revision"], result["proposed_files"]
+                    )
             if args.preflight:
                 from forge_ci.onboarding_preflight import preflight
 
