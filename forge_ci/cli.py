@@ -42,6 +42,11 @@ def main(*, _config: dict[str, Any] | None = None) -> int:
     """Execute a configured repository's quality gates."""
     arguments = sys.argv[1:]
     action_index = 2 if arguments[:1] == ["--repo"] else 0
+    if arguments[action_index : action_index + 1] in (["repositories"], ["onboard"]):
+        from forge_ci.onboarding import main as onboarding_main
+
+        root = Path(arguments[1]).resolve() if action_index else Path.cwd()
+        return onboarding_main(arguments[action_index:], root=root)
     if arguments[action_index : action_index + 1] == ["report"]:
         from forge_ci.run_report import main as report_main
 
