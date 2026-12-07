@@ -34,6 +34,7 @@ def stage_name(command: list[str]) -> str:
         "forge_ci_engine.check_mermaid_legends": "Mermaid diagrams",
         "forge_ci.module_size": "Module size",
         "forge_ci.doxygen": "Doxygen generation",
+        "forge_ci.whitespace": "Git whitespace",
     }
     if "-m" in command:
         index = command.index("-m") + 1

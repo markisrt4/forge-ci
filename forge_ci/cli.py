@@ -722,6 +722,8 @@ def main(*, _config: dict[str, Any] | None = None) -> int:
             else:
                 plan.extend(commands(stage, android=android))
         plan.extend(architecture)
+        if (root / ".git").exists():
+            plan.append(validator("forge_ci.whitespace"))
         if args.action == "fix":
             corrections = commands("fix", android=android)
             if forwarded:
