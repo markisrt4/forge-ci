@@ -83,10 +83,30 @@ def main(arguments: list[str], *, root: Path) -> int:
     modes = onboard.add_mutually_exclusive_group(required=True)
     modes.add_argument("--dry-run", action="store_true")
     modes.add_argument("--preflight", action="store_true", help="Post a separate credential probe status")
+    modes.add_argument("--apply", action="store_true", help="Prepare a local registry proposal")
+    onboard.add_argument("--module-root")
+    onboard.add_argument("--docs", choices=("interfaces", "docstrings"))
     args = parser.parse_args(arguments)
     try:
         if args.action == "onboard":
             result = inspect(root, args.repository)
+            if args.apply:
+                from forge_ci.github_tools import repository
+                from forge_ci.onboarding_enrollment import enroll
+                from forge_ci.onboarding_preflight import preflight
+
+                if repository(root).split("/")[0].lower() != args.repository.split("/")[0].lower():
+                    raise ValueError("Consumer must belong to the registry owner")
+                if result["language"] != "python" or not args.module_root or not args.docs:
+                    raise ValueError("Python enrollment requires --module-root and --docs")
+                checks = preflight(root, args.repository, result["revision"])
+                if not all(checks.values()):
+                    raise ValueError(f"Credential preflight failed: {checks}")
+                result["proposal_created"] = enroll(
+                    root / "repositories.toml", args.repository, result["branch"],
+                    args.module_root, args.docs,
+                )
+                result["proposal"] = "repositories.toml.onboarding"
             if args.preflight:
                 from forge_ci.onboarding_preflight import preflight
 

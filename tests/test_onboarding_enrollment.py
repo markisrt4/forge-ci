@@ -1,0 +1,22 @@
+"""Test safe and repeatable registry proposal generation."""
+
+from pathlib import Path
+
+import pytest
+
+from forge_ci.onboarding_enrollment import enroll
+from forge_ci.registry import repository_entry
+
+
+def test_enrollment(tmp_path: Path) -> None:
+    """Preserve the live registry and generate a disabled enrollment."""
+    registry = tmp_path / "repositories.toml"
+    original = "schema_version = 1\n[repositories]\n"
+    registry.write_text(original, encoding="utf-8")
+    assert enroll(registry, "example/library", "main", "src/library", "interfaces")
+    assert registry.read_text(encoding="utf-8") == original
+    proposal = registry.with_name("repositories.toml.onboarding")
+    assert repository_entry(proposal, "library")["enabled"] is False
+    assert not enroll(registry, "example/library", "main", "src/library", "interfaces")
+    with pytest.raises(ValueError, match="differs"):
+        enroll(registry, "example/library", "main", "src/other", "interfaces")
