@@ -1,5 +1,8 @@
 # Operate a centralized Forge CI repository
 
+Python consumers use [dependency revision verification](dependency-revisions.md)
+after provisioning and before quality checks.
+
 ## Create the central repository
 
 Create a GitHub repository in the same organization as the consumers. Put a reviewed

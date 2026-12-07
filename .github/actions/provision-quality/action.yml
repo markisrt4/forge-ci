@@ -7,7 +7,8 @@ inputs:
 runs:
   using: composite
   steps:
-    - if: inputs.install-project == 'true'
+    - id: project
+      if: inputs.install-project == 'true'
       shell: bash
       working-directory: source
       run: |
@@ -16,6 +17,7 @@ runs:
         python -m venv .venv-quality
         extras=$(python -I ../forge_ci/registry.py ../repositories.toml --quality-extras "$TARGET_REPO")
         .venv-quality/bin/python -m pip install -e ".[$extras]"
+        printf 'extras=%s\n' "$extras" >> "$GITHUB_OUTPUT"
     - shell: bash
       working-directory: source
       run: |
@@ -36,3 +38,19 @@ runs:
         FORGE_CI_REGISTER_COMMANDS=0 bash "$work/bootstrap_quality.sh" "$version" "$PWD"
         .venv-quality/bin/python -I -c 'from forge_ci.cli import main; from importlib.metadata import version; assert version("forge-ci") == "0.10.1"'
         .venv-quality/bin/python -m pip check
+    - name: Verify dependency revisions
+      shell: bash
+      working-directory: source
+      env:
+        QUALITY_EXTRAS: ${{ steps.project.outputs.extras }}
+      run: |
+        set -euo pipefail
+        verifier="$GITHUB_ACTION_PATH/../../../forge_ci/revisions.py"
+        extras=()
+        if [[ -n "$QUALITY_EXTRAS" ]]; then
+          IFS=, read -r -a selected_extras <<< "$QUALITY_EXTRAS"
+          for extra in "${selected_extras[@]}"; do
+            extras+=(--extra "$extra")
+          done
+        fi
+        .venv-quality/bin/python -I "$verifier" check "${extras[@]}"

@@ -1,0 +1,615 @@
+# SPDX-License-Identifier: MIT
+"""Inspect and synchronize Python dependencies without importing their code."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+import tomllib
+from dataclasses import asdict, dataclass, replace
+from importlib import metadata
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+COMMIT = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", re.IGNORECASE)
+DIRECT = re.compile(
+    r"([A-Za-z0-9][A-Za-z0-9_.-]*)(?:\[[A-Za-z0-9_.-]+(?:,[A-Za-z0-9_.-]+)*\])?\s*@\s*(\S+)"
+)
+
+
+@dataclass(frozen=True)
+class Dependency:
+    """An active declaration and its installation target."""
+
+    name: str
+    target: str
+    version: str = ""
+    source: str = ""
+    revision: str = ""
+    optional: bool = False
+    project_requirement: bool = False
+
+
+@dataclass
+class Status:
+    """Installed metadata and the outcome of comparing it to a declaration."""
+
+    name: str
+    expected: str
+    result: str = "missing"
+    version: str = ""
+    revision: str = ""
+    provenance: str = "unknown"
+    location: str = ""
+    source: str = ""
+    editable: bool = False
+    optional: bool = False
+
+
+def normalize(name: str) -> str:
+    """Normalize a Python distribution name according to PEP 503."""
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def git_source(url: str, *, declaration: bool = False) -> str:
+    """Compare SSH and HTTPS Git transport without exposing user information."""
+    if not declaration and (
+        scp := re.fullmatch(r"(?:[^@/:]+@)?([A-Za-z0-9.-]+):([^/].*)", url)
+    ):
+        url = f"ssh://{scp[1]}/{scp[2]}"
+    parsed = urlsplit(url)
+    if (
+        parsed.scheme not in {"https", "ssh"}
+        or not parsed.hostname
+        or not parsed.path.strip("/")
+        or (
+            declaration
+            and (
+                parsed.password is not None
+                or (
+                    parsed.username is not None
+                    and (parsed.scheme == "https" or parsed.username != "git")
+                )
+            )
+        )
+        or (declaration and (parsed.query or parsed.fragment))
+    ):
+        raise ValueError("Invalid Git repository URL")
+    port = parsed.port
+    default = 443 if parsed.scheme == "https" else 22
+    host = parsed.hostname if port in {None, default} else f"{parsed.hostname}:{port}"
+    return f"{host}{parsed.path.rstrip('/').removesuffix('.git')}"
+
+
+def local_path(url: str) -> Path:
+    """Resolve a local file URL without accepting a remote filesystem."""
+    parsed = urlsplit(url)
+    path = Path(unquote(parsed.path))
+    if (
+        parsed.scheme != "file"
+        or parsed.netloc not in {"", "localhost"}
+        or not path.is_absolute()
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValueError("Invalid local package URL")
+    return path.resolve()
+
+
+def parse_requirement(
+    value: str, *, optional: bool, extras: tuple[str, ...]
+) -> Dependency | None:
+    """Read PEP 508 declarations and require full commit IDs for VCS sources."""
+    direct = DIRECT.fullmatch(value)
+    version = ""
+    if direct:
+        name, url = direct.groups()
+    else:
+        from packaging.requirements import InvalidRequirement, Requirement
+
+        try:
+            requirement = Requirement(value)
+        except InvalidRequirement:
+            raise ValueError("Invalid Python dependency declaration") from None
+        environment = {"platform_system": "Android"} if is_termux() else {}
+        if requirement.marker and not any(
+            requirement.marker.evaluate({**environment, "extra": extra})
+            for extra in extras or ("",)
+        ):
+            return None
+        name, url = requirement.name, requirement.url
+        version = str(requirement.specifier)
+        extra_suffix = (
+            f"[{','.join(sorted(requirement.extras))}]" if requirement.extras else ""
+        )
+        value = (
+            f"{name}{extra_suffix} @ {url}" if url else f"{name}{extra_suffix}{version}"
+        )
+    source = revision = ""
+    if url:
+        if url.startswith("git+"):
+            repository, _, revision = url[4:].rpartition("@")
+            if not COMMIT.fullmatch(revision):
+                raise ValueError(f"{name} requires an exact Git commit")
+            source = git_source(repository, declaration=True)
+        else:
+            source = local_path(url).as_uri()
+        if any(char.isspace() or ord(char) < 32 for char in url):
+            raise ValueError(f"Invalid source for {name}")
+    return Dependency(
+        normalize(name), value, version, source, revision.lower(), optional
+    )
+
+
+def is_termux() -> bool:
+    """Detect Android's Termux Python environment."""
+    return bool(
+        os.environ.get("TERMUX_VERSION")
+        or "/com.termux/" in os.environ.get("PREFIX", "")
+    )
+
+
+def declarations(root: Path, extras: tuple[str, ...] = ()) -> dict[str, Dependency]:
+    """Load project dependencies and the optional Forge runtime dependency group."""
+    if not root.is_dir():
+        raise ValueError("Dependency project directory does not exist")
+    manifest = root / "pyproject.toml"
+    if not manifest.is_file():
+        return {}
+    try:
+        with manifest.open("rb") as stream:
+            data = tomllib.load(stream)
+        project = data.get("project", {})
+        groups = data.get("dependency-groups", {})
+        optional = project.get("optional-dependencies", {})
+        if set(extras) - optional.keys():
+            raise ValueError("Unknown project extra")
+        sources = [
+            (project.get("dependencies", []), False, True),
+            *((optional[key], False, True) for key in extras),
+            (groups.get("forge-runtime", []), False, False),
+            (groups.get("forge-optional", []), True, False),
+        ]
+        result: dict[str, Dependency] = {}
+        for values, optional_dependency, project_requirement in sources:
+            if not isinstance(values, list) or not all(
+                isinstance(item, str) for item in values
+            ):
+                raise ValueError(
+                    "Dependency declarations must be arrays of PEP 508 strings"
+                )
+            for value in values:
+                dep = parse_requirement(
+                    value, optional=optional_dependency, extras=extras
+                )
+                if dep is None:
+                    continue
+                previous = result.get(dep.name)
+                if previous and (
+                    previous.source,
+                    previous.revision,
+                    previous.version,
+                ) != (dep.source, dep.revision, dep.version):
+                    raise ValueError(f"Conflicting declarations for {dep.name}")
+                if previous is None or (
+                    not dep.optional and not previous.project_requirement
+                ):
+                    result[dep.name] = replace(
+                        dep, project_requirement=project_requirement
+                    )
+        return result
+    except (AttributeError, TypeError, tomllib.TOMLDecodeError):
+        raise ValueError("Invalid dependency manifest") from None
+
+
+def git_read(path: Path, *args: str) -> str:
+    """Read local Git state without running hooks or printing Git diagnostics."""
+    env = {
+        key: value for key, value in os.environ.items() if not key.startswith("GIT_")
+    }
+    env["GIT_OPTIONAL_LOCKS"] = "0"
+    return subprocess.check_output(
+        ["git", "-c", "core.fsmonitor=false", "-C", str(path), *args],
+        stderr=subprocess.DEVNULL,
+        text=True,
+        env=env,
+        timeout=10,
+    ).strip()
+
+
+def compare_source(status: Status, dep: Dependency, direct: dict[str, object]) -> str:
+    """Compare PEP 610 metadata or inspect an editable checkout in place."""
+    url = direct.get("url")
+    if not isinstance(url, str) or not url:
+        return "invalid-metadata"
+    if direct.get("subdirectory") is not None:
+        return "unverifiable"
+    kinds = direct.keys() & {"dir_info", "vcs_info", "archive_info"}
+    if len(kinds) != 1:
+        return "invalid-metadata"
+    if "dir_info" in kinds:
+        info = direct["dir_info"]
+        if not isinstance(info, dict) or not isinstance(
+            info.get("editable", False), bool
+        ):
+            return "invalid-metadata"
+        status.editable = info.get("editable", False)
+        path = local_path(url)
+        status.provenance = "editable" if status.editable else "local"
+        status.source = path.as_uri()
+        if status.editable:
+            if not path.is_dir():
+                return "unverifiable"
+            try:
+                checkout = Path(
+                    git_read(path, "rev-parse", "--show-toplevel")
+                ).resolve()
+                if dep.revision and checkout != path:
+                    return "unverifiable"
+            except (OSError, subprocess.SubprocessError):
+                return (
+                    "unverifiable"
+                    if dep.revision
+                    else compare_version(status, dep, path.as_uri())
+                )
+            status.revision = git_read(path, "rev-parse", "HEAD")
+            if git_read(
+                path,
+                "status",
+                "--porcelain",
+                "--untracked-files=normal",
+                "--ignore-submodules=none",
+            ):
+                return "dirty-editable"
+            if dep.revision:
+                status.source = git_source(
+                    git_read(path, "remote", "get-url", "origin")
+                )
+                return compare_revision(status, dep, status.source)
+        return (
+            compare_version(status, dep, path.as_uri())
+            if not dep.revision
+            else "unverifiable"
+        )
+    if "vcs_info" in kinds:
+        info = direct["vcs_info"]
+        if not isinstance(info, dict) or not isinstance(info.get("vcs"), str):
+            return "invalid-metadata"
+        if info["vcs"] != "git":
+            return "unverifiable" if dep.source else compare_version(status, dep)
+        revision = info.get("commit_id")
+        if not isinstance(revision, str) or not COMMIT.fullmatch(revision):
+            return "invalid-metadata"
+        status.revision = revision
+        status.provenance = "git"
+        if dep.revision:
+            status.source = git_source(url)
+            return compare_revision(status, dep, status.source)
+        return compare_version(status, dep)
+    if not isinstance(direct["archive_info"], dict):
+        return "invalid-metadata"
+    status.provenance = "archive"
+    if urlsplit(url).scheme == "file":
+        status.source = local_path(url).as_uri()
+        status.provenance = "local"
+    return (
+        "unverifiable" if dep.revision else compare_version(status, dep, status.source)
+    )
+
+
+def compare_revision(status: Status, dep: Dependency, source: str) -> str:
+    """Require both the expected repository and the exact installed Git object."""
+    if source != dep.source:
+        return "source-mismatch"
+    return (
+        "matching" if status.revision.lower() == dep.revision else "revision-mismatch"
+    )
+
+
+def compare_version(status: Status, dep: Dependency, source: str = "") -> str:
+    """Check a local source URL or a PEP 440 version constraint."""
+    if dep.source and dep.source != source:
+        return "source-mismatch"
+    if dep.version:
+        from packaging.specifiers import SpecifierSet
+        from packaging.version import Version
+
+        if not SpecifierSet(dep.version).contains(
+            Version(status.version), prereleases=True
+        ):
+            return "version-mismatch"
+    return "matching"
+
+
+def inspect(dep: Dependency) -> Status:
+    """Inspect the distribution selected by the current Python interpreter."""
+    status = Status(
+        dep.name,
+        dep.revision or dep.source or dep.version or "installed",
+        optional=dep.optional,
+    )
+    try:
+        dist = metadata.distribution(dep.name)
+    except metadata.PackageNotFoundError:
+        if dep.optional:
+            status.result = "optional-missing"
+        return status
+    try:
+        status.version = dist.version or ""
+        status.location = str(dist.locate_file(""))
+        if not status.version:
+            status.result = "invalid-metadata"
+            return status
+        raw = dist.read_text("direct_url.json")
+        if raw is None:
+            status.editable = any(
+                normalize(link.stem) == dep.name
+                for entry in sys.path
+                if entry
+                for link in Path(entry).glob("*.egg-link")
+            )
+            if status.editable and dep.source:
+                status.result = "unverifiable"
+                status.provenance = "legacy-editable"
+                return status
+            status.result = (
+                "unverifiable" if dep.source else compare_version(status, dep)
+            )
+        else:
+            info = json.loads(raw)
+            status.result = (
+                compare_source(status, dep, info)
+                if isinstance(info, dict)
+                else "invalid-metadata"
+            )
+    except (OSError, ValueError, TypeError):
+        status.result = "invalid-metadata"
+    except subprocess.SubprocessError:
+        status.result = "unverifiable"
+    return status
+
+
+def synchronize(dep: Dependency, status: Status, *, dry_run: bool) -> bool:
+    """Install only the selected distribution, then confirm its installed metadata."""
+    if (
+        status.editable
+        or status.provenance == "local"
+        or status.result == "invalid-metadata"
+    ):
+        print(
+            f"{dep.name}: repair the existing installation manually ({status.result}).",
+            file=sys.stderr,
+        )
+        return False
+    if dry_run:
+        print(f"{dep.name}: would install {status.expected}")
+        return True
+    command = [
+        sys.executable,
+        "-m",
+        "pip",
+        "install",
+        "--no-deps",
+        "--no-input",
+        "--disable-pip-version-check",
+    ]
+    if dep.source:
+        command.append("--force-reinstall")
+    if dep.source.startswith("file:"):
+        command.append("--no-build-isolation")
+    try:
+        result = subprocess.run(
+            [*command, "--", dep.target],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+    except OSError:
+        print(f"{dep.name}: could not start pip.", file=sys.stderr)
+        return False
+    if result.returncode:
+        print(
+            f"{dep.name}: pip installation failed (exit {result.returncode}).",
+            file=sys.stderr,
+        )
+        return False
+    verified = inspect(dep)
+    if verified.result != "matching":
+        print(
+            f"{dep.name}: verification after installation failed ({verified.result}).",
+            file=sys.stderr,
+        )
+        return False
+    print(f"{dep.name}: verified after installation")
+    return True
+
+
+def check(root: Path, names: tuple[str, ...] = (), *, remediation: str = "") -> bool:
+    """Report dependency failures before importing application modules."""
+    try:
+        specs = declarations(root)
+        selected = (
+            [replace(specs[normalize(name)], optional=False) for name in names]
+            if names
+            else specs.values()
+        )
+        failures = [
+            status
+            for dep in selected
+            if (status := inspect(dep)).result not in {"matching", "optional-missing"}
+        ]
+    except (ValueError, KeyError, OSError, ImportError) as error:
+        print(
+            f"Dependency configuration failed ({error}). Python: {sys.executable}",
+            file=sys.stderr,
+        )
+        return False
+    for status in failures:
+        actual = status.revision or (
+            "missing"
+            if status.result == "missing"
+            else "unknown provenance"
+            if specs[status.name].revision
+            else status.version or "unavailable"
+        )
+        print(
+            f"{status.name}: {status.result}; expected {status.expected}, installed {actual}.\n"
+            f"Python: {sys.executable} ({sys.prefix})\n"
+            f"Repair: {remediation or default_command(root)} {status.name}",
+            file=sys.stderr,
+        )
+    return not failures
+
+
+def default_command(root: Path) -> str:
+    """Construct a shell-quoted remediation command for the current interpreter."""
+    if __package__ == "forge_ci":
+        return shlex.join(
+            [
+                sys.executable,
+                "-m",
+                "forge_ci",
+                "--repo",
+                str(root),
+                "dependencies",
+                "sync",
+            ]
+        )
+    return shlex.join(
+        [
+            sys.executable,
+            str(Path(__file__).resolve()),
+            "sync",
+            "--project-root",
+            str(root),
+        ]
+    )
+
+
+def main(argv: list[str] | None = None, *, root: Path | None = None) -> int:
+    """Run dependency check, status or explicit synchronization."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "action",
+        choices=("check", "status", "sync", "installed-requirement", "protect"),
+    )
+    parser.add_argument("--project-root", type=Path)
+    parser.add_argument("names", nargs="*", metavar="DEPENDENCY")
+    parser.add_argument("--extra", action="append", default=[])
+    parser.add_argument("--json", action="store_true")
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--python", type=Path, help="Run with this Python interpreter")
+    args = parser.parse_intermixed_args(argv)
+    if args.python is not None:
+        command = [
+            str(args.python.absolute()),
+            "-I",
+            str(Path(__file__).resolve()),
+            args.action,
+            *args.names,
+        ]
+        for extra in args.extra:
+            command.extend(("--extra", extra))
+        if args.json:
+            command.append("--json")
+        if args.dry_run:
+            command.append("--dry-run")
+        try:
+            return subprocess.run(
+                command, cwd=args.project_root or root, check=False
+            ).returncode
+        except OSError:
+            parser.error("Could not start the selected Python interpreter")
+    if args.action == "sync" and args.json or args.action != "sync" and args.dry_run:
+        parser.error("Use --json with check/status and --dry-run with sync")
+    root = args.project_root or root or Path.cwd()
+    try:
+        specs = declarations(root, tuple(args.extra))
+        selected = (
+            [specs[name] for name in dict.fromkeys(map(normalize, args.names))]
+            if args.names
+            else list(specs.values())
+        )
+    except (ValueError, KeyError, OSError, ImportError) as error:
+        if args.json:
+            print(json.dumps({"python": sys.executable, "error": str(error)}))
+            return 1
+        parser.error(str(error))
+    if args.action == "check" and args.names:
+        selected = [replace(dep, optional=False) for dep in selected]
+    statuses = [(dep, inspect(dep)) for dep in selected]
+    if args.action == "protect":
+        protected = [
+            dep.name
+            for dep, status in statuses
+            if dep.project_requirement
+            and (status.editable or status.provenance == "local")
+            and (bool(dep.source) or status.result != "matching")
+        ]
+        for name in protected:
+            print(
+                f"{name}: project installation could replace a local or editable dependency. "
+                "Resolve it explicitly, then use the project's setup procedure.",
+                file=sys.stderr,
+            )
+        return int(bool(protected))
+    if args.action == "installed-requirement":
+        if not all(
+            dep.source
+            and status.result == "matching"
+            and re.fullmatch(r"[0-9][A-Za-z0-9.!+_-]*", status.version)
+            for dep, status in statuses
+        ):
+            parser.error("Resolve exact dependencies before installing their extras")
+        for dep, status in statuses:
+            name_with_extras = dep.target.partition("@")[0].strip()
+            print(f"{name_with_extras}=={status.version}")
+        return 0
+    if args.action == "sync":
+        outcomes = [
+            synchronize(dep, status, dry_run=args.dry_run)
+            for dep, status in statuses
+            if status.result != "matching"
+            and (status.result != "optional-missing" or args.names)
+        ]
+        return int(not all(outcomes))
+    failures = [
+        status
+        for _, status in statuses
+        if status.result not in {"matching", "optional-missing"}
+    ]
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "python": sys.executable,
+                    "prefix": sys.prefix,
+                    "dependencies": [asdict(status) for _, status in statuses],
+                }
+            )
+        )
+    else:
+        print(f"Python: {sys.executable} ({sys.prefix})")
+        for _, status in statuses:
+            print(
+                f"{status.name}: {status.result}; expected {status.expected}; "
+                f"installed {status.revision or status.version or 'unavailable'}; "
+                f"provenance {status.provenance} {status.source}; location {status.location or 'unavailable'}; "
+                f"editable {status.editable}"
+            )
+        if failures and args.action == "check":
+            repair = shlex.join([status.name for status in failures])
+            extras = shlex.join(
+                [value for extra in args.extra for value in ("--extra", extra)]
+            )
+            print(f"Repair: {default_command(root)} {repair} {extras}".rstrip())
+    return int(args.action == "check" and bool(failures))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

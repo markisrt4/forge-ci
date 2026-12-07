@@ -1,10 +1,14 @@
 """Regression coverage for guarded correction publication."""
 
+import shutil
 import subprocess
+import sys
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
+from forge_ci.cli import main
 from forge_ci.publish import Publication, git
 
 
@@ -66,3 +70,40 @@ def test_untracked_mutation_rejected(checkout: Path) -> None:
     (checkout / "unexpected.py").write_text("value = 3\n")
     with pytest.raises(ValueError, match="Only unstaged modifications"):
         publication.finish()
+
+
+@pytest.mark.parametrize("valid", [True, False])
+def test_native_cli_publication(checkout: Path, valid: bool) -> None:
+    """Exercise real formatting, validation and publication to a bare remote."""
+    for tool in ("cmake", "ctest", "clang-format", "clang-tidy", "c++"):
+        if shutil.which(tool) is None:
+            pytest.skip(f"{tool} unavailable")
+    (checkout / "src").mkdir()
+    result = 0 if valid else 1
+    (checkout / "src/main.cpp").write_text(f"int main(){{return {result};}}\n")
+    (checkout / ".clang-format").write_text("BasedOnStyle: LLVM\n")
+    (checkout / ".gitignore").write_text("build/\n")
+    (checkout / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.24)\n"
+        "project(fixture LANGUAGES CXX)\n"
+        "add_executable(fixture src/main.cpp)\n"
+        "enable_testing()\nadd_test(NAME fixture COMMAND fixture)\n"
+    )
+    (checkout / "forge-ci.toml").write_text(
+        'schema_version = 1\nlanguage = "cpp"\n[native]\nsource_roots = ["src"]\n'
+    )
+    git(checkout, "add", ".")
+    git(checkout, "commit", "-m", "native fixture")
+    git(checkout, "push")
+    before = git(checkout, "rev-parse", "HEAD")
+    with patch.object(
+        sys, "argv", ["forge-ci", "--repo", str(checkout), "fix", "--push"]
+    ):
+        assert main() == int(not valid)
+    after = git(checkout, "rev-parse", "HEAD")
+    assert (after != before) is valid
+    assert after == git(checkout, "rev-parse", "@{upstream}")
+    if valid:
+        assert git(checkout, "show", "HEAD:src/main.cpp") == (
+            b"int main() { return 0; }\n"
+        )

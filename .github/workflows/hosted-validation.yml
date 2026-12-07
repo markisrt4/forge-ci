@@ -68,6 +68,7 @@ jobs:
           status=0
           forge-ci --repo consumer setup-tools &&
             forge-ci --repo consumer setup &&
+            forge-ci --repo consumer dependencies check &&
             python -m pip check &&
             forge-ci --repo consumer validate || status=$?
           echo "::$token::"
