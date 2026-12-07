@@ -57,3 +57,51 @@ def test_static_execution(tmp_path: Path, lines: int, exception: bool) -> None:
     for commands in (local, hosted):
         assert subprocess.run(commands[0], cwd=root, check=False).returncode == 1
         assert subprocess.run(commands[1], cwd=root, check=False).returncode == 0
+
+
+@pytest.mark.parametrize("docs", ["docstrings", "interfaces"])
+def test_documentation_execution(tmp_path: Path, docs: str) -> None:
+    """Require actual documentation diagnostics and accept repaired contracts."""
+    root = tmp_path / "consumer"
+    source = root / "src"
+    source.mkdir(parents=True)
+    registry = tmp_path / "repositories.toml"
+    registry.write_text(
+        "schema_version = 1\n[repositories.example.static]\n"
+        f'root = "src"\ndocs = "{docs}"\nsize_exceptions = false\n',
+        encoding="utf-8",
+    )
+    if docs == "docstrings":
+        target = source / "example.py"
+        invalid = '"""! @brief Example module."""\ndef value(x: int) -> int:\n    return x\n'
+        valid = (
+            '"""! @brief Example module."""\n'
+            "def value(x: int) -> int:\n"
+            '    """! @brief Return the input.\n'
+            "    @param x Input value.\n"
+            '    @return Input value."""\n'
+            "    return x\n"
+        )
+        local = validator("forge_ci_engine.check_docstrings", "--root", str(source))
+    else:
+        target = source / "example_if.py"
+        invalid = "class Example:\n    def value(self, x: int) -> int:\n        return x\n"
+        valid = (
+            "class Example:\n"
+            "    def value(self, x: int) -> int:\n"
+            '        """Return the input.\n'
+            "        @param x Input value.\n"
+            '        @return Input value."""\n'
+            "        return x\n"
+        )
+        local = validator("forge_ci.interface_docs", "--root", str(root))
+    hosted = plan(ENGINE, registry, "example", root)[0]
+    for content, expected in ((invalid, 1), (valid, 0)):
+        target.write_text(content, encoding="utf-8")
+        for command in (local, hosted):
+            result = subprocess.run(
+                command, cwd=root, check=False, capture_output=True, text=True
+            )
+            assert result.returncode == expected, result.stdout + result.stderr
+            if expected:
+                assert "missing docstring" in result.stdout + result.stderr
