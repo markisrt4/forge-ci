@@ -84,6 +84,7 @@ jobs:
         run: |
           set -euo pipefail
           test -z "$(git diff HEAD)"
+          forge-ci dependencies check
           ruff check --fix --no-unsafe-fixes forge_ci tests scripts forge_ci_engine development infrastructure webhook
           ruff format forge_ci tests scripts forge_ci_engine development infrastructure webhook
           ruff check forge_ci tests scripts forge_ci_engine development infrastructure webhook
