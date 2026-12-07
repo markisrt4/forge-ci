@@ -18,7 +18,9 @@ def enroll(
         raise ValueError("Invalid branch")
     if ".." in branch or "//" in branch or branch.endswith(("/", ".")):
         raise ValueError("Invalid branch")
-    if any(part.startswith(".") or part.endswith(".lock") for part in branch.split("/")):
+    if any(
+        part.startswith(".") or part.endswith(".lock") for part in branch.split("/")
+    ):
         raise ValueError("Invalid branch")
     if not re.fullmatch(
         r"[A-Za-z0-9_][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_][A-Za-z0-9_.-]*)*",
@@ -48,7 +50,7 @@ def enroll(
         f"\n[repositories.{json.dumps(name)}]\n"
         'adapter = "python"\nenabled = false\nagent_dispatch = false\n'
         f'release = {{ branch = {json.dumps(branch)}, pins = "installer" }}\n'
-        f'static = {{ root = {json.dumps(module_root)}, docs = {json.dumps(docs)}, '
+        f"static = {{ root = {json.dumps(module_root)}, docs = {json.dumps(docs)}, "
         "size_exceptions = false }\n"
     )
     candidate = original.rstrip() + "\n" + addition

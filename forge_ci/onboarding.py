@@ -30,7 +30,9 @@ def discover(root: Path, owner: str) -> list[dict[str, Any]]:
     )
     if not isinstance(result, list):
         raise TypeError("Invalid repository discovery response")
-    return [entry for entry in result if not entry["isArchived"] and not entry["isFork"]]
+    return [
+        entry for entry in result if not entry["isArchived"] and not entry["isFork"]
+    ]
 
 
 def inspect(root: Path, repository: str) -> dict[str, Any]:
@@ -49,7 +51,13 @@ def inspect(root: Path, repository: str) -> dict[str, Any]:
     python = "pyproject.toml" in names
     native = "CMakeLists.txt" in names
     language = (
-        "mixed" if python and native else "python" if python else "cpp" if native else "unknown"
+        "mixed"
+        if python and native
+        else "python"
+        if python
+        else "cpp"
+        if native
+        else "unknown"
     )
     return {
         "repository": repository,
@@ -77,13 +85,21 @@ def main(arguments: list[str], *, root: Path) -> int:
     repositories = sub.add_parser("repositories")
     repositories.add_argument("operation", choices=("discover", "list"))
     repositories.add_argument("--owner")
-    repositories.add_argument("--registry", type=Path, default=root / "repositories.toml")
+    repositories.add_argument(
+        "--registry", type=Path, default=root / "repositories.toml"
+    )
     onboard = sub.add_parser("onboard")
     onboard.add_argument("repository")
     modes = onboard.add_mutually_exclusive_group(required=True)
     modes.add_argument("--dry-run", action="store_true")
-    modes.add_argument("--preflight", action="store_true", help="Post a separate credential probe status")
-    modes.add_argument("--apply", action="store_true", help="Prepare a local registry proposal")
+    modes.add_argument(
+        "--preflight",
+        action="store_true",
+        help="Post a separate credential probe status",
+    )
+    modes.add_argument(
+        "--apply", action="store_true", help="Prepare a local registry proposal"
+    )
     onboard.add_argument("--distribution")
     onboard.add_argument("--version")
     onboard.add_argument("--module-root")
@@ -95,8 +111,12 @@ def main(arguments: list[str], *, root: Path) -> int:
             if args.distribution or args.version:
                 from forge_ci.onboarding_templates import consumer_files
 
-                if not all((args.distribution, args.version, args.module_root, args.docs)):
-                    raise ValueError("Templates require distribution, version, module root and docs")
+                if not all(
+                    (args.distribution, args.version, args.module_root, args.docs)
+                ):
+                    raise ValueError(
+                        "Templates require distribution, version, module root and docs"
+                    )
                 result["proposed_files"] = consumer_files(
                     args.module_root, args.docs, args.distribution, args.version
                 )
@@ -106,16 +126,28 @@ def main(arguments: list[str], *, root: Path) -> int:
                 from forge_ci.onboarding_enrollment import enroll
                 from forge_ci.onboarding_preflight import preflight
 
-                if repository(root).split("/")[0].lower() != args.repository.split("/")[0].lower():
+                if (
+                    repository(root).split("/")[0].lower()
+                    != args.repository.split("/")[0].lower()
+                ):
                     raise ValueError("Consumer must belong to the registry owner")
-                if result["language"] != "python" or not args.module_root or not args.docs:
-                    raise ValueError("Python enrollment requires --module-root and --docs")
+                if (
+                    result["language"] != "python"
+                    or not args.module_root
+                    or not args.docs
+                ):
+                    raise ValueError(
+                        "Python enrollment requires --module-root and --docs"
+                    )
                 checks = preflight(root, args.repository, result["revision"])
                 if not all(checks.values()):
                     raise ValueError(f"Credential preflight failed: {checks}")
                 result["proposal_created"] = enroll(
-                    root / "repositories.toml", args.repository, result["branch"],
-                    args.module_root, args.docs,
+                    root / "repositories.toml",
+                    args.repository,
+                    result["branch"],
+                    args.module_root,
+                    args.docs,
                 )
                 result["proposal"] = "repositories.toml.onboarding"
             if args.preflight:
@@ -134,6 +166,12 @@ def main(arguments: list[str], *, root: Path) -> int:
             with args.registry.open("rb") as stream:
                 result = tomllib.load(stream)["repositories"]
         print(json.dumps(result, indent=2, sort_keys=True))
-    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        subprocess.SubprocessError,
+    ) as exc:
         parser.error(str(exc))
     return 0

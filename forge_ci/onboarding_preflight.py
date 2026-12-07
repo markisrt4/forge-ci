@@ -24,20 +24,34 @@ def preflight(root: Path, repository: str, revision: str) -> dict[str, bool]:
         "repository_read": ["gh", "api", f"repos/{repository}"],
         "ssh_read": ["git", "ls-remote", f"git@github.com:{repository}.git", "HEAD"],
         "status_write": [
-            "gh", "api", "--method", "POST",
+            "gh",
+            "api",
+            "--method",
+            "POST",
             f"repos/{repository}/statuses/{revision}",
-            "-f", "state=success",
-            "-f", "context=Forge CI / credential preflight",
-            "-f", "description=Credential probe only; not validation",
+            "-f",
+            "state=success",
+            "-f",
+            "context=Forge CI / credential preflight",
+            "-f",
+            "description=Credential probe only; not validation",
         ],
     }
     results: dict[str, bool] = {}
     for name, command in commands.items():
         try:
-            results[name] = subprocess.run(
-                command, cwd=root, env=environment, check=False,
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30,
-            ).returncode == 0
+            results[name] = (
+                subprocess.run(
+                    command,
+                    cwd=root,
+                    env=environment,
+                    check=False,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=30,
+                ).returncode
+                == 0
+            )
         except (OSError, subprocess.TimeoutExpired):
             results[name] = False
     return results

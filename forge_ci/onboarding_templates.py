@@ -10,7 +10,9 @@ def consumer_files(
     module_root: str, docs: str, distribution: str, version: str
 ) -> dict[str, str]:
     """Render configuration and a checksum-verifying pinned installer."""
-    if not valid_repository(distribution) or not re.fullmatch(r"\d+\.\d+\.\d+", version):
+    if not valid_repository(distribution) or not re.fullmatch(
+        r"\d+\.\d+\.\d+", version
+    ):
         raise ValueError("Invalid distribution repository or release version")
     if not re.fullmatch(
         r"[A-Za-z0-9_][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_][A-Za-z0-9_.-]*)*",
@@ -24,7 +26,7 @@ def consumer_files(
         'schema_version = 1\npolicy_version = 1\nlanguage = "python"\n'
         'profile = "library"\n'
         f"{doc_root}\n[documentation]\n{interface}"
-        'markdown_links = true\nmermaid_legends = true\n'
+        "markdown_links = true\nmermaid_legends = true\n"
         'mermaid_legend_class = "forge-diagram-legend"\n'
         f"\n[quality]\nmodule_root = {root}\nmax_module_lines = 500\n"
         'stages = ["check", "types", "docs", "size", "test", "build"]\n'
@@ -42,7 +44,7 @@ def consumer_files(
         '    curl --fail --silent --show-error --location "$base/$asset" '
         '--output "$artifact_dir/$asset"\n'
         "done\n"
-        '(cd "$artifact_dir"; grep -E \'^[0-9a-f]{64}  bootstrap_quality[.]sh$\' '
+        "(cd \"$artifact_dir\"; grep -E '^[0-9a-f]{64}  bootstrap_quality[.]sh$' "
         "SHA256SUMS | sha256sum -c -)\n"
         'bash "$artifact_dir/bootstrap_quality.sh" "$version" "$PWD"\n'
     )
