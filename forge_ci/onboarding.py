@@ -125,6 +125,13 @@ def main(arguments: list[str], *, root: Path) -> int:
             if args.checkout and not args.apply:
                 raise ValueError("--checkout requires --apply")
             if args.apply:
+                if args.checkout:
+                    from forge_ci.onboarding_release import verify_release
+
+                    if not args.distribution or not args.version:
+                        raise ValueError("--checkout requires distribution and version")
+                    verify_release(args.distribution, args.version)
+                    result["release_verified"] = True
                 from forge_ci.github_tools import repository
                 from forge_ci.onboarding_enrollment import enroll
                 from forge_ci.onboarding_preflight import preflight
