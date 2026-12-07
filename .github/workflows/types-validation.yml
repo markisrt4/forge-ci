@@ -18,8 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       repository:
-        type: choice
-        options: [libSDRForge, libMusicForge, libNetworkForge, libWeatherForge, OpenRoadCode]
+        type: string
         required: true
       branch:
         type: string
@@ -64,10 +63,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          case "$TARGET_REPO/$TARGET_BRANCH" in
-            libSDRForge/*|libMusicForge/*|libNetworkForge/*|libWeatherForge/*|OpenRoadCode/*) ;;
-            *) exit 1 ;;
-          esac
+          python3 -I -B -c 'import sys; from pathlib import Path; sys.path.insert(0, str(Path.cwd())); from forge_ci.registry import permits_validation; sys.exit(not permits_validation(Path("repositories.toml"), sys.argv[1]))' "$TARGET_REPO"
           git check-ref-format "refs/heads/$TARGET_BRANCH"
           [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
           git init source
