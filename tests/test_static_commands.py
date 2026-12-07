@@ -29,6 +29,8 @@ def test_hosted_plan(tmp_path: Path) -> None:
     )
     engine = tmp_path / "engine"
     root = tmp_path / "source"
+    (root / "src").mkdir(parents=True)
+    (root / "forge-ci-exceptions.toml").touch()
     commands = plan(engine, registry, "example", root)
     assert commands[1] == markdown(root, engine=engine)
     assert commands[2] == mermaid(root, "forge-diagram-legend", engine=engine)
