@@ -1,10 +1,14 @@
 """Regression coverage for guarded correction publication."""
 
+import shutil
 import subprocess
+import sys
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
+from forge_ci.cli import main
 from forge_ci.publish import Publication, git
 
 
@@ -66,3 +70,65 @@ def test_untracked_mutation_rejected(checkout: Path) -> None:
     (checkout / "unexpected.py").write_text("value = 3\n")
     with pytest.raises(ValueError, match="Only unstaged modifications"):
         publication.finish()
+
+
+@pytest.mark.parametrize(
+    "language,failure",
+    [
+        ("cpp", "none"),
+        ("cpp", "native"),
+        ("mixed", "none"),
+        ("mixed", "native"),
+        ("mixed", "python"),
+    ],
+)
+def test_native_cli_publication(checkout: Path, language: str, failure: str) -> None:
+    """Exercise real formatting, validation and publication to a bare remote."""
+    for tool in ("cmake", "ctest", "clang-format", "clang-tidy", "c++"):
+        if shutil.which(tool) is None:
+            pytest.skip(f"{tool} unavailable")
+    (checkout / "src").mkdir()
+    valid = failure == "none"
+    result = int(failure == "native")
+    (checkout / "src/main.cpp").write_text(f"int main(){{return {result};}}\n")
+    (checkout / ".clang-format").write_text("BasedOnStyle: LLVM\n")
+    (checkout / ".gitignore").write_text("build/\n")
+    (checkout / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.24)\n"
+        "project(fixture LANGUAGES CXX)\n"
+        "add_executable(fixture src/main.cpp)\n"
+        "enable_testing()\nadd_test(NAME fixture COMMAND fixture)\n"
+    )
+    config = f'schema_version = 1\nlanguage = "{language}"\n'
+    if language == "mixed":
+        config += '[quality]\nstages = ["check", "test"]\n'
+        (checkout / "pyproject.toml").write_text(
+            '[project]\nname = "fixture"\nversion = "0.1.0"\n'
+        )
+        (checkout / "source.py").write_text("value=1\n")
+        expected = 2 if failure == "python" else 1
+        (checkout / "test_fixture.py").write_text(
+            f"from source import value\n\n\ndef test_fixture():\n    assert value == {expected}\n"
+        )
+        (checkout / ".gitignore").write_text(
+            "build/\n__pycache__/\n.pytest_cache/\n.ruff_cache/\n.venv-quality/\n"
+        )
+    config += '[native]\nsource_roots = ["src"]\n'
+    (checkout / "forge-ci.toml").write_text(config)
+    git(checkout, "add", ".")
+    git(checkout, "commit", "-m", "native fixture")
+    git(checkout, "push")
+    before = git(checkout, "rev-parse", "HEAD")
+    with patch.object(
+        sys, "argv", ["forge-ci", "--repo", str(checkout), "fix", "--push"]
+    ):
+        assert main() == int(not valid)
+    after = git(checkout, "rev-parse", "HEAD")
+    assert (after != before) is valid
+    assert after == git(checkout, "rev-parse", "@{upstream}")
+    if valid:
+        if language == "mixed":
+            assert git(checkout, "show", "HEAD:source.py") == b"value = 1\n"
+        assert git(checkout, "show", "HEAD:src/main.cpp") == (
+            b"int main() { return 0; }\n"
+        )

@@ -12,7 +12,13 @@ from pathlib import Path
 def fingerprint(root: Path) -> str:
     """Hash installed distributions and repository configuration."""
     packages = sorted(
-        (dist.metadata["Name"].lower(), dist.version)
+        (
+            dist.metadata["Name"].lower(),
+            dist.version,
+            hashlib.sha256(
+                (dist.read_text("direct_url.json") or "").encode()
+            ).hexdigest(),
+        )
         for dist in metadata.distributions()
         if dist.metadata["Name"]
     )

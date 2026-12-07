@@ -21,8 +21,14 @@ def is_termux() -> bool:
 def platform_tool(name: str) -> str | None:
     """Prefer the selected environment for tools also supplied by the platform."""
     directory = Path(sys.executable).parent
-    tool = shutil.which(name, path=str(directory)) or shutil.which(name)
-    return os.path.abspath(tool) if tool is not None else None
+    candidates: tuple[str, ...] = (name,)
+    if name in {"clang", "clang++", "clang-format", "clang-tidy"}:
+        candidates = (f"{name}-18", name)
+    for candidate in candidates:
+        tool = shutil.which(candidate, path=str(directory)) or shutil.which(candidate)
+        if tool is not None:
+            return os.path.abspath(tool)
+    return None
 
 
 def ruff_executable() -> str:

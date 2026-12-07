@@ -30,17 +30,43 @@ def verify_checksums(directory: Path, version: str) -> None:
 
 def verify_release(distribution: str, version: str) -> None:
     """Download public release assets and verify integrity before provisioning."""
-    if not valid_repository(distribution) or not re.fullmatch(r"\d+\.\d+\.\d+", version):
+    if not valid_repository(distribution) or not re.fullmatch(
+        r"\d+\.\d+\.\d+", version
+    ):
         raise ValueError("Invalid release identity")
     with tempfile.TemporaryDirectory(prefix="forge-release-") as work:
         directory = Path(work)
-        for name in ("SHA256SUMS", "bootstrap_quality.sh", f"forge_ci-{version}-py3-none-any.whl"):
-            url = f"https://github.com/{distribution}/releases/download/v{version}/{name}"
+        for name in (
+            "SHA256SUMS",
+            "bootstrap_quality.sh",
+            f"forge_ci-{version}-py3-none-any.whl",
+        ):
+            url = (
+                f"https://github.com/{distribution}/releases/download/v{version}/{name}"
+            )
             subprocess.run(
-                ["curl", "--disable", "--fail", "--silent", "--show-error",
-                 "--location", "--proto", "=https", "--proto-redir", "=https",
-                 "--connect-timeout", "15", "--max-time", "120",
-                 "--max-filesize", "104857600", "--output", str(directory / name), url],
-                check=True, timeout=130,
+                [
+                    "curl",
+                    "--disable",
+                    "--fail",
+                    "--silent",
+                    "--show-error",
+                    "--location",
+                    "--proto",
+                    "=https",
+                    "--proto-redir",
+                    "=https",
+                    "--connect-timeout",
+                    "15",
+                    "--max-time",
+                    "120",
+                    "--max-filesize",
+                    "104857600",
+                    "--output",
+                    str(directory / name),
+                    url,
+                ],
+                check=True,
+                timeout=130,
             )
         verify_checksums(directory, version)

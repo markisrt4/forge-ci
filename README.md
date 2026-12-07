@@ -2,6 +2,8 @@
 Centralized quality automation for M.R. TechForge repositories
 See [Operate a centralized Forge CI repository](docs/centralized-ci.md) for local and hosted onboarding and optional VPS deployment.
 
+See [Verify Python dependency revisions](docs/dependency-revisions.md) for declaration, installer, and runtime integration.
+
 
 ## Python consumer configuration
 
@@ -63,7 +65,7 @@ credential can request full read-only validation of its exact commit. The VPS
 endpoint returns a GitHub run receipt without waiting and reuses the receipt for
 the same repository and SHA. Retrieve results later with
 `forge-ci report --run RUN_ID --concise` or the GitHub connector.
-See the [agent dispatch setup](deployment/agent-dispatch.md).
+See the [agent dispatch setup](infrastructure/deployment/agent-dispatch.md).
 
 ## Central validation and rollout
 

@@ -151,7 +151,11 @@ def quality_extras(path: Path, repository: str) -> str:
 def quality_setup(path: Path, repository: str) -> str:
     """Return an approved legacy setup path or standard provisioning."""
     setup = repository_entry(path, repository).get("quality_setup", "standard")
-    if setup not in ("standard", "ci/setup_quality_env.sh", "scripts/setup_quality_env.sh"):
+    if setup not in (
+        "standard",
+        "ci/setup_quality_env.sh",
+        "scripts/setup_quality_env.sh",
+    ):
         raise ValueError("Invalid quality setup")
     return str(setup)
 

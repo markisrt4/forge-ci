@@ -38,7 +38,11 @@ from forge_ci.test_discovery import discover
 from forge_ci.types_fix import fix_types
 
 
-def main(*, _config: dict[str, Any] | None = None) -> int:
+def main(
+    *,
+    _config: dict[str, Any] | None = None,
+    _publication: Publication | None = None,
+) -> int:
     """Execute a configured repository's quality gates."""
     arguments = sys.argv[1:]
     action_index = 2 if arguments[:1] == ["--repo"] else 0
@@ -47,6 +51,11 @@ def main(*, _config: dict[str, Any] | None = None) -> int:
 
         root = Path(arguments[1]).resolve() if action_index else Path.cwd()
         return onboarding_main(arguments[action_index:], root=root)
+    if arguments[action_index : action_index + 1] == ["dependencies"]:
+        from forge_ci.revisions import main as revisions_main
+
+        root = Path(arguments[1]).resolve() if action_index else Path.cwd()
+        return revisions_main(arguments[action_index + 1 :], root=root)
     if arguments[action_index : action_index + 1] == ["report"]:
         from forge_ci.run_report import main as report_main
 
@@ -200,7 +209,12 @@ def main(*, _config: dict[str, Any] | None = None) -> int:
                 with config_path.open("rb") as stream:
                     config = tomllib.load(stream)
         if args.push and config.get("language") in ("c", "cpp", "mixed"):
-            parser.error("Native correction publication is not implemented yet")
+            try:
+                return publish_native_corrections(
+                    root, config, include_existing=args.include_existing
+                )
+            except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+                parser.error(str(exc))
         if config.get("language") == "mixed":
             if (
                 type(config.get("schema_version")) is not int
@@ -641,6 +655,7 @@ def main(*, _config: dict[str, Any] | None = None) -> int:
         and (not application or "build" in stages)
     ):
         verify_command.append("--require-build")
+    revision_command = [sys.executable, "-I", "-m", "forge_ci.revisions"]
     if args.action == "doctor":
         plan = [verify_command, [sys.executable, "-I", "-m", "forge_ci.dependencies"]]
         plan.append([sys.executable, "-I", "-m", "forge_ci.environment_health"])
@@ -690,8 +705,14 @@ def main(*, _config: dict[str, Any] | None = None) -> int:
             install.append("--no-deps")
         if constraint_path is not None:
             install.extend(["-c", str(constraint_path)])
+        selected_extras = [
+            value for extra in args.extra for value in ("--extra", extra)
+        ]
         plan = [
+            [*revision_command, "protect", *selected_extras],
             [*install, "-e", target],
+            [*revision_command, "sync", *selected_extras],
+            [*revision_command, "check", *selected_extras],
             [sys.executable, "-I", "-m", "forge_ci.dependencies"],
         ]
         if strict:
@@ -811,11 +832,13 @@ def main(*, _config: dict[str, Any] | None = None) -> int:
             [sys.executable, "-I", "-m", "forge_ci.dependencies"],
             [sys.executable, "-I", "-m", "forge_ci.environment_health"],
         ]
+    if args.action in {"validate", "fix", "check", "types", "test", "build", "doctor"}:
+        plan.insert(0, [*revision_command, "check"])
     if args.action == "setup-tools" or (strict and args.action == "setup"):
         plan.append(
             [sys.executable, "-I", "-m", "forge_ci.environment_health", "--record"]
         )
-    publication = None
+    publication = _publication
     if args.push:
         try:
             publication = Publication(root, include_existing=args.include_existing)
@@ -961,7 +984,7 @@ def main(*, _config: dict[str, Any] | None = None) -> int:
                 status = 1
                 results.append((name, "FAIL", time.monotonic() - started, 127))
                 blocked = args.fail_fast or prerequisite(command, args.action)
-        if publication is not None and not status:
+        if publication is not None and not status and _publication is None:
             try:
                 status = publication.finish()
             except (OSError, ValueError, subprocess.CalledProcessError) as exc:
@@ -985,3 +1008,41 @@ def main(*, _config: dict[str, Any] | None = None) -> int:
                     file=sys.stderr,
                 )
     return status
+
+
+def publish_native_corrections(
+    root: Path, config: dict[str, Any], *, include_existing: bool
+) -> int:
+    """Publish one correction snapshot only after all language gates pass."""
+    publication = Publication(root, include_existing=include_existing)
+    native_config = {
+        "schema_version": config.get("schema_version"),
+        "language": "cpp" if config["language"] == "mixed" else config["language"],
+        "native": config.get("native"),
+    }
+    if config["language"] != "mixed":
+        native_config = config
+    original_argv = sys.argv
+    try:
+        sys.argv = ["forge-ci", "--repo", str(root), "format"]
+        status = main(_config=native_config)
+        if status:
+            return status
+        if config["language"] == "mixed":
+            python_config = {
+                key: value for key, value in config.items() if key != "native"
+            }
+            python_config["language"] = "python"
+            sys.argv = ["forge-ci", "--repo", str(root), "fix"]
+            status = main(_config=python_config, _publication=publication)
+            if status:
+                return status
+        else:
+            publication.capture()
+        sys.argv = ["forge-ci", "--repo", str(root), "validate"]
+        status = main(_config=native_config)
+        if status:
+            return status
+        return publication.finish()
+    finally:
+        sys.argv = original_argv

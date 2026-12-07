@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import pytest
 
-from forge_ci.cli import main
+from forge_ci.cli import main, publish_native_corrections
 
 
 @pytest.mark.parametrize("python_status,native_status", [(0, 0), (1, 0), (0, 1)])
@@ -93,3 +93,32 @@ def test_real_cli_validation(tmp_path: Path, language: str) -> None:
         command, check=False, capture_output=True, text=True, timeout=180
     )
     assert result.returncode != 0, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("language", ["c", "cpp", "mixed"])
+@pytest.mark.parametrize("failure", ["none", "format", "validate"])
+def test_native_publication(tmp_path: Path, language: str, failure: str) -> None:
+    config = {
+        "schema_version": 1,
+        "language": language,
+        "native": {"source_roots": ["src"]},
+    }
+    original = sys.argv
+
+    def dispatch(**kwargs: object) -> int:
+        action = sys.argv[-1]
+        if action == "fix":
+            publication.capture()
+        return int(action == failure)
+
+    with (
+        patch("forge_ci.cli.Publication") as factory,
+        patch("forge_ci.cli.main", side_effect=dispatch),
+    ):
+        publication = factory.return_value
+        publication.finish.return_value = 0
+        result = publish_native_corrections(tmp_path, config, include_existing=False)
+        assert result == int(failure != "none")
+        assert sys.argv is original
+        assert publication.finish.call_count == int(failure == "none")
+        assert publication.capture.call_count == int(failure != "format")

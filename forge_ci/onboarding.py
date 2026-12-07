@@ -100,7 +100,9 @@ def main(arguments: list[str], *, root: Path) -> int:
     modes.add_argument(
         "--apply", action="store_true", help="Prepare a local registry proposal"
     )
-    onboard.add_argument("--checkout", type=Path, help="Apply templates to a local consumer checkout")
+    onboard.add_argument(
+        "--checkout", type=Path, help="Apply templates to a local consumer checkout"
+    )
     onboard.add_argument("--distribution")
     onboard.add_argument("--version")
     onboard.add_argument("--module-root")
@@ -166,7 +168,10 @@ def main(arguments: list[str], *, root: Path) -> int:
                     if "proposed_files" not in result:
                         raise ValueError("--checkout requires distribution and version")
                     result["created_files"] = apply_files(
-                        args.checkout, args.repository, result["revision"], result["proposed_files"]
+                        args.checkout,
+                        args.repository,
+                        result["revision"],
+                        result["proposed_files"],
                     )
             if args.preflight:
                 from forge_ci.onboarding_preflight import preflight
