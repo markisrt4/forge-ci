@@ -72,14 +72,24 @@ def test_untracked_mutation_rejected(checkout: Path) -> None:
         publication.finish()
 
 
-@pytest.mark.parametrize("valid", [True, False])
-def test_native_cli_publication(checkout: Path, valid: bool) -> None:
+@pytest.mark.parametrize(
+    "language,failure",
+    [
+        ("cpp", "none"),
+        ("cpp", "native"),
+        ("mixed", "none"),
+        ("mixed", "native"),
+        ("mixed", "python"),
+    ],
+)
+def test_native_cli_publication(checkout: Path, language: str, failure: str) -> None:
     """Exercise real formatting, validation and publication to a bare remote."""
     for tool in ("cmake", "ctest", "clang-format", "clang-tidy", "c++"):
         if shutil.which(tool) is None:
             pytest.skip(f"{tool} unavailable")
     (checkout / "src").mkdir()
-    result = 0 if valid else 1
+    valid = failure == "none"
+    result = int(failure == "native")
     (checkout / "src/main.cpp").write_text(f"int main(){{return {result};}}\n")
     (checkout / ".clang-format").write_text("BasedOnStyle: LLVM\n")
     (checkout / ".gitignore").write_text("build/\n")
@@ -89,9 +99,22 @@ def test_native_cli_publication(checkout: Path, valid: bool) -> None:
         "add_executable(fixture src/main.cpp)\n"
         "enable_testing()\nadd_test(NAME fixture COMMAND fixture)\n"
     )
-    (checkout / "forge-ci.toml").write_text(
-        'schema_version = 1\nlanguage = "cpp"\n[native]\nsource_roots = ["src"]\n'
-    )
+    config = f'schema_version = 1\nlanguage = "{language}"\n'
+    if language == "mixed":
+        config += '[quality]\nstages = ["check", "test"]\n'
+        (checkout / "pyproject.toml").write_text(
+            '[project]\nname = "fixture"\nversion = "0.1.0"\n'
+        )
+        (checkout / "source.py").write_text("value=1\n")
+        expected = 2 if failure == "python" else 1
+        (checkout / "test_fixture.py").write_text(
+            f"def test_fixture():\n    assert 1 == {expected}\n"
+        )
+        (checkout / ".gitignore").write_text(
+            "build/\n__pycache__/\n.pytest_cache/\n.ruff_cache/\n.venv-quality/\n"
+        )
+    config += '[native]\nsource_roots = ["src"]\n'
+    (checkout / "forge-ci.toml").write_text(config)
     git(checkout, "add", ".")
     git(checkout, "commit", "-m", "native fixture")
     git(checkout, "push")
@@ -104,6 +127,8 @@ def test_native_cli_publication(checkout: Path, valid: bool) -> None:
     assert (after != before) is valid
     assert after == git(checkout, "rev-parse", "@{upstream}")
     if valid:
+        if language == "mixed":
+            assert git(checkout, "show", "HEAD:source.py") == b"value = 1\n"
         assert git(checkout, "show", "HEAD:src/main.cpp") == (
             b"int main() { return 0; }\n"
         )
