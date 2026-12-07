@@ -50,7 +50,9 @@ def inspect(root: Path, repository: str) -> dict[str, Any]:
     names = {entry["name"] for entry in files}
     python = "pyproject.toml" in names
     tree = json.loads(
-        capture(root, "gh", "api", f"repos/{repository}/git/trees/{revision}?recursive=1")
+        capture(
+            root, "gh", "api", f"repos/{repository}/git/trees/{revision}?recursive=1"
+        )
     )
     if tree.get("truncated"):
         raise ValueError("Repository tree truncated; inspect language manually")

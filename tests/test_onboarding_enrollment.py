@@ -39,6 +39,8 @@ def test_native_enrollment(tmp_path: Path) -> None:
     assert enroll(
         registry, "example/native", "main", "src", "interfaces", language="cpp"
     )
-    entry = repository_entry(registry.with_name("repositories.toml.onboarding"), "native")
+    entry = repository_entry(
+        registry.with_name("repositories.toml.onboarding"), "native"
+    )
     assert entry["adapter"] == "native"
     assert entry["enabled"] is False
