@@ -196,7 +196,9 @@ def main(
         return fix_types(root, forwarded, push=args.push, android=android)
     if args.include_existing and not args.push:
         parser.error("--include-existing requires fix --push")
-    if args.push and (args.action != "fix" or forwarded or args.extra or args.static_only):
+    if args.push and (
+        args.action != "fix" or forwarded or args.extra or args.static_only
+    ):
         parser.error("--push requires fix without extra or forwarded arguments")
 
     if args.action == "sync-tools":
@@ -835,10 +837,17 @@ def main(
         for command in plan:
             lint_plan.append(command)
             if command[:2] == ["ruff", "check"] and "--fix" not in command:
-                lint_plan.append([
-                    "ruff", "check", "--isolated", "--no-fix",
-                    "--select", MANDATORY_RUFF_RULES, ".",
-                ])
+                lint_plan.append(
+                    [
+                        "ruff",
+                        "check",
+                        "--isolated",
+                        "--no-fix",
+                        "--select",
+                        MANDATORY_RUFF_RULES,
+                        ".",
+                    ]
+                )
         plan = lint_plan
     for command in plan:
         if command[:3] == [sys.executable, "-m", "pytest"]:

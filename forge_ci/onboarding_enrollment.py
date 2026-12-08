@@ -75,8 +75,8 @@ def enroll(
         f'release = {{ branch = {json.dumps(branch)}, pins = "installer" }}\n'
         f"static = {{ root = {json.dumps(module_root)}, docs = {json.dumps(docs)}, "
         "size_exceptions = false }\n"
-        'documentation = { doxygen_docstrings = true, interface_contracts = true, '
-        'markdown_links = true, mermaid_legends = true, '
+        "documentation = { doxygen_docstrings = true, interface_contracts = true, "
+        "markdown_links = true, mermaid_legends = true, "
         'mermaid_legend_class = "forge-diagram-legend" }\n'
     )
     if quality_extras is not None:

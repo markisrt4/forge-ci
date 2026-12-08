@@ -33,9 +33,7 @@ def verify_static_policy(
     legacy_root = config.get("doxygen_root")
     if legacy_root is not None and legacy_root != module_root:
         raise ValueError("Static policy mismatch: doxygen_root")
-    actual_doxygen = documentation.get(
-        "doxygen_docstrings", legacy_root is not None
-    )
+    actual_doxygen = documentation.get("doxygen_docstrings", legacy_root is not None)
     actual_interfaces = documentation.get("interface_contracts", False)
     if type(actual_doxygen) is not bool or actual_doxygen is not expected_doxygen:
         raise ValueError("Static policy mismatch: doxygen_docstrings")

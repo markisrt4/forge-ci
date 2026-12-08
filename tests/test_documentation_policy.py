@@ -24,8 +24,7 @@ def _registry(tmp_path: Path, *, combined: bool) -> Path:
     registry.write_text(
         "schema_version = 1\n[repositories.example]\n"
         'static = { root = "src", docs = "interfaces", '
-        'size_exceptions = false }\n'
-        + policy,
+        "size_exceptions = false }\n" + policy,
         encoding="utf-8",
     )
     return registry
@@ -35,7 +34,11 @@ def test_legacy_registry_mode_remains_compatible(tmp_path: Path) -> None:
     """Legacy interface-only policies still resolve correctly."""
     registry = _registry(tmp_path, combined=False)
     assert documentation_profile(registry, "example") == (
-        False, True, True, True, "forge-diagram-legend"
+        False,
+        True,
+        True,
+        True,
+        "forge-diagram-legend",
     )
 
 
@@ -108,9 +111,7 @@ def test_assessment_reports_both_documentation_gates(tmp_path: Path) -> None:
     )
     report = assess(tmp_path)
     assert report["documentation"] == "both"
-    assert {"doxygen_docstrings", "interface_contracts"} <= set(
-        report["requirements"]
-    )
+    assert {"doxygen_docstrings", "interface_contracts"} <= set(report["requirements"])
     rules = {item["rule"] for item in report["findings"]}
     assert {"doxygen_docstrings", "interface_contracts"} <= rules
 

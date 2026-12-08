@@ -28,7 +28,9 @@ def test_apply_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         )
 
 
-def test_native_doxyfile_is_allowed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_native_doxyfile_is_allowed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Native onboarding can install a Doxyfile without replacing user files."""
     monkeypatch.setattr(onboarding_apply, "repository", lambda root: "example/native")
     monkeypatch.setattr(

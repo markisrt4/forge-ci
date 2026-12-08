@@ -477,8 +477,7 @@ def test_focused_mypy_rejects_invalid_targets(tmp_path: Path) -> None:
 def test_quality_correction_default(tmp_path: Path) -> None:
     (tmp_path / "pyproject.toml").write_text("", encoding="utf-8")
     (tmp_path / "forge-ci.toml").write_text(
-        'schema_version = 1\nlanguage = "python"\n'
-        '[quality]\nstages = ["check"]\n',
+        'schema_version = 1\nlanguage = "python"\n[quality]\nstages = ["check"]\n',
         encoding="utf-8",
     )
     source = tmp_path / "example.py"

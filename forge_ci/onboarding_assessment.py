@@ -53,9 +53,7 @@ def assess(
         source = None
     if docs is not None and docs not in {"docstrings", "interfaces", "both", "none"}:
         raise ValueError("Unsupported documentation mode")
-    doxygen = documentation.get(
-        "doxygen_docstrings", bool(config.get("doxygen_root"))
-    )
+    doxygen = documentation.get("doxygen_docstrings", bool(config.get("doxygen_root")))
     interfaces = documentation.get("interface_contracts", False)
     if type(doxygen) is not bool or type(interfaces) is not bool:
         raise ValueError("Invalid documentation requirements")
@@ -70,9 +68,12 @@ def assess(
         doxygen = True
         interfaces = True
     docs_mode = (
-        "both" if doxygen and interfaces
-        else "docstrings" if doxygen
-        else "interfaces" if interfaces
+        "both"
+        if doxygen and interfaces
+        else "docstrings"
+        if doxygen
+        else "interfaces"
+        if interfaces
         else "none"
     )
     rules = [

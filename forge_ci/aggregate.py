@@ -23,8 +23,10 @@ def stage_outcome(command: list[str], result: int) -> str:
     """Treat lint findings as advisory only when a mandatory pass follows."""
     if result == 0:
         return "PASS"
-    if result == 1 and command[:2] == ["ruff", "check"] and (
-        "--fix" in command or "--select" not in command
+    if (
+        result == 1
+        and command[:2] == ["ruff", "check"]
+        and ("--fix" in command or "--select" not in command)
     ):
         return "WARN"
     return "FAIL"
@@ -71,7 +73,10 @@ def validation_summary(
         lines.append(f"{outcome:4}  {name} ({elapsed:.2f}s; {detail})")
     lines.append("=" * 40)
     for label, outcome in (
-        ("Passed", "PASS"), ("Warnings", "WARN"), ("Failed", "FAIL"), ("Skipped", "SKIP")
+        ("Passed", "PASS"),
+        ("Warnings", "WARN"),
+        ("Failed", "FAIL"),
+        ("Skipped", "SKIP"),
     ):
         lines.append(f"{label}: {sum(row[1] == outcome for row in results)}")
     overall = "FAILED" if status else "PASSED"
