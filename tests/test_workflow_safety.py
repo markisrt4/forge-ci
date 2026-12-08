@@ -187,3 +187,50 @@ def test_child_registry_authorization(name):
     assert workflow.index("actions/checkout@") < workflow.index("permits_validation")
     assert workflow.index("permits_validation") < workflow.index("git init")
     assert 'case "$TARGET_REPO/$TARGET_BRANCH" in' not in workflow
+
+
+@pytest.mark.parametrize("language", ["python", "cpp", "c", "mixed"])
+@pytest.mark.parametrize("failure", ["none", "native", "specialized"])
+def test_combined_gate(tmp_path, language, failure):
+    """Require both pipelines for mixed repositories and preserve pure modes."""
+    workflow = WORKFLOW.read_text()
+    gate = workflow.split("  gate:\n", 1)[1].split("  report:\n", 1)[0]
+    script = gate.split("        run: |\n", 1)[1]
+    script = "\n".join(line[10:] for line in script.splitlines())
+    python = language in {"python", "mixed"}
+    native = language != "python"
+    env = {
+        **os.environ,
+        "AUTHORIZATION": "success",
+        "TARGET_REPO": "OpenRoadCode",
+        "TARGET_BRANCH": "feature/test",
+        "REVISION": "a" * 40,
+        "LANGUAGE": language,
+        "NATIVE": "success" if native else "skipped",
+        "QUALITY": "success" if python else "skipped",
+        "STATIC": "success" if python else "skipped",
+        "TYPES": "success" if python else "skipped",
+        "UNIT": "success" if python else "skipped",
+        "SPECIALIZED": "success" if python else "skipped",
+        "BUILD": "skipped",
+        "PUBLISH": "skipped",
+        "CHANGED": "false",
+    }
+    if failure != "none":
+        env[failure.upper()] = "failure"
+    result = subprocess.run(
+        ["bash", "-c", script], env=env, cwd=tmp_path, check=False
+    )
+    assert (result.returncode == 0) is (failure == "none")
+
+
+def test_mixed_dispatch_preserves_python_jobs():
+    """Mixed validation must not bypass any downstream Python gate."""
+    workflow = WORKFLOW.read_text()
+    for name in ("static", "types", "unit", "build", "specialized"):
+        job = workflow.split(f"  {name}:\n", 1)[1].split("    uses:", 1)[0]
+        assert "needs: [authorize, quality]" in job
+        assert "needs.authorize.outputs.language == 'mixed'" in job
+    native = WORKFLOW.with_name("native-validation.yml").read_text()
+    assert "native_container hosted" in native
+    assert "native_container python" not in native
