@@ -11,16 +11,21 @@ while IFS=$'\t' read -r repo branch _; do
     sha=$(gh api "repos/$owner/$repo/commits/$encoded" --jq .sha)
     [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
     request="release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$repo"
-    gh workflow run ruff-quality.yml --ref main \
-        -f repository="$repo" -f branch="$branch" -f expected_sha="$sha" \
-        -f request_id="$request" -f apply=false -f full_gate=true -f report_status=true
-    id=
-    for attempt in {1..40}; do
-        id=$(gh run list --workflow ruff-quality.yml --limit 100 --json databaseId,displayTitle \
-            --jq ".[] | select(.displayTitle | endswith(\"$request\")) | .databaseId")
-        [[ -z "$id" ]] || break
-        sleep 3
-    done
+    find_run() {
+        gh run list --workflow ruff-quality.yml --limit 100 --json databaseId,displayTitle \
+            --jq ".[] | select(.displayTitle | endswith(\"$request\")) | .databaseId"
+    }
+    id=$(find_run)
+    if [[ -z "$id" ]]; then
+        gh workflow run ruff-quality.yml --ref main \
+            -f repository="$repo" -f branch="$branch" -f expected_sha="$sha" \
+            -f request_id="$request" -f apply=false -f full_gate=true -f report_status=true
+        for attempt in {1..40}; do
+            id=$(find_run)
+            [[ -z "$id" ]] || break
+            sleep 3
+        done
+    fi
     if [[ "$id" =~ ^[0-9]+$ ]] && gh run watch "$id" --exit-status; then
         printf '%s: validation %s passed\n' "$repo" "$id" >> "${GITHUB_STEP_SUMMARY:-/dev/stdout}"
     else
