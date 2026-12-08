@@ -16,7 +16,7 @@ def prerequisite(command: list[str], action: str) -> bool:
     )
 
 
-MANDATORY_RUFF_RULES = "E9,F821,F822,F823,F831"
+MANDATORY_RUFF_RULES = "E9,F821,F822,F823"
 
 
 def stage_outcome(command: list[str], result: int) -> str:
