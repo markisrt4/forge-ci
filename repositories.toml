@@ -55,3 +55,11 @@ quality_extras = ["dev", "quality", "api", "moon", "radar"]
 enabled = false
 release = { branch = "main", pins = "installer" }
 static = { root = "src/weatherforge", docs = "interfaces", size_exceptions = false }
+
+[repositories.libNavigationForge]
+adapter = "python"
+enabled = false
+agent_dispatch = false
+quality_extras = []
+release = { branch = "main", pins = "installer" }
+static = { root = "navigationforge", docs = "docstrings", size_exceptions = false }
