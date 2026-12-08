@@ -170,12 +170,17 @@ def test_editable_repo_uses_local_git_and_protects_dirty_work(monkeypatch, tmp_p
         {"url": checkout.as_uri(), "dir_info": {"editable": True}},
     )
     dep = revisions.declarations(tmp_path)["example-pkg"]
-    assert revisions.inspect(dep).result == "matching"
+    matching = revisions.inspect(dep)
+    assert matching.result == "matching"
+    pip = Mock(return_value=subprocess.CompletedProcess([], 0))
+    with monkeypatch.context() as patch:
+        patch.setattr(revisions.subprocess, "run", pip)
+        assert revisions.synchronize(dep, matching, dry_run=False)
+        pip.assert_not_called()
     (checkout / "local-work").write_text("keep this")
     status = revisions.inspect(dep)
     assert status.editable and status.result == "dirty-editable"
     assert not revisions.synchronize(dep, status, dry_run=False)
-    pip = Mock(return_value=subprocess.CompletedProcess([], 0))
     monkeypatch.setattr(revisions.subprocess, "run", pip)
     assert revisions.synchronize(dep, status, dry_run=True, replace_local=True)
     pip.assert_not_called()

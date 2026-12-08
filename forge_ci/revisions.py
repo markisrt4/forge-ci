@@ -440,6 +440,8 @@ def synchronize(
     context: str = "",
 ) -> bool:
     """Install only the selected distribution, then confirm its installed metadata."""
+    if status.result == "matching":
+        return True
     policy = repair_policy(dep, status)
     if policy == "manual" or (policy == "replace-local" and not replace_local):
         print(
