@@ -233,10 +233,6 @@ def main(
                 "docs-build",
                 "doctor",
             }:
-                if forwarded or args.extra or args.suite:
-                    parser.error(
-                        "Mixed quality actions do not accept additional options"
-                    )
                 native_config = {
                     "schema_version": 1,
                     "language": "cpp",
@@ -246,6 +242,9 @@ def main(
                     key: value for key, value in config.items() if key != "native"
                 }
                 python_config["language"] = "python"
+                # Explicit Python selections must not be forwarded to native tools.
+                if forwarded or args.extra or args.suite:
+                    return main(_config=python_config)
                 python_status = main(_config=python_config)
                 if python_status and args.fail_fast:
                     return python_status
