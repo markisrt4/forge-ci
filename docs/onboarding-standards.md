@@ -1,0 +1,54 @@
+# Standards assessment and documentation migration
+
+Forge CI provides a read-only standards assessment for local consumer checkouts. It does not execute consumer code, enroll repositories, approve certification, or modify files.
+
+## Assessment
+
+Run from a prepared consumer checkout with Forge CI installed:
+
+```sh
+python -m forge_ci.onboarding_assessment . --module-root navigationforge --docs docstrings
+```
+
+The JSON report includes the selected language and profile, applicable quality gates, and violations grouped by whether the *existing conservative migration tool* can correct them. A zero exit status means that the implemented static assessment found no violations; it is **not** a certification and does not replace the hosted quality gates. Formatting, typing, builds, native analysis, and tests are listed as required gates, not executed by assessment.
+
+The onboarding CLI can also include a checkout assessment in an existing discovery or provisioning plan:
+
+```sh
+forge-ci onboard OWNER/REPOSITORY --dry-run --assessment-checkout /path/to/checkout --module-root navigationforge --docs docstrings
+```
+
+Inspect each reported violation before requesting hosted certification. Run the same assessment against every registered consumer, selecting its configured source root and documentation profile. Native-only repositories receive native-specific requirements and do not receive Python-only requirements.
+
+## Conservative Doxygen migration
+
+The existing Doxygen migration engine recognizes public Python modules, classes, functions, and methods. It supports previewing docstring-only changes:
+
+```sh
+python -m forge_ci_engine.check_docstrings --root navigationforge --diff
+```
+
+To apply only safe transformations after reviewing the diff:
+
+```sh
+python -m forge_ci_engine.check_docstrings --root navigationforge --fix
+```
+
+The fixer converts pre-existing prose into Doxygen form and inserts parameter or return descriptions only where established vocabulary or existing prose makes them defensible. Provide explicit, reviewed descriptions through `--vocabulary path/to/descriptions.json` when needed. Missing descriptions remain violations for semantic review. No executable AST change is permitted.
+
+## Mermaid and Markdown
+
+Use a `forge-diagram-legend` HTML class on documents containing Mermaid diagrams, with meaningful interpretation of nodes, edges, and semantics. Do not insert empty generic legends. Verify local Markdown paths and section anchors as part of static assessment and hosted validation.
+
+## Approval and certification lifecycle
+
+1. Discover language, dependencies, and source roots with the read-only onboarding plan.
+2. Assess standards and classify structural versus semantic corrections.
+3. Review documentation, run conservative migration, and address remaining violations manually.
+4. Generate the pinned installer, configuration, and first-PR-triggered quality workflow.
+5. Open a draft PR on the authorized existing branch. PR validation must not depend on registry activation.
+6. Obtain maintainer-run hosted CI, review results, and correct findings.
+7. Obtain maintainer approval to merge and separately enable trusted central registry enrollment.
+8. Certify the exact merged revision, update release pins only after publication, and validate consumers.
+
+Registry entries remain disabled until the maintainer authorizes activation. Do not bypass quality requirements, dispatch CI from routine agent pushes, or treat assessment as proof of certification.
