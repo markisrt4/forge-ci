@@ -227,8 +227,6 @@ def compare_source(status: Status, dep: Dependency, direct: dict[str, object]) -
     url = direct.get("url")
     if not isinstance(url, str) or not url:
         return "invalid-metadata"
-    if direct.get("subdirectory") is not None:
-        return "unverifiable"
     kinds = direct.keys() & {"dir_info", "vcs_info", "archive_info"}
     if len(kinds) != 1:
         return "invalid-metadata"
@@ -239,8 +237,10 @@ def compare_source(status: Status, dep: Dependency, direct: dict[str, object]) -
         ):
             return "invalid-metadata"
         status.editable = info.get("editable", False)
-        path = local_path(url)
         status.provenance = "editable" if status.editable else "local"
+        if direct.get("subdirectory") is not None:
+            return "unverifiable"
+        path = local_path(url)
         status.source = path.as_uri()
         if status.editable:
             if not path.is_dir():
@@ -277,6 +277,8 @@ def compare_source(status: Status, dep: Dependency, direct: dict[str, object]) -
             else "unverifiable"
         )
     if "vcs_info" in kinds:
+        if direct.get("subdirectory") is not None:
+            return "unverifiable"
         info = direct["vcs_info"]
         if not isinstance(info, dict) or not isinstance(info.get("vcs"), str):
             return "invalid-metadata"
@@ -374,20 +376,87 @@ def inspect(dep: Dependency) -> Status:
     return status
 
 
-def synchronize(dep: Dependency, status: Status, *, dry_run: bool) -> bool:
+def repair_policy(dep: Dependency, status: Status) -> str:
+    """Classify repair eligibility using installed provenance and the declared target."""
+    if status.result in {"matching", "optional-missing"}:
+        return "none"
+    if status.result == "invalid-metadata":
+        return "manual"
+    if status.editable or status.provenance == "local":
+        if dep.source.startswith("file:") and local_path(dep.source).is_dir():
+            return "manual"
+        return "replace-local"
+    return "sync"
+
+
+def environment_label(context: str = "") -> str:
+    """Label the selected interpreter and identify the conventional quality venv."""
+    if Path(sys.prefix).name == ".venv-quality":
+        return "quality" if context != "runtime" else "quality (selected for runtime)"
+    return context or "selected"
+
+
+def repair_instructions(
+    root: Path,
+    dep: Dependency,
+    status: Status,
+    *,
+    extras: tuple[str, ...] = (),
+    context: str = "",
+    remediation: str = "",
+) -> str:
+    """Show a command that follows the same protection rules as synchronization."""
+    policy = repair_policy(dep, status)
+    if policy == "manual":
+        if status.result == "invalid-metadata":
+            return "Repair: use a clean environment or repair the invalid package metadata manually."
+        return (
+            "Repair: build a wheel from a separate copy and declare that wheel or an exact Git "
+            "revision. Building from the declared source directory can change its files."
+        )
+    options = ["--replace-local"] if policy == "replace-local" else []
+    if context:
+        options.extend(("--environment", context))
+    for extra in extras:
+        options.extend(("--extra", extra))
+    options.append(dep.name)
+    command = f"{remediation or default_command(root)} {shlex.join(options)}"
+    if policy == "replace-local":
+        return (
+            "Protected local/editable installation. To keep it, use a separate runtime environment.\n"
+            f"Repair (replace the installed package and preserve the source checkout): {command}"
+        )
+    return f"Repair: {command}"
+
+
+def synchronize(
+    dep: Dependency,
+    status: Status,
+    *,
+    dry_run: bool,
+    replace_local: bool = False,
+    root: Path | None = None,
+    extras: tuple[str, ...] = (),
+    context: str = "",
+) -> bool:
     """Install only the selected distribution, then confirm its installed metadata."""
-    if (
-        status.editable
-        or status.provenance == "local"
-        or status.result == "invalid-metadata"
-    ):
+    policy = repair_policy(dep, status)
+    if policy == "manual" or (policy == "replace-local" and not replace_local):
         print(
-            f"{dep.name}: repair the existing installation manually ({status.result}).",
+            f"{dep.name}: blocked ({status.result}).\n"
+            + repair_instructions(
+                root or Path.cwd(), dep, status, extras=extras, context=context
+            ),
             file=sys.stderr,
         )
         return False
     if dry_run:
-        print(f"{dep.name}: would install {status.expected}")
+        action = (
+            "replace the local/editable installation with"
+            if policy == "replace-local"
+            else "install"
+        )
+        print(f"{dep.name}: would {action} {status.expected}")
         return True
     command = [
         sys.executable,
@@ -398,7 +467,7 @@ def synchronize(dep: Dependency, status: Status, *, dry_run: bool) -> bool:
         "--no-input",
         "--disable-pip-version-check",
     ]
-    if dep.source:
+    if dep.source or policy == "replace-local":
         command.append("--force-reinstall")
     if dep.source.startswith("file:"):
         command.append("--no-build-isolation")
@@ -429,7 +498,13 @@ def synchronize(dep: Dependency, status: Status, *, dry_run: bool) -> bool:
     return True
 
 
-def check(root: Path, names: tuple[str, ...] = (), *, remediation: str = "") -> bool:
+def check(
+    root: Path,
+    names: tuple[str, ...] = (),
+    *,
+    remediation: str = "",
+    context: str = "runtime",
+) -> bool:
     """Report dependency failures before importing application modules."""
     try:
         specs = declarations(root)
@@ -459,8 +534,14 @@ def check(root: Path, names: tuple[str, ...] = (), *, remediation: str = "") -> 
         )
         print(
             f"{status.name}: {status.result}; expected {status.expected}, installed {actual}.\n"
-            f"Python: {sys.executable} ({sys.prefix})\n"
-            f"Repair: {remediation or default_command(root)} {status.name}",
+            f"Python ({environment_label(context)}): {sys.executable} ({sys.prefix})\n"
+            + repair_instructions(
+                root,
+                specs[status.name],
+                status,
+                context=context,
+                remediation=remediation,
+            ),
             file=sys.stderr,
         )
     return not failures
@@ -504,7 +585,15 @@ def main(argv: list[str] | None = None, *, root: Path | None = None) -> int:
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--python", type=Path, help="Run with this Python interpreter")
+    parser.add_argument("--environment", choices=("runtime", "quality"), default="")
+    parser.add_argument(
+        "--replace-local",
+        action="store_true",
+        help="Replace local/editable installations in the selected Python environment",
+    )
     args = parser.parse_intermixed_args(argv)
+    if args.replace_local and args.action != "sync":
+        parser.error("--replace-local requires sync")
     if args.python is not None:
         command = [
             str(args.python.absolute()),
@@ -519,6 +608,10 @@ def main(argv: list[str] | None = None, *, root: Path | None = None) -> int:
             command.append("--json")
         if args.dry_run:
             command.append("--dry-run")
+        if args.replace_local:
+            command.append("--replace-local")
+        if args.environment:
+            command.extend(("--environment", args.environment))
         try:
             return subprocess.run(
                 command, cwd=args.project_root or root, check=False
@@ -571,12 +664,25 @@ def main(argv: list[str] | None = None, *, root: Path | None = None) -> int:
             print(f"{name_with_extras}=={status.version}")
         return 0
     if args.action == "sync":
+        print(
+            f"Python ({environment_label(args.environment)}): {sys.executable} ({sys.prefix})"
+        )
         outcomes = [
-            synchronize(dep, status, dry_run=args.dry_run)
+            synchronize(
+                dep,
+                status,
+                dry_run=args.dry_run,
+                replace_local=args.replace_local,
+                root=root,
+                extras=tuple(args.extra),
+                context=args.environment,
+            )
             for dep, status in statuses
             if status.result != "matching"
             and (status.result != "optional-missing" or args.names)
         ]
+        if not outcomes and args.dry_run:
+            print("No changes planned.")
         return int(not all(outcomes))
     failures = [
         status
@@ -589,12 +695,18 @@ def main(argv: list[str] | None = None, *, root: Path | None = None) -> int:
                 {
                     "python": sys.executable,
                     "prefix": sys.prefix,
-                    "dependencies": [asdict(status) for _, status in statuses],
+                    "environment": environment_label(args.environment),
+                    "dependencies": [
+                        {**asdict(status), "repair": repair_policy(dep, status)}
+                        for dep, status in statuses
+                    ],
                 }
             )
         )
     else:
-        print(f"Python: {sys.executable} ({sys.prefix})")
+        print(
+            f"Python ({environment_label(args.environment)}): {sys.executable} ({sys.prefix})"
+        )
         for _, status in statuses:
             print(
                 f"{status.name}: {status.result}; expected {status.expected}; "
@@ -602,12 +714,18 @@ def main(argv: list[str] | None = None, *, root: Path | None = None) -> int:
                 f"provenance {status.provenance} {status.source}; location {status.location or 'unavailable'}; "
                 f"editable {status.editable}"
             )
-        if failures and args.action == "check":
-            repair = shlex.join([status.name for status in failures])
-            extras = shlex.join(
-                [value for extra in args.extra for value in ("--extra", extra)]
-            )
-            print(f"Repair: {default_command(root)} {repair} {extras}".rstrip())
+        if args.action == "check":
+            for dep, status in statuses:
+                if status in failures:
+                    print(
+                        repair_instructions(
+                            root,
+                            dep,
+                            status,
+                            extras=tuple(args.extra),
+                            context=args.environment,
+                        )
+                    )
     return int(args.action == "check" and bool(failures))
 
 
