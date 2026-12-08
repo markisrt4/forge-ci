@@ -23,7 +23,7 @@ from forge_ci.aggregate import (
     stage_outcome,
     validation_summary,
 )
-from forge_ci.clipboard import copy, summarize
+from forge_ci.clipboard import copy, quality_report
 from forge_ci.environment import is_termux, provision, ruff_executable
 from forge_ci.github_tools import main as github_main
 from forge_ci.policy import (
@@ -908,10 +908,12 @@ def main(
     status = 0
     results: list[tuple[str, str, float, int | None]] = []
     blocked = False
+    diagnostic_ranges: list[tuple[int, int]] = []
     clipboard = diagnostics.get("clipboard_on_failure", True)
     with ExitStack() as stack:
         log: IO[bytes]
-        if diagnostics.get("persist_logs", False):
+        log_path: str | None = None
+        if diagnostics.get("persist_logs", True):
             state_home = os.environ.get("XDG_STATE_HOME")
             if state_home:
                 directory = Path(state_home) / "forge-ci"
@@ -935,6 +937,7 @@ def main(
                     dir=directory, prefix="quality-", suffix=".log", delete=False
                 )
             )
+            log_path = named_log.name
             log = named_log.file
             print(f"Diagnostic log: {named_log.name}", flush=True)
         else:
@@ -944,6 +947,7 @@ def main(
             if blocked:
                 results.append((name, "SKIP", 0.0, None))
                 continue
+            stage_start = log.tell()
             if (
                 publication is not None
                 and publication.corrected is None
@@ -962,6 +966,7 @@ def main(
                     log.write((message + "\n").encode())
                     status = 1
                     blocked = True
+                    diagnostic_ranges.append((stage_start, log.tell()))
                     results.append(("Publication snapshot", "FAIL", 0.0, 1))
                     results.append((name, "SKIP", 0.0, None))
                     continue
@@ -1050,7 +1055,10 @@ def main(
                 status = 1
                 results.append((name, "FAIL", time.monotonic() - started, 127))
                 blocked = args.fail_fast or prerequisite(command, args.action)
+            if results[-1][1] in {"WARN", "FAIL"}:
+                diagnostic_ranges.append((stage_start, log.tell()))
         if publication is not None and not status and _publication is None:
+            stage_start = log.tell()
             try:
                 status = publication.finish()
             except (OSError, ValueError, subprocess.CalledProcessError) as exc:
@@ -1061,13 +1069,14 @@ def main(
                 log.write((message + "\n").encode())
                 status = 1
             results.append(("Publication", "FAIL" if status else "PASS", 0.0, status))
+            if status:
+                diagnostic_ranges.append((stage_start, log.tell()))
         summary_text = validation_summary(results, status)
         print(summary_text, flush=True)
         log.write((summary_text + "\n").encode())
         log.flush()
         if clipboard and (status or any(row[1] == "WARN" for row in results)):
-            log.seek(0)
-            summary = summarize(log.read())
+            summary = quality_report(root, log, diagnostic_ranges, summary_text, log_path)
             if not copy(summary):
                 print(
                     "Clipboard unavailable; diagnostic output remains available.",
