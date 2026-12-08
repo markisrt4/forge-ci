@@ -1,0 +1,55 @@
+"""Apply generated files to a verified local consumer checkout."""
+
+import subprocess
+from pathlib import Path
+
+from forge_ci.github_tools import capture, repository
+
+
+def apply_files(
+    checkout: Path, target: str, revision: str, files: dict[str, str]
+) -> list[str]:
+    """Create missing files only, refusing divergent content and symlinks."""
+    checkout = checkout.resolve()
+    if repository(checkout).lower() != target.lower():
+        raise ValueError("Consumer checkout repository mismatch")
+    if capture(checkout, "git", "rev-parse", "HEAD") != revision:
+        raise ValueError("Consumer checkout revision mismatch")
+    if capture(checkout, "git", "rev-parse", "--show-toplevel") != str(checkout):
+        raise ValueError("Consumer checkout must be the repository root")
+    allowed = {
+        "forge-ci.toml",
+        "scripts/install_forge_ci.sh",
+        ".github/workflows/forge-quality.yml",
+    }
+    if not files.keys() <= allowed:
+        raise ValueError("Unexpected provisioning file")
+    pending = []
+    for name, content in files.items():
+        path = checkout / name
+        if any(
+            (checkout / Path(*Path(name).parts[:index])).is_symlink()
+            for index in range(1, len(Path(name).parts) + 1)
+        ):
+            raise ValueError(f"Refusing symlink: {name}")
+        if path.exists():
+            if not path.is_file() or path.read_text(encoding="utf-8") != content:
+                raise ValueError(f"Existing consumer file differs: {name}")
+        else:
+            pending.append(name)
+    created: list[str] = []
+    try:
+        for name in pending:
+            path = checkout / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("x", encoding="utf-8") as stream:
+                created.append(name)
+                stream.write(files[name])
+            if name.endswith(".sh"):
+                path.chmod(0o755)
+                subprocess.run(["bash", "-n", str(path)], check=True)
+    except (OSError, subprocess.SubprocessError):
+        for name in created:
+            (checkout / name).unlink()
+        raise
+    return created

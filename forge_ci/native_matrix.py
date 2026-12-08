@@ -59,9 +59,9 @@ def run(
             f"Native variant: {settings.get('directory', 'build/forge-ci')}", flush=True
         )
         status = 0
-        if action in {"build", "validate"}:
+        if action in {"build", "types", "test", "validate", "static"}:
             status = build(root, settings)
-        if not status and action in {"types", "validate"}:
+        if not status and action in {"types", "validate", "static"}:
             status = analyze(root, roots, settings)
         if not status and action in {"test", "validate"}:
             status = test_native(root, settings)

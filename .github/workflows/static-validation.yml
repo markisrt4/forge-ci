@@ -18,8 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       repository:
-        type: choice
-        options: [libSDRForge, libMusicForge, libNetworkForge, libWeatherForge, OpenRoadCode]
+        type: string
         required: true
       branch:
         type: string
@@ -58,10 +57,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          case "$TARGET_REPO" in
-            libSDRForge|libMusicForge|libNetworkForge|libWeatherForge|OpenRoadCode) ;;
-            *) exit 1 ;;
-          esac
+          python3 -I -B -c 'import sys; from pathlib import Path; sys.path.insert(0, str(Path.cwd())); from forge_ci.registry import permits_validation; sys.exit(not permits_validation(Path("repositories.toml"), sys.argv[1]))' "$TARGET_REPO"
           git check-ref-format "refs/heads/$TARGET_BRANCH"
           [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
           base=/srv/forge-ci
@@ -70,7 +66,7 @@ jobs:
           trap 'rm -rf -- "$work"' EXIT
           git init "$work/source"
           git -C "$work/source" remote add origin "https://github.com/$GITHUB_REPOSITORY_OWNER/$TARGET_REPO.git"
-          git -C "$work/source" -c core.hooksPath=/dev/null fetch --depth 1 --no-tags origin "$REVISION"
+          git -C "$work/source" -c core.hooksPath=/dev/null fetch --depth 2 --no-tags origin "$REVISION"
           git -C "$work/source" -c core.hooksPath=/dev/null checkout --detach FETCH_HEAD
           if [[ "$(git -C "$work/source" rev-parse HEAD)" != "$REVISION" ]]; then
             echo 'Exact revision checkout mismatch'
@@ -101,6 +97,7 @@ jobs:
           token=$(cat /proc/sys/kernel/random/uuid)
           echo "::stop-commands::$token"
           status=0
+          (cd "$work/source" && python3 -I -B "$GITHUB_WORKSPACE/forge_ci/whitespace.py") || status=1
           podman --cgroup-manager=cgroupfs run --rm --name "$name" --pull=never --network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges --pids-limit=64 --memory=192m --cpus=0.5 --cgroup-parent="$parent" --userns=keep-id --volume "$work/source:/source:ro" --volume "$GITHUB_WORKSPACE:/engine:ro" --workdir /source "$image" bash /engine/scripts/static_gate.sh "$TARGET_REPO" || status=1
           echo "::$token::"
           exit "$status"

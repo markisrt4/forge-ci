@@ -42,10 +42,7 @@ jobs:
           REVISION: ${{ inputs.revision }}
         run: |
           set -euo pipefail
-          case "$TARGET_REPO" in
-            OpenRoadCode|libSDRForge|libNetworkForge|libMusicForge) ;;
-            *) exit 1 ;;
-          esac
+          "$RUNNER_TEMP/native-quality/bin/python" -I -c 'import sys; from pathlib import Path; from forge_ci.registry import permits_native_validation, valid_repository; name = sys.argv[1]; sys.exit(not (valid_repository("owner/" + name) and permits_native_validation(Path("engine/repositories.toml"), name)))' "$TARGET_REPO"
           [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
           git -c core.hooksPath=/dev/null clone --no-checkout "https://github.com/$GITHUB_REPOSITORY_OWNER/$TARGET_REPO.git" source
           git -C source checkout --detach "$REVISION"

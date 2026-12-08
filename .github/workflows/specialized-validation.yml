@@ -18,8 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       repository:
-        type: choice
-        options: [libSDRForge, libMusicForge, libNetworkForge, libWeatherForge, OpenRoadCode]
+        type: string
         required: true
       branch:
         type: string
@@ -60,10 +59,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          case "$TARGET_REPO/$TARGET_BRANCH" in
-            libSDRForge/*|libMusicForge/*|libNetworkForge/*|libWeatherForge/*|OpenRoadCode/*) ;;
-            *) echo "Unsupported repository/branch"; exit 1 ;;
-          esac
+          python3 -I -B -c 'import sys; from pathlib import Path; sys.path.insert(0, str(Path.cwd())); from forge_ci.registry import permits_validation; sys.exit(not permits_validation(Path("repositories.toml"), sys.argv[1]))' "$TARGET_REPO"
           git check-ref-format "refs/heads/$TARGET_BRANCH"
           [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
           git init source
@@ -87,23 +83,11 @@ jobs:
           set -euo pipefail
           python -m pip install ruff==0.17.6
           bash scripts/apply_candidate.sh source "$PATCH_SHA256"
-      - name: Install existing pinned quality environment
-        if: env.VALIDATE_REVISION == 'true' && inputs.repository != 'libWeatherForge'
-        working-directory: source
-        shell: bash
-        run: |
-          if [[ "$TARGET_REPO" == OpenRoadCode || "$TARGET_REPO" == libNetworkForge ]]; then
-            bash ci/setup_quality_env.sh
-          else
-            bash scripts/setup_quality_env.sh
-          fi
       - name: Provision shared Forge CI
         id: provision
         uses: ./.github/actions/provision-quality
         env:
           FORGE_CI_DIST_REPOSITORY: ${{ vars.FORGE_CI_DIST_REPOSITORY }}
-        with:
-          install-project: ${{ inputs.repository == 'libWeatherForge' }}
       - name: Generate library documentation
         if: inputs.repository == 'libSDRForge' || inputs.repository == 'libMusicForge'
         working-directory: source

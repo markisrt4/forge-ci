@@ -1,6 +1,8 @@
 schema_version = 1
 
 [repositories.libSDRForge]
+native_validation = true
+quality_setup = "scripts/setup_quality_env.sh"
 adapter = "python"
 enabled = true
 branches = ["feature/noaa-rf-weather-provider"]
@@ -8,18 +10,26 @@ release = { branch = "main", pins = "installer" }
 static = { root = "src/sdrforge", docs = "docstrings", size_exceptions = true }
 
 [repositories.libMusicForge]
+native_validation = true
+quality_setup = "scripts/setup_quality_env.sh"
 adapter = "python"
 enabled = false
 release = { branch = "main", pins = "installer" }
 static = { root = "src/musicforge", docs = "docstrings", size_exceptions = false }
 
 [repositories.libNetworkForge]
+native_validation = true
+quality_setup = "ci/setup_quality_env.sh"
 adapter = "python"
 enabled = false
 release = { branch = "main", pins = "installer" }
 static = { root = "src/networkforge", docs = "interfaces", size_exceptions = false }
 
 [repositories.OpenRoadCode]
+python_setup = "ci/setup_quality_env.sh"
+native_execution = { runtime = "docker", image = "ghcr.io/markisrt4/openroadcode-native@sha256:390a5e4551d99eafb81dde3439e96ed915a63752fbf588d74351ca11e4e96c0a" }
+native_validation = true
+quality_setup = "ci/setup_quality_env.sh"
 adapter = "python"
 enabled = false
 release = { branch = "master", pins = "application" }
@@ -44,4 +54,4 @@ adapter = "python"
 quality_extras = ["dev", "quality", "api", "moon", "radar"]
 enabled = false
 release = { branch = "main", pins = "installer" }
-static = { root = "src/weatherforge", docs = "none", size_exceptions = false }
+static = { root = "src/weatherforge", docs = "interfaces", size_exceptions = false }

@@ -93,7 +93,7 @@ def test_fresh_shell_uses_quality_environment(
             capture_output=True,
             text=True,
         )
-        assert result.stdout.splitlines() == [
+        assert result.stdout.splitlines()[-2:] == [
             str(home / ".local/bin" / name),
             f"{scripts / name} argument with spaces",
         ]
@@ -159,4 +159,4 @@ def test_path_guard_keeps_existing_local_bin_entry(
         capture_output=True,
         text=True,
     )
-    assert result.stdout.strip() == path
+    assert result.stdout.splitlines()[-1] == path

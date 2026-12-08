@@ -32,6 +32,7 @@ from forge_ci.policy import (
 )
 from forge_ci.publish import Publication
 from forge_ci.python_adapter import commands
+from forge_ci.static_commands import markdown, mermaid, validator
 from forge_ci.synchronize import synchronize
 from forge_ci.test_discovery import discover
 from forge_ci.types_fix import fix_types
@@ -45,6 +46,11 @@ def main(
     """Execute a configured repository's quality gates."""
     arguments = sys.argv[1:]
     action_index = 2 if arguments[:1] == ["--repo"] else 0
+    if arguments[action_index : action_index + 1] in (["repositories"], ["onboard"]):
+        from forge_ci.onboarding import main as onboarding_main
+
+        root = Path(arguments[1]).resolve() if action_index else Path.cwd()
+        return onboarding_main(arguments[action_index:], root=root)
     if arguments[action_index : action_index + 1] == ["dependencies"]:
         from forge_ci.revisions import main as revisions_main
 
@@ -93,6 +99,8 @@ def main(
             "test",
             "build",
             "validate",
+            "static",
+            "quality",
             "docs",
             "docs-build",
             "setup",
@@ -109,6 +117,11 @@ def main(
     separator = arguments.index("--") if "--" in arguments else len(arguments)
     args = parser.parse_args(arguments[:separator])
     forwarded = arguments[separator + 1 :]
+    if args.action == "static":
+        args.action = "validate"
+        args.static_only = True
+    elif args.action == "quality":
+        args.action = "validate"
     if args.static_only and args.action != "validate":
         parser.error("--static-only requires validate")
     if args.suite and args.action != "test":
@@ -220,10 +233,6 @@ def main(
                 "docs-build",
                 "doctor",
             }:
-                if forwarded or args.extra or args.static_only or args.suite:
-                    parser.error(
-                        "Mixed quality actions do not accept additional options"
-                    )
                 native_config = {
                     "schema_version": 1,
                     "language": "cpp",
@@ -233,6 +242,16 @@ def main(
                     key: value for key, value in config.items() if key != "native"
                 }
                 python_config["language"] = "python"
+                # Explicit Python selections must not be forwarded to native tools.
+                if forwarded or args.extra or args.suite:
+                    return main(_config=python_config)
+                native_settings = config.get("native")
+                if (
+                    args.action in {"docs", "docs-build"}
+                    and isinstance(native_settings, dict)
+                    and "documentation" not in native_settings
+                ):
+                    return main(_config=python_config)
                 python_status = main(_config=python_config)
                 if python_status and args.fail_fast:
                     return python_status
@@ -277,7 +296,7 @@ def main(
                 "validate",
             }:
                 parser.error("Native action is not implemented yet")
-            if forwarded or args.extra or args.static_only or args.suite:
+            if forwarded or args.extra or args.suite:
                 parser.error("Native formatting does not accept additional options")
             try:
                 settings = native.get("build", {})
@@ -309,18 +328,25 @@ def main(
                         else "Doxyfile",
                     )
                 if args.action == "validate":
-                    status = format_sources(root, roots)
-                    if status:
-                        return status
-                if args.action in {"build", "types", "test", "validate"}:
-                    status = run(root, roots, variants, args.action)
-                    if (
-                        not status
-                        and args.action == "validate"
-                        and native_docs is not None
-                    ):
-                        return documentation(root, roots, native_docs["config"])
-                    return status
+                    format_status = format_sources(root, roots)
+                    if format_status and args.fail_fast:
+                        return format_status
+                    status = run(
+                        root,
+                        roots,
+                        variants,
+                        "static" if args.static_only else "validate",
+                    )
+                    if (format_status or status) and args.fail_fast:
+                        return 1
+                    docs_status = (
+                        documentation(root, roots, native_docs["config"])
+                        if native_docs is not None
+                        else 0
+                    )
+                    return int(bool(format_status or status or docs_status))
+                if args.action in {"build", "types", "test"}:
+                    return run(root, roots, variants, args.action)
                 return format_sources(root, roots, fix=args.action != "check")
             except (
                 TypeError,
@@ -445,14 +471,7 @@ def main(
                 parser.error("Module roots must not overlap")
             source_roots.append(source_root)
         if source_roots:
-            command = [
-                sys.executable,
-                "-I",
-                "-m",
-                "forge_ci.module_size",
-                "--max-lines",
-                str(limit),
-            ]
+            command = validator("forge_ci.module_size", "--max-lines", str(limit))
             for source_root in source_roots:
                 command.extend(["--root", str(source_root)])
             if "module_roots" in quality:
@@ -547,14 +566,7 @@ def main(
             ):
                 parser.error("doxygen_root must be a directory inside the repository")
             docs = [
-                [
-                    sys.executable,
-                    "-I",
-                    "-m",
-                    "forge_ci_engine.check_docstrings",
-                    "--root",
-                    str(source),
-                ]
+                validator("forge_ci_engine.check_docstrings", "--root", str(source))
             ]
         documentation = config.get("documentation", {})
         if not isinstance(documentation, dict) or documentation.keys() - {
@@ -573,43 +585,14 @@ def main(
         if type(documentation.get("interface_contracts", False)) is not bool:
             parser.error("interface_contracts must be a boolean")
         if documentation.get("interface_contracts"):
-            docs.append(
-                [
-                    sys.executable,
-                    "-I",
-                    "-m",
-                    "forge_ci.interface_docs",
-                    "--root",
-                    str(root),
-                ]
-            )
+            docs.append(validator("forge_ci.interface_docs", "--root", str(root)))
         if documentation.get("markdown_links"):
-            docs.append(
-                [
-                    sys.executable,
-                    "-I",
-                    "-m",
-                    "forge_ci_engine.check_markdown_links",
-                    "--root",
-                    str(root),
-                ]
-            )
+            docs.append(markdown(root))
         if documentation.get("mermaid_legends"):
             legend = documentation.get("mermaid_legend_class")
             if not isinstance(legend, str) or not legend.strip():
                 parser.error("mermaid_legend_class is required")
-            docs.append(
-                [
-                    sys.executable,
-                    "-I",
-                    "-m",
-                    "forge_ci_engine.check_mermaid_legends",
-                    "--root",
-                    str(root),
-                    "--legend-class",
-                    legend,
-                ]
-            )
+            docs.append(mermaid(root, legend))
         if args.action == "docs-build":
             if not documentation.get("doxygen_generate"):
                 parser.error("Doxygen generation is not enabled")
@@ -771,6 +754,8 @@ def main(
             else:
                 plan.extend(commands(stage, android=android))
         plan.extend(architecture)
+        if (root / ".git").exists():
+            plan.append(validator("forge_ci.whitespace"))
         if args.action == "fix":
             corrections = commands("fix", android=android)
             if forwarded:

@@ -122,3 +122,26 @@ def test_native_publication(tmp_path: Path, language: str, failure: str) -> None
         assert sys.argv is original
         assert publication.finish.call_count == int(failure == "none")
         assert publication.capture.call_count == int(failure != "format")
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["test", "--suite", "unit"],
+        ["test", "--", "tests/test_fixture.py"],
+        ["check", "--", "src"],
+        ["docs"],
+        ["docs-build"],
+    ],
+)
+def test_mixed_python_selection(tmp_path: Path, arguments: list[str]) -> None:
+    (tmp_path / "forge-ci.toml").write_text(
+        'schema_version = 1\nlanguage = "mixed"\n[native]\nsource_roots = ["src"]\n'
+    )
+    with (
+        patch.object(sys, "argv", ["forge-ci", "--repo", str(tmp_path), *arguments]),
+        patch("forge_ci.cli.main", return_value=0) as dispatch,
+    ):
+        assert main() == 0
+        dispatch.assert_called_once()
+        assert dispatch.call_args.kwargs["_config"]["language"] == "python"

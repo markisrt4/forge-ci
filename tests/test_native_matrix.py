@@ -69,3 +69,18 @@ def test_real_ubsan(tmp_path: Path, compiler: str) -> None:
     assert run_tests(tmp_path, settings) != 0
     report = tmp_path / "build/forge-ci/forge-ci-tests.xml"
     assert "runtime error" in report.read_text()
+
+
+@pytest.mark.parametrize(
+    "action,stage", [("test", "test_native"), ("types", "analyze")]
+)
+def test_standalone_native_stage_builds_first(
+    tmp_path: Path, action: str, stage: str
+) -> None:
+    with (
+        patch("forge_ci.native_matrix.build", return_value=0) as compile_project,
+        patch(f"forge_ci.native_matrix.{stage}", return_value=0) as execute,
+    ):
+        assert run(tmp_path, ["src"], [{}], action) == 0
+        compile_project.assert_called_once_with(tmp_path, {})
+        execute.assert_called_once()

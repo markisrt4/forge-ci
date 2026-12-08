@@ -1,0 +1,226 @@
+"""Discover repositories and prepare read-only onboarding plans."""
+
+import argparse
+import json
+import subprocess
+import tomllib
+from pathlib import Path
+from typing import Any
+
+from forge_ci.github_tools import capture
+from forge_ci.registry import valid_repository
+
+
+def discover(root: Path, owner: str) -> list[dict[str, Any]]:
+    """List accessible repositories without modifying GitHub."""
+    if not valid_repository(f"{owner}/example"):
+        raise ValueError("Invalid GitHub owner")
+    result = json.loads(
+        capture(
+            root,
+            "gh",
+            "repo",
+            "list",
+            owner,
+            "--limit",
+            "1000",
+            "--json",
+            "nameWithOwner,defaultBranchRef,isArchived,isFork",
+        )
+    )
+    if not isinstance(result, list):
+        raise TypeError("Invalid repository discovery response")
+    return [
+        entry for entry in result if not entry["isArchived"] and not entry["isFork"]
+    ]
+
+
+def inspect(root: Path, repository: str) -> dict[str, Any]:
+    """Inspect remote metadata and root files without executing consumer code."""
+    if not valid_repository(repository):
+        raise ValueError("Expected owner/repository")
+    metadata = json.loads(capture(root, "gh", "api", f"repos/{repository}"))
+    branch = metadata["default_branch"]
+    revision = capture(
+        root, "gh", "api", f"repos/{repository}/commits/{branch}", "--jq", ".sha"
+    )
+    files = json.loads(
+        capture(root, "gh", "api", f"repos/{repository}/contents?ref={revision}")
+    )
+    names = {entry["name"] for entry in files}
+    python = "pyproject.toml" in names
+    tree = json.loads(
+        capture(
+            root, "gh", "api", f"repos/{repository}/git/trees/{revision}?recursive=1"
+        )
+    )
+    if tree.get("truncated"):
+        raise ValueError("Repository tree truncated; inspect language manually")
+    paths = {entry["path"] for entry in tree["tree"] if entry["type"] == "blob"}
+    cmake = sorted(path for path in paths if Path(path).name == "CMakeLists.txt")
+    native = bool(cmake)
+    cpp = any(Path(path).suffix.lower() in {".cc", ".cpp", ".cxx"} for path in paths)
+    language = (
+        "mixed"
+        if python and native
+        else "python"
+        if python
+        else ("cpp" if cpp else "c")
+        if native
+        else "unknown"
+    )
+    return {
+        "repository": repository,
+        "branch": branch,
+        "revision": revision,
+        "language": language,
+        "cmake_projects": cmake,
+        "existing_configuration": "forge-ci.toml" in names,
+        "existing_workflows": ".github" in names,
+        "private": metadata["private"],
+        "actions": [
+            "Verify credential permissions and SSH access",
+            "Review repository policy and dependency extras",
+            "Preserve existing configuration and workflows",
+            "Enroll registry and provision pinned tooling",
+            "Certify exact revision",
+        ],
+        "certified": False,
+    }
+
+
+def main(arguments: list[str], *, root: Path) -> int:
+    """Expose read-only discovery and onboarding planning."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="action", required=True)
+    repositories = sub.add_parser("repositories")
+    repositories.add_argument("operation", choices=("discover", "list", "audit"))
+    repositories.add_argument("--owner")
+    repositories.add_argument(
+        "--registry", type=Path, default=root / "repositories.toml"
+    )
+    onboard = sub.add_parser("onboard")
+    onboard.add_argument("repository")
+    modes = onboard.add_mutually_exclusive_group(required=True)
+    modes.add_argument("--dry-run", action="store_true")
+    modes.add_argument(
+        "--preflight",
+        action="store_true",
+        help="Post a separate credential probe status",
+    )
+    modes.add_argument(
+        "--apply", action="store_true", help="Prepare a local registry proposal"
+    )
+    onboard.add_argument(
+        "--checkout", type=Path, help="Apply templates to a local consumer checkout"
+    )
+    onboard.add_argument("--distribution")
+    onboard.add_argument("--version")
+    onboard.add_argument("--module-root")
+    onboard.add_argument("--native-root")
+    onboard.add_argument("--cmake-directory", default=".")
+    onboard.add_argument("--docs", choices=("interfaces", "docstrings"))
+    args = parser.parse_args(arguments)
+    try:
+        if args.action == "onboard":
+            result = inspect(root, args.repository)
+            if args.distribution or args.version:
+                from forge_ci.onboarding_templates import consumer_files
+
+                if not all(
+                    (args.distribution, args.version, args.module_root, args.docs)
+                ):
+                    raise ValueError(
+                        "Templates require distribution, version, module root and docs"
+                    )
+                result["proposed_files"] = consumer_files(
+                    args.module_root,
+                    args.docs,
+                    args.distribution,
+                    args.version,
+                    language=result["language"],
+                    native_root=args.native_root,
+                    cmake_directory=args.cmake_directory,
+                )
+                result["template_warning"] = "Review existing files before installation"
+            if args.checkout and not args.apply:
+                raise ValueError("--checkout requires --apply")
+            if args.apply:
+                if args.checkout:
+                    from forge_ci.onboarding_release import verify_release
+
+                    if not args.distribution or not args.version:
+                        raise ValueError("--checkout requires distribution and version")
+                    verify_release(args.distribution, args.version)
+                    result["release_verified"] = True
+                from forge_ci.github_tools import repository
+                from forge_ci.onboarding_enrollment import enroll
+                from forge_ci.onboarding_preflight import preflight
+
+                if (
+                    repository(root).split("/")[0].lower()
+                    != args.repository.split("/")[0].lower()
+                ):
+                    raise ValueError("Consumer must belong to the registry owner")
+                if (
+                    result["language"] not in {"python", "c", "cpp", "mixed"}
+                    or not args.module_root
+                    or not args.docs
+                ):
+                    raise ValueError(
+                        "Enrollment requires a supported language, --module-root and --docs"
+                    )
+                checks = preflight(root, args.repository, result["revision"])
+                if not all(checks.values()):
+                    raise ValueError(f"Credential preflight failed: {checks}")
+                result["proposal_created"] = enroll(
+                    root / "repositories.toml",
+                    args.repository,
+                    result["branch"],
+                    args.module_root,
+                    args.docs,
+                    language=result["language"],
+                )
+                result["proposal"] = "repositories.toml.onboarding"
+                if args.checkout:
+                    from forge_ci.onboarding_apply import apply_files
+
+                    if "proposed_files" not in result:
+                        raise ValueError("--checkout requires distribution and version")
+                    result["created_files"] = apply_files(
+                        args.checkout,
+                        args.repository,
+                        result["revision"],
+                        result["proposed_files"],
+                    )
+            if args.preflight:
+                from forge_ci.onboarding_preflight import preflight
+
+                checks = preflight(root, args.repository, result["revision"])
+                result["preflight"] = checks
+                print(json.dumps(result, indent=2, sort_keys=True))
+                return int(not all(checks.values()))
+        elif args.operation == "discover":
+            if not args.owner:
+                parser.error("discover requires --owner")
+            print(json.dumps(discover(root, args.owner), indent=2, sort_keys=True))
+            return 0
+        elif args.operation == "audit":
+            from forge_ci.registry_audit import audit
+
+            findings = audit(args.registry)
+            print(json.dumps(findings, indent=2, sort_keys=True))
+            return int(bool(findings))
+        else:
+            with args.registry.open("rb") as stream:
+                result = tomllib.load(stream)["repositories"]
+        print(json.dumps(result, indent=2, sort_keys=True))
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        subprocess.SubprocessError,
+    ) as exc:
+        parser.error(str(exc))
+    return 0
