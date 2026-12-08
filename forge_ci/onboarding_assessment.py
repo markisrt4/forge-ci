@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import ast
 import json
 import tomllib
 from pathlib import Path
@@ -80,23 +79,28 @@ def assess(
         content = path.read_text(encoding="utf-8")
         if "```mermaid" in content and not has_legend(content, "forge-diagram-legend"):
             findings.append(_finding("mermaid_legends", f"{path.relative_to(root)}: missing forge-diagram-legend"))
-    original_root = check_markdown_links.PROJECT_ROOT
-    try:
-        check_markdown_links.PROJECT_ROOT = root
-        for path in check_markdown_links._markdown_files():
-            markdown = path.read_text(encoding="utf-8")
-            for destination in check_markdown_links._destinations(markdown):
-                local = check_markdown_links._local_destination(destination, path)
-                if local is None:
-                    continue
-                target, anchor = local
-                if not target.is_relative_to(root) or not target.exists():
-                    findings.append(_finding("markdown_links", f"{path.relative_to(root)}: invalid link {destination}"))
-                elif anchor and target.suffix.lower() == ".md":
-                    if anchor not in check_markdown_links._markdown_anchors(target):
-                        findings.append(_finding("markdown_links", f"{path.relative_to(root)}: missing anchor {destination}"))
-    finally:
-        check_markdown_links.PROJECT_ROOT = original_root
+    from urllib.parse import unquote, urlsplit
+
+    for path in iter_markdown(root):
+        markdown = path.read_text(encoding="utf-8")
+        for destination in check_markdown_links._destinations(markdown):
+            candidate = check_markdown_links._strip_optional_title(destination)
+            parsed = urlsplit(candidate)
+            if parsed.scheme or parsed.netloc or candidate.startswith(("mailto:", "tel:")):
+                continue
+            target = (
+                root / unquote(parsed.path).lstrip("/")
+                if parsed.path.startswith("/")
+                else path.parent / unquote(parsed.path)
+            ).resolve()
+            if not parsed.path:
+                target = path.resolve()
+            anchor = unquote(parsed.fragment)
+            if not target.is_relative_to(root) or not target.exists():
+                findings.append(_finding("markdown_links", f"{path.relative_to(root)}: invalid link {destination}"))
+            elif anchor and target.suffix.lower() == ".md":
+                if anchor not in check_markdown_links._markdown_anchors(target):
+                    findings.append(_finding("markdown_links", f"{path.relative_to(root)}: missing anchor {destination}"))
     return {
         "checkout": str(root),
         "language": language,
