@@ -349,7 +349,8 @@ def test_quality_stage_blocks_pytest_and_ruff(tmp_path):
     )
     assert result.returncode == 1
     assert "FAIL  Dependency revisions" in result.stdout
-    assert "SKIP  Ruff lint" in result.stdout
+    assert "SKIP  Ruff advisory lint" in result.stdout
+    assert "SKIP  Ruff mandatory lint" in result.stdout
     assert "SKIP  pytest" in result.stdout
 
 

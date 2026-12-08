@@ -364,6 +364,11 @@ apply corrections unless explicitly requested.
 
 Full CLI quality validation treats unresolved safe Ruff corrections and advisory
 lint findings as warnings. An isolated mandatory lint pass checks E9, F821,
-F822, F823 and F831. Tool execution errors, formatting failures and mandatory
+F822 and F823. Tool execution errors, formatting failures and mandatory
 lint findings remain blocking. Standalone `forge-ci check` remains strict.
 Warning-only full validation returns zero and reports PASSED WITH WARNINGS.
+
+Quality validation persists its full diagnostic log by default. Automatic clipboard
+reports include repository identity, the validation summary, the log location,
+and output from warning and failed stages only. Explicit `persist_logs = false`
+continues to disable persistence. Clipboard delivery does not affect gate status.

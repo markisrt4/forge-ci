@@ -213,3 +213,24 @@ def test_verified_large_payload_preserves_bytes() -> None:
         client.recv.side_effect = [b"1", b"V"]
         assert relay(payload, "/relay.sock", verify=True)
         client.sendall.assert_called_once_with(payload)
+
+
+def test_quality_report_excludes_successful_stages(tmp_path: Path) -> None:
+    from io import BytesIO
+
+    from forge_ci.clipboard import quality_report
+
+    successful = b"successful build chatter\n"
+    failure = b"ruff failed: invalid selector\n"
+    log = BytesIO(successful + failure)
+    report = quality_report(
+        tmp_path,
+        log,
+        [(len(successful), len(successful) + len(failure))],
+        "Overall result: FAILED",
+        "quality.log",
+    )
+    assert failure in report
+    assert successful not in report
+    assert b"Overall result: FAILED" in report
+    assert b"Diagnostic log: quality.log" in report

@@ -14,6 +14,7 @@ import sys
 import time
 from pathlib import Path
 from types import FrameType
+from typing import IO
 
 
 def clipboard_command() -> list[str] | None:
@@ -154,6 +155,38 @@ def summarize(data: bytes) -> bytes:
         )
     ]
     return ("\n".join(result) + "\n").encode("utf-8")
+
+
+def quality_report(
+    root: Path,
+    log: IO[bytes],
+    ranges: list[tuple[int, int]],
+    summary: str,
+    log_path: str | None,
+) -> bytes:
+    """Build a focused report without discarding the original diagnostic log."""
+    def revision(*args: str) -> str:
+        try:
+            result = subprocess.run(
+                ["git", *args], cwd=root, capture_output=True, text=True,
+                check=False, timeout=5,
+            )
+            return result.stdout.strip() if result.returncode == 0 else "unknown"
+        except (OSError, subprocess.TimeoutExpired):
+            return "unknown"
+
+    header = (
+        f"Repository: {root.name}\n"
+        f"Branch: {revision('rev-parse', '--abbrev-ref', 'HEAD')}\n"
+        f"Commit: {revision('rev-parse', 'HEAD')}\n"
+        f"Diagnostic log: {log_path or 'not persisted (configuration)'}\n\n"
+        f"{summary}\n\n"
+    ).encode()
+    sections = []
+    for start, end in ranges:
+        log.seek(start)
+        sections.append(summarize(log.read(end - start)))
+    return header + b"\n".join(sections)
 
 
 MAX_RELAY_BYTES = 1024 * 1024
