@@ -1,9 +1,11 @@
 """Validate generated consumer provisioning templates."""
 
 import tomllib
+from pathlib import Path
 
 import pytest
 
+from forge_ci.onboarding_assessment import assess
 from forge_ci.onboarding_templates import consumer_files
 
 
@@ -78,3 +80,39 @@ def test_generated_workflow_validates_first_pull_request() -> None:
     assert "  pull_request:" in workflow
     assert "forge-ci setup\n" in workflow
     assert "forge-ci setup --extra" not in workflow
+
+
+@pytest.mark.parametrize("language", ["python", "c", "cpp", "mixed"])
+def test_provisioned_checkout_assessment(tmp_path: Path, language: str) -> None:
+    """Exercise generated policy, workflow and documentation assessment together."""
+    files = consumer_files(
+        "library",
+        "docstrings",
+        "example/dist",
+        "0.10.3",
+        language=language,
+        quality_extras=[],
+        native_root="native",
+        cmake_directory="native",
+    )
+    for name, content in files.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+    if language in {"python", "mixed"}:
+        (tmp_path / "pyproject.toml").write_text("[project]\nname = 'example'\n")
+        source = tmp_path / "library"
+        source.mkdir()
+        (source / "__init__.py").write_text('"""! @brief Example library."""\n')
+    if language != "python":
+        native = tmp_path / "native"
+        native.mkdir()
+        (native / "CMakeLists.txt").write_text("cmake_minimum_required(VERSION 3.20)\n")
+    report = assess(tmp_path)
+    assert report["language"] == language
+    assert not report["findings"]
+    assert report["certified"] is False
+    workflow = files[".github/workflows/forge-quality.yml"]
+    assert "pull_request:" in workflow
+    assert "forge-ci setup --extra" not in workflow
+    assert ("Install native tools" in workflow) is (language != "python")
