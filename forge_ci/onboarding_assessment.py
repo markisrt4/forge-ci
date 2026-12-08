@@ -83,6 +83,10 @@ def assess(
         findings.append(_finding("dependency_provisioning", "Missing pyproject.toml"))
     if not (root / ".github/workflows/forge-quality.yml").is_file():
         findings.append(_finding("CI_workflows", "Missing shared quality workflow"))
+    if language in {"c", "cpp", "mixed"}:
+        native = config.get("native", {})
+        if not isinstance(native, dict) or not native.get("source_roots"):
+            findings.append(_finding("native_configuration", "Missing native source roots"))
     if language in {"python", "mixed"} and docs_mode == "docstrings" and not source:
         findings.append(_finding("module_root", "Doxygen checks require a source root"))
     if language in {"python", "mixed"} and source:
