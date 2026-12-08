@@ -202,7 +202,10 @@ def main(arguments: list[str], *, root: Path) -> int:
                 from forge_ci.onboarding_preflight import preflight
 
                 checks = preflight(
-                    root, args.repository, result["revision"], use_gh_auth=args.use_gh_auth
+                    root,
+                    args.repository,
+                    result["revision"],
+                    use_gh_auth=args.use_gh_auth,
                 )
                 result["credential_source"] = (
                     "developer" if args.use_gh_auth else "quality-token"
