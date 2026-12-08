@@ -16,7 +16,13 @@ from contextlib import ExitStack
 from pathlib import Path
 from typing import IO, Any
 
-from forge_ci.aggregate import prerequisite, stage_name, validation_summary
+from forge_ci.aggregate import (
+    MANDATORY_RUFF_RULES,
+    prerequisite,
+    stage_name,
+    stage_outcome,
+    validation_summary,
+)
 from forge_ci.clipboard import copy, summarize
 from forge_ci.environment import is_termux, provision, ruff_executable
 from forge_ci.github_tools import main as github_main
@@ -824,6 +830,16 @@ def main(
         else:
             for command in plan:
                 command[-1:] = ["--", *forwarded]
+    if args.action in {"validate", "fix"}:
+        lint_plan: list[list[str]] = []
+        for command in plan:
+            lint_plan.append(command)
+            if command[:2] == ["ruff", "check"] and "--fix" not in command:
+                lint_plan.append([
+                    "ruff", "check", "--isolated", "--no-fix",
+                    "--select", MANDATORY_RUFF_RULES, ".",
+                ])
+        plan = lint_plan
     for command in plan:
         if command[:3] == [sys.executable, "-m", "pytest"]:
             if args.suite or (discovery == "colocated" and not forwarded):
@@ -1014,10 +1030,15 @@ def main(
                         message = f"Pytest exceeded {deadline} seconds\n"
                         print(message, end="", file=sys.stderr)
                         log.write(message.encode())
-                    failed = bool(result or expired.is_set())
-                    results.append(
-                        (name, "FAIL" if failed else "PASS", elapsed, result)
+                    outcome = (
+                        stage_outcome(command, result)
+                        if args.action in {"validate", "fix"}
+                        else ("FAIL" if result else "PASS")
                     )
+                    if expired.is_set():
+                        outcome = "FAIL"
+                    failed = outcome == "FAIL"
+                    results.append((name, outcome, elapsed, result))
                     if failed:
                         status = 1
                         blocked = args.fail_fast or prerequisite(command, args.action)
@@ -1044,7 +1065,7 @@ def main(
         print(summary_text, flush=True)
         log.write((summary_text + "\n").encode())
         log.flush()
-        if status and clipboard:
+        if clipboard and (status or any(row[1] == "WARN" for row in results)):
             log.seek(0)
             summary = summarize(log.read())
             if not copy(summary):
