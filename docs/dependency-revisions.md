@@ -112,12 +112,39 @@ explicitly. Application installers that select features should call
 Place a revision in its declaration once. Replace hardcoded installer and
 workflow URLs with calls that read that declaration.
 
+## Repair a protected installation
+
+A stale Git install can be repaired with ordinary `sync`. A package installed
+from a local wheel, local directory, or editable checkout requires explicit
+replacement. The check output explains which policy applies and prints a
+command scoped to the affected package and interpreter.
+
+```sh
+forge-ci dependencies status --python /path/to/runtime/bin/python --environment runtime
+forge-ci dependencies sync --python /path/to/runtime/bin/python --environment runtime --dry-run --replace-local example-plugin
+forge-ci dependencies sync --python /path/to/runtime/bin/python --environment runtime --replace-local example-plugin
+```
+
+The opt-in replaces the package in the selected Python environment using the
+project declaration. It leaves the editable checkout and its changes intact.
+Use a separate runtime environment to keep the editable installation active
+for development. Replacement from a declared source directory requires a
+separately built wheel or an exact Git declaration because building in the
+source directory can write files there. Invalid metadata requires manual
+repair or a clean environment.
+
+A dry run reports blocked packages, planned installs, and planned replacements
+without invoking pip. It exits nonzero for blocked packages. Actual installs
+are checked again against the declaration. The `--environment` label describes
+the selected interpreter's role, while `--python` selects the interpreter.
+Forge CI identifies `.venv-quality` in diagnostics.
+
 ## Work with editables and Termux
 
 Create an editable installation with the selected interpreter using
 `python -m pip install --no-deps -e /path/to/checkout`. For Git pins, use a clean
 checkout at the declared commit with the matching `origin`. A dirty checkout
-blocks verification and synchronization preserves it. Commit or save the
+blocks verification and default synchronization preserves its editable installation. Commit or save the
 changes and select the declared revision yourself. Use a disposable
 environment and an updated development declaration to test a different commit.
 

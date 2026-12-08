@@ -170,11 +170,24 @@ def test_editable_repo_uses_local_git_and_protects_dirty_work(monkeypatch, tmp_p
         {"url": checkout.as_uri(), "dir_info": {"editable": True}},
     )
     dep = revisions.declarations(tmp_path)["example-pkg"]
-    assert revisions.inspect(dep).result == "matching"
+    matching = revisions.inspect(dep)
+    assert matching.result == "matching"
+    pip = Mock(return_value=subprocess.CompletedProcess([], 0))
+    with monkeypatch.context() as patch:
+        patch.setattr(revisions.subprocess, "run", pip)
+        assert revisions.synchronize(dep, matching, dry_run=False)
+        pip.assert_not_called()
     (checkout / "local-work").write_text("keep this")
     status = revisions.inspect(dep)
     assert status.editable and status.result == "dirty-editable"
     assert not revisions.synchronize(dep, status, dry_run=False)
+    monkeypatch.setattr(revisions.subprocess, "run", pip)
+    assert revisions.synchronize(dep, status, dry_run=True, replace_local=True)
+    pip.assert_not_called()
+    installed(monkeypatch, tmp_path, git_metadata(commit))
+    assert revisions.synchronize(dep, status, dry_run=False, replace_local=True)
+    assert "--force-reinstall" in pip.call_args.args[0]
+    assert pip.call_args.args[0][-1] == dep.target
     assert (checkout / "local-work").read_text() == "keep this"
 
 
@@ -216,7 +229,7 @@ def test_sync_from_selected_interpreter(monkeypatch, tmp_path, mode, expected):
 
 
 def test_actual_interpreter_selection_uses_its_metadata(tmp_path):
-    suites = [tmp_path / name for name in ("one", "two")]
+    suites = [tmp_path / name for name in (".venv-quality", "runtime venv")]
     write_manifest(tmp_path, REQUIREMENT)
     interpreter = Path(sys.executable)
     for index, suite in enumerate(suites):
@@ -236,7 +249,11 @@ def test_actual_interpreter_selection_uses_its_metadata(tmp_path):
         dist.mkdir()
         (dist / "METADATA").write_text("Name: Example_Pkg\nVersion: 1.0\n")
         (dist / "direct_url.json").write_text(
-            json.dumps(git_metadata(PIN if index == 0 else STALE))
+            json.dumps(
+                git_metadata()
+                if index == 0
+                else {"url": (tmp_path / "old.whl").as_uri(), "archive_info": {}}
+            )
         )
         outcome = subprocess.run(
             [
@@ -257,6 +274,43 @@ def test_actual_interpreter_selection_uses_its_metadata(tmp_path):
         )
         assert outcome.returncode == index, outcome.stderr
         assert Path(json.loads(outcome.stdout)["python"]) == selected
+        assert json.loads(outcome.stdout)["environment"] == (
+            "quality" if index == 0 else "selected"
+        )
+        if index == 1:
+            command = [
+                interpreter,
+                "-m",
+                "forge_ci",
+                "--repo",
+                tmp_path,
+                "dependencies",
+                "sync",
+                "--python",
+                selected,
+                "--environment",
+                "runtime",
+                "--dry-run",
+                "example-pkg",
+            ]
+            blocked = subprocess.run(
+                command, capture_output=True, text=True, check=False
+            )
+            assert blocked.returncode == 1
+            preview = subprocess.run(
+                [*command, "--replace-local"],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            assert f"Python (runtime): {selected}" in preview.stdout
+            assert (
+                f"would replace the local/editable installation with {PIN}"
+                in preview.stdout
+            )
+            assert (
+                json.loads((dist / "direct_url.json").read_text())["archive_info"] == {}
+            )
 
 
 def test_credentials_are_never_reported(monkeypatch, tmp_path, capsys):
@@ -354,3 +408,43 @@ def test_local_sync_does_not_fetch_build_dependencies(monkeypatch, tmp_path):
     )
     assert "--no-build-isolation" in pip.call_args.args[0]
     assert "--no-deps" in pip.call_args.args[0]
+
+
+def test_local_wheel_replacement_is_verified(monkeypatch, tmp_path, capsys):
+    write_manifest(tmp_path, REQUIREMENT)
+    installed(
+        monkeypatch,
+        tmp_path,
+        {
+            "url": (tmp_path / "old.whl").as_uri(),
+            "archive_info": {},
+        },
+    )
+    pip = Mock(return_value=subprocess.CompletedProcess([], 0))
+    monkeypatch.setattr(revisions.subprocess, "run", pip)
+    assert revisions.main(["sync", "example-pkg"], root=tmp_path) == 1
+    assert "--replace-local" in capsys.readouterr().err
+    pip.assert_not_called()
+    assert (
+        revisions.main(["sync", "example-pkg", "--replace-local"], root=tmp_path) == 1
+    )
+    assert "verification after installation failed" in capsys.readouterr().err
+    assert pip.call_args.args[0][-1] == REQUIREMENT
+
+
+def test_replacement_declared_as_source_directory_requires_manual_repair(
+    monkeypatch, tmp_path, capsys
+):
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    write_manifest(tmp_path, f"example_pkg @ {checkout.as_uri()}")
+    installed(
+        monkeypatch,
+        tmp_path,
+        {"url": (tmp_path / "old.whl").as_uri(), "archive_info": {}},
+    )
+    pip = Mock()
+    monkeypatch.setattr(revisions.subprocess, "run", pip)
+    assert revisions.main(["sync", "--replace-local", "--dry-run"], root=tmp_path) == 1
+    assert "build a wheel from a separate copy" in capsys.readouterr().err
+    pip.assert_not_called()
