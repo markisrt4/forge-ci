@@ -106,7 +106,9 @@ def assess(
     if language in {"c", "cpp", "mixed"}:
         native = config.get("native", {})
         if not isinstance(native, dict) or not native.get("source_roots"):
-            findings.append(_finding("native_configuration", "Missing native source roots"))
+            findings.append(
+                _finding("native_configuration", "Missing native source roots")
+            )
         documentation_config = (
             native.get("documentation") if isinstance(native, dict) else None
         )
