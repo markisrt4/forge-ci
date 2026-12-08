@@ -74,13 +74,18 @@ def selected_python(root: Path) -> Path | None:
         return interpreter
     quality = quality_python(root)
     if quality.parent.parent.exists():
-        if not (quality.parent.parent / "pyvenv.cfg").is_file() or not quality.is_file():
+        if (
+            not (quality.parent.parent / "pyvenv.cfg").is_file()
+            or not quality.is_file()
+        ):
             raise ValueError("Existing quality environment is incomplete")
         return quality
     if sys.prefix != sys.base_prefix:
         return Path(sys.executable)
     directory = root / ".venv"
-    interpreter = directory / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    interpreter = directory / (
+        "Scripts/python.exe" if os.name == "nt" else "bin/python"
+    )
     if (directory / "pyvenv.cfg").is_file() and interpreter.is_file():
         return interpreter
     return None
