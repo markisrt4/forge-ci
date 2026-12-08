@@ -82,3 +82,40 @@ def test_missing_source_root_is_reported(tmp_path: Path) -> None:
     )
     report = assess(tmp_path)
     assert any(item["rule"] == "module_root" for item in report["findings"])
+
+
+def test_line_shift_preserves_semantic_findings(tmp_path: Path) -> None:
+    """A preceding multiline correction cannot hide a missing parameter."""
+    source = tmp_path / "api"
+    source.mkdir()
+    (source / "example.py").write_text(
+        '"""Public API."""\n'
+        'def first() -> int:\n'
+        '    """Return one."""\n'
+        '    return 1\n\n'
+        'def second(value: int) -> int:\n'
+        '    """Return the supplied value."""\n'
+        '    return value\n'
+    )
+    # Explicit Python discovery is necessary for a new checkout.
+    (tmp_path / "pyproject.toml").write_text("[project]\nname = 'example'\n")
+    report = assess(tmp_path, module_root="api", docs="docstrings")
+    missing = [
+        item for item in report["findings"]
+        if "missing @param value" in item["detail"]
+    ]
+    assert len(missing) == 1
+    assert missing[0]["automatic"] is False
+
+
+def test_markdown_gate_parity(tmp_path: Path) -> None:
+    """Assessment reports the exact shared link diagnostics."""
+    from forge_ci_engine.check_markdown_links import inspect_links
+
+    (tmp_path / "README.md").write_text("# Example\n[Broken](absent.md)\n")
+    expected, _, _, _ = inspect_links(tmp_path)
+    report = assess(tmp_path)
+    assert [
+        item["detail"] for item in report["findings"]
+        if item["rule"] == "markdown_links"
+    ] == expected
