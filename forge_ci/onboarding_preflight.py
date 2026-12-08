@@ -6,17 +6,23 @@ import subprocess
 from pathlib import Path
 
 
-def preflight(root: Path, repository: str, revision: str) -> dict[str, bool]:
+def preflight(
+    root: Path, repository: str, revision: str, *, use_gh_auth: bool = False
+) -> dict[str, bool]:
     """Probe SSH and effective status-write access using the supplied quality token."""
     from forge_ci.registry import valid_repository
 
     if not valid_repository(repository) or not re.fullmatch(r"[0-9a-f]{40}", revision):
         raise ValueError("Invalid repository or revision")
     token = os.environ.get("FORGE_QUALITY_TOKEN")
-    if not token:
+    if not token and not use_gh_auth:
         raise ValueError("Set FORGE_QUALITY_TOKEN for explicit credential preflight")
     environment = os.environ.copy()
-    environment["GH_TOKEN"] = token
+    if use_gh_auth:
+        environment.pop("GH_TOKEN", None)
+        environment.pop("GITHUB_TOKEN", None)
+    elif token:
+        environment["GH_TOKEN"] = token
     environment.pop("GH_DEBUG", None)
     environment["GIT_TERMINAL_PROMPT"] = "0"
     environment["GIT_SSH_COMMAND"] = "ssh -o BatchMode=yes -o StrictHostKeyChecking=yes"
