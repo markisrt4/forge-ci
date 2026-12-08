@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from forge_ci.environment import platform_tool
+from forge_ci.native_diagnostics import run_logged
 from forge_ci.native_adapter import sources
 from forge_ci.native_build import build_directory
 
@@ -37,7 +38,7 @@ def analyze(root: Path, roots: list[str], settings: dict[str, Any]) -> int:
         raise ValueError("No tracked translation units in compilation database")
     status = 0
     for path in files:
-        result = subprocess.run(
+        result = run_logged(subprocess.run, 
             [executable, "-p", str(target), "--warnings-as-errors=*", str(path)],
             cwd=root,
             check=False,
@@ -58,7 +59,7 @@ def test_native(root: Path, settings: dict[str, Any]) -> int:
     report = target / "forge-ci-tests.xml"
     if report.is_symlink():
         raise ValueError("Unsafe native test report path")
-    return subprocess.run(
+    return run_logged(subprocess.run, 
         [
             executable,
             "--test-dir",
