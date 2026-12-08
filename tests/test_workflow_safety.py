@@ -187,3 +187,13 @@ def test_child_registry_authorization(name):
     assert workflow.index("actions/checkout@") < workflow.index("permits_validation")
     assert workflow.index("permits_validation") < workflow.index("git init")
     assert 'case "$TARGET_REPO/$TARGET_BRANCH" in' not in workflow
+
+
+def test_empty_extras_provisioning():
+    """Avoid constructing an empty editable extras selector."""
+    from pathlib import Path
+
+    action = Path(".github/actions/provision-quality/action.yml").read_text()
+    assert "project=." in action
+    assert 'if [[ -n "$requested_extras" ]]; then' in action
+    assert 'pip install -e "$project"' in action
