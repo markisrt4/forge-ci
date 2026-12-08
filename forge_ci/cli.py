@@ -74,6 +74,9 @@ def main(
     parser.add_argument("--extra", action="append", default=[])
     parser.add_argument("--static-only", action="store_true")
     parser.add_argument(
+        "--check", action="store_true", help="Read-only quality validation"
+    )
+    parser.add_argument(
         "--sync",
         action="store_true",
         help="Fast-forward a clean branch before validation",
@@ -117,12 +120,24 @@ def main(
     separator = arguments.index("--") if "--" in arguments else len(arguments)
     args = parser.parse_args(arguments[:separator])
     forwarded = arguments[separator + 1 :]
+    if args.check and args.action != "quality":
+        parser.error("--check requires quality")
+    if args.check and args.push:
+        parser.error("--check cannot be combined with --push")
     if args.action == "static":
         args.action = "validate"
         args.static_only = True
     elif args.action == "quality":
-        args.action = "validate"
-    if args.static_only and args.action != "validate":
+        hosted = any(
+            os.environ.get(key, "").lower() in {"1", "true"}
+            for key in ("CI", "GITHUB_ACTIONS")
+        )
+        if hosted and args.push:
+            parser.error(
+                "Hosted quality publication requires the explicit correction path"
+            )
+        args.action = "validate" if args.check or hosted else "fix"
+    if args.static_only and args.action not in {"validate", "fix"}:
         parser.error("--static-only requires validate")
     if args.suite and args.action != "test":
         parser.error("--suite requires test")
@@ -145,8 +160,8 @@ def main(
         parser.error("Ruff and mypy forwarding accepts paths only")
     root = args.repo.resolve()
     if args.sync:
-        if args.action != "validate":
-            parser.error("--sync requires validate")
+        if args.action not in {"validate", "fix"}:
+            parser.error("--sync requires validate or quality")
         try:
             revision = synchronize(root)
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
@@ -175,7 +190,7 @@ def main(
         return fix_types(root, forwarded, push=args.push, android=android)
     if args.include_existing and not args.push:
         parser.error("--include-existing requires fix --push")
-    if args.push and (args.action != "fix" or forwarded or args.extra):
+    if args.push and (args.action != "fix" or forwarded or args.extra or args.static_only):
         parser.error("--push requires fix without extra or forwarded arguments")
 
     if args.action == "sync-tools":
@@ -327,7 +342,13 @@ def main(
                         if native_docs is not None
                         else "Doxyfile",
                     )
-                if args.action == "validate":
+                if args.action == "validate" or (
+                    args.action == "fix" and "quality" in arguments[:separator]
+                ):
+                    if args.action == "fix":
+                        correction_status = format_sources(root, roots, fix=True)
+                        if correction_status:
+                            return correction_status
                     format_status = format_sources(root, roots)
                     if format_status and args.fail_fast:
                         return format_status
@@ -757,7 +778,12 @@ def main(
         plan = size
     elif args.action in {"validate", "fix"}:
         plan = [[sys.executable, "-I", "-m", "forge_ci.dependencies"]] if strict else []
-        for stage in stages:
+        ordered_stages = (
+            sorted(stages, key=lambda stage: stage != "test")
+            if args.action == "fix" and "quality" in arguments[:separator]
+            else stages
+        )
+        for stage in ordered_stages:
             if args.static_only and stage in {"test", "build"}:
                 continue
             if stage == "docs":
