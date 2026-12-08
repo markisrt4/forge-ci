@@ -359,3 +359,11 @@ to validate and publish safe corrections. Use `forge-ci fix` followed by
 `forge-ci validate` when publication is not authorized. Use `--include-existing`
 only after reviewing existing unstaged tracked changes. Formal CI does not
 apply corrections unless explicitly requested.
+
+### Local quality lint severity
+
+Full CLI quality validation treats unresolved safe Ruff corrections and advisory
+lint findings as warnings. An isolated mandatory lint pass checks E9, F821,
+F822, F823 and F831. Tool execution errors, formatting failures and mandatory
+lint findings remain blocking. Standalone `forge-ci check` remains strict.
+Warning-only full validation returns zero and reports PASSED WITH WARNINGS.
