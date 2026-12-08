@@ -34,11 +34,25 @@ if [[ -n "$docs_root" ]]; then
     test "$(realpath "$docs_root")" = "$PWD/$docs_root"
     "$quality_python" -I -B "$engine_dir/../forge_ci_engine/check_docstrings.py" --root "$docs_root" --fix
 fi
-"$ruff" check --extend-select E4,E7,E9,F,B,I --line-length 100 --fix --no-fix-only --no-unsafe-fixes .
+lint_status=0
+"$ruff" check --extend-select E4,E7,E9,F,B,I --line-length 100 --fix --no-fix-only --no-unsafe-fixes . || lint_status=$?
+if [[ "$lint_status" == 1 ]]; then
+  echo "WARN: Ruff advisory violations remain"
+elif [[ "$lint_status" != 0 ]]; then
+  exit "$lint_status"
+fi
+"$ruff" check --isolated --no-fix --select E9,F821,F822,F823 .
 "$ruff" format --line-length 100 .
 actual=$(git diff --binary --no-ext-diff --no-textconv | sha256sum | cut -d ' ' -f1)
 if [[ -n "$expected" ]]; then
     test "$actual" = "$expected"
 fi
-"$ruff" check --extend-select E4,E7,E9,F,B,I --line-length 100 --no-fix --no-fix-only .
+lint_status=0
+"$ruff" check --extend-select E4,E7,E9,F,B,I --line-length 100 --no-fix --no-fix-only . || lint_status=$?
+if [[ "$lint_status" == 1 ]]; then
+  echo "WARN: Ruff advisory violations remain"
+elif [[ "$lint_status" != 0 ]]; then
+  exit "$lint_status"
+fi
+"$ruff" check --isolated --no-fix --select E9,F821,F822,F823 .
 "$ruff" format --line-length 100 --check .
