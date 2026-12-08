@@ -499,3 +499,17 @@ def test_quality_correction_default(tmp_path: Path) -> None:
     assert source.read_text(encoding="utf-8") == "value = 1\n"
     assert subprocess.run(command, env=environment, check=False).returncode == 0
     assert source.read_text(encoding="utf-8") == "value = 1\n"
+
+
+def test_quality_lint_severity() -> None:
+    from forge_ci.aggregate import stage_outcome, validation_summary
+
+    assert stage_outcome(["ruff", "check", "--fix"], 1) == "WARN"
+    assert stage_outcome(["ruff", "check"], 1) == "WARN"
+    assert stage_outcome(["ruff", "check", "--select", "F821"], 1) == "FAIL"
+    assert stage_outcome(["ruff", "check"], 2) == "FAIL"
+    assert stage_outcome(["ruff", "format"], 1) == "FAIL"
+    summary = validation_summary([("Ruff advisory lint", "WARN", 0.0, 1)], 0)
+    assert "Warnings: 1" in summary
+    assert "PASSED WITH WARNINGS" in summary
+    assert "Exit code: 0" in summary
