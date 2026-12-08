@@ -18,7 +18,13 @@ from typing import IO, Any
 
 from forge_ci.aggregate import prerequisite, stage_name, validation_summary
 from forge_ci.clipboard import copy, summarize
-from forge_ci.environment import is_termux, provision, ruff_executable
+from forge_ci.environment import (
+    activated_environment,
+    is_termux,
+    provision,
+    ruff_executable,
+    selected_python,
+)
 from forge_ci.github_tools import main as github_main
 from forge_ci.policy import (
     DEFAULT_FAULTHANDLER_TIMEOUT,
@@ -144,6 +150,18 @@ def main(
     ):
         parser.error("Ruff and mypy forwarding accepts paths only")
     root = args.repo.resolve()
+    if _config is None and args.action not in {"init", "create-env"}:
+        try:
+            interpreter = selected_python(root)
+            if interpreter is not None and interpreter != Path(sys.executable):
+                environment = activated_environment(interpreter)
+                print(f"Quality interpreter: {interpreter}", flush=True)
+                return subprocess.call(
+                    [str(interpreter), "-I", "-m", "forge_ci", *arguments],
+                    env=environment,
+                )
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
     if args.sync:
         if args.action != "validate":
             parser.error("--sync requires validate")
@@ -799,9 +817,7 @@ def main(
                     "-o",
                     f"faulthandler_timeout={testing['faulthandler_timeout']}",
                 ]
-    environment = os.environ.copy()
-    environment.pop("PYTHONPATH", None)
-    environment.pop("PYTHONHOME", None)
+    environment = activated_environment(Path(sys.executable))
     environment["PYTHONNOUSERSITE"] = "1"
     environment["PYTHONUNBUFFERED"] = "1"
     environment["FORGE_CLIPBOARD_DISABLED"] = "1"
