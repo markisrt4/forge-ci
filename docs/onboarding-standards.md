@@ -87,3 +87,10 @@ documentation profile must match the trusted hosted policy.
 A read-only assessment reports both gates and contract-specific findings when
 both are selected. Use `--docs both` to request both checks for a legacy
 checkout without an explicit policy. The assessment is not certification.
+
+For C/C++ and mixed-language onboarding, generated templates include an
+explicit `[native.documentation]` Doxyfile, strict native Doxygen validation,
+and hosted Doxygen provisioning. Native Doxygen is distinct from Python's
+`doxygen_docstrings` check; mixed projects require both. The read-only
+assessment flags missing native Doxygen configuration and does not claim that
+native source comments are compliant without running the native gate.

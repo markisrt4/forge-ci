@@ -19,6 +19,7 @@ def apply_files(
         raise ValueError("Consumer checkout must be the repository root")
     allowed = {
         "forge-ci.toml",
+        "Doxyfile",
         "scripts/install_forge_ci.sh",
         ".github/workflows/forge-quality.yml",
     }

@@ -107,6 +107,23 @@ def assess(
         native = config.get("native", {})
         if not isinstance(native, dict) or not native.get("source_roots"):
             findings.append(_finding("native_configuration", "Missing native source roots"))
+        documentation_config = (
+            native.get("documentation") if isinstance(native, dict) else None
+        )
+        if not isinstance(documentation_config, dict):
+            findings.append(_finding("native_docs", "Missing native Doxygen policy"))
+        else:
+            config_name = documentation_config.get("config")
+            if not isinstance(config_name, str) or not config_name:
+                findings.append(_finding("native_docs", "Missing Doxygen config path"))
+            else:
+                doxygen_file = (root / config_name).resolve()
+                if (
+                    Path(config_name).is_absolute()
+                    or not doxygen_file.is_relative_to(root)
+                    or not doxygen_file.is_file()
+                ):
+                    findings.append(_finding("native_docs", "Invalid Doxygen config"))
     if language in {"python", "mixed"} and doxygen and not source:
         findings.append(_finding("module_root", "Doxygen checks require a source root"))
     if language in {"python", "mixed"} and source:

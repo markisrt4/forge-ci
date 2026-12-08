@@ -55,6 +55,7 @@ def consumer_files(
         native = (
             f"\n[native]\nsource_roots = [{json.dumps(native_root)}]\n"
             f"\n[native.build]\nsource_directory = {json.dumps(cmake_directory)}\n"
+            '\n[native.documentation]\nconfig = "Doxyfile"\n'
         )
         if language == "mixed":
             config = config.replace('language = "python"', 'language = "mixed"')
@@ -120,15 +121,24 @@ jobs:
             "      - name: Install native tools\n"
             "        run: sudo apt-get update && sudo apt-get install -y "
             "clang-18 clang-format-18 clang-tidy-18 libclang-rt-18-dev "
-            "gcc g++ cmake make\n"
+            "gcc g++ cmake make doxygen\n"
             "      - name: Install pinned Forge CI",
         )
         if language != "mixed":
             start = workflow.index("      - name: Provision dependencies")
             end = workflow.index("      - name: Shared quality gate")
             workflow = workflow[:start] + workflow[end:]
-    return {
+    files = {
         "forge-ci.toml": config,
         "scripts/install_forge_ci.sh": installer,
         ".github/workflows/forge-quality.yml": workflow,
     }
+    if language != "python":
+        files["Doxyfile"] = (
+            "PROJECT_NAME = Consumer\n"
+            "GENERATE_HTML = NO\n"
+            "GENERATE_LATEX = NO\n"
+            "GENERATE_XML = NO\n"
+            "QUIET = YES\n"
+        )
+    return files

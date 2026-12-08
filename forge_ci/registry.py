@@ -162,17 +162,20 @@ def documentation_profile(
         "markdown_links": True,
         "mermaid_legends": True,
     }
+    requirements: dict[str, bool] = {}
     for key, default in defaults.items():
-        if type(policy.get(key, default)) is not bool:
+        value = policy.get(key, default)
+        if type(value) is not bool:
             raise ValueError(f"Invalid documentation requirement: {key}")
-    legend = policy.get("mermaid_legend_class", "forge-diagram-legend")
-    if legend != "forge-diagram-legend":
+        requirements[key] = value
+    legend = "forge-diagram-legend"
+    if policy.get("mermaid_legend_class", legend) != legend:
         raise ValueError("Invalid trusted Mermaid legend class")
     return (
-        policy.get("doxygen_docstrings", defaults["doxygen_docstrings"]),
-        policy.get("interface_contracts", defaults["interface_contracts"]),
-        policy.get("markdown_links", True),
-        policy.get("mermaid_legends", True),
+        requirements["doxygen_docstrings"],
+        requirements["interface_contracts"],
+        requirements["markdown_links"],
+        requirements["mermaid_legends"],
         legend,
     )
 

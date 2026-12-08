@@ -56,6 +56,9 @@ def test_native_templates(language: str) -> None:
     assert config["native"]["source_roots"] == ["native/src"]
     assert config["native"]["build"]["source_directory"] == "native"
     assert "clang-format-18" in files[".github/workflows/forge-quality.yml"]
+    assert "doxygen" in files[".github/workflows/forge-quality.yml"]
+    assert config["native"]["documentation"]["config"] == "Doxyfile"
+    assert "PROJECT_NAME" in files["Doxyfile"]
 
 
 @pytest.mark.parametrize("extras", [[], ["dev"], ["quality"], ["dev", "quality"]])
