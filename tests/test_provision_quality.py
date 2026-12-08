@@ -11,7 +11,7 @@ def test_provisioning_defaults_to_full_project():
     """Install project dependencies before checking their revisions."""
     action = (ROOT / "actions/provision-quality/action.yml").read_text()
     assert "default: 'true'" in action
-    assert action.index('pip install -e') < action.index("Verify dependency revisions")
+    assert action.index("pip install -e") < action.index("Verify dependency revisions")
     assert "steps.project.outputs.extras" in action
 
 
@@ -19,7 +19,10 @@ def test_tool_only_provisioning_skips_project_verification():
     """Do not require project dependencies in a tool-only environment."""
     action = (ROOT / "actions/provision-quality/action.yml").read_text()
     assert action.count("if: inputs.install-project == 'true'") == 2
-    assert "Verify dependency revisions\n      if: inputs.install-project == 'true'" in action
+    assert (
+        "Verify dependency revisions\n      if: inputs.install-project == 'true'"
+        in action
+    )
 
 
 @pytest.mark.parametrize("name", ["build", "types", "unit", "specialized"])
