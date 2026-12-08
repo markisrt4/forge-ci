@@ -6,14 +6,15 @@ import argparse
 import json
 import tomllib
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 from typing import Any
 
 from forge_ci_engine.check_docstrings import (
     documentation_errors,
     documentation_fixes,
 )
-from forge_ci_engine.check_mermaid_legends import has_legend, iter_markdown
 from forge_ci_engine import check_markdown_links
+from forge_ci_engine.check_mermaid_legends import has_legend, iter_markdown
 
 
 def _finding(rule: str, detail: str, *, fixable: bool = False) -> dict[str, object]:
@@ -67,20 +68,20 @@ def assess(
         if not target.is_relative_to(root) or not target.is_dir():
             findings.append(_finding("module_root", f"Invalid module root: {source}"))
         elif docs_mode == "docstrings":
-            for path in sorted(target.rglob("*.py")):
-                original = path.read_text(encoding="utf-8")
-                revised = documentation_fixes(path, root=target)
-                revised_errors = set(documentation_errors(path.parent, proposed={path: revised}))
-                for error in documentation_errors(path.parent):
-                    if not error.startswith(str(path) + ":"):
-                        continue
-                    findings.append(_finding("doxygen_docstrings", error, fixable=error not in revised_errors))
+            existing_errors = documentation_errors(target)
+            proposed = {
+                path: documentation_fixes(path, root=target)
+                for path in sorted(target.rglob("*.py"))
+            }
+            revised_errors = set(documentation_errors(target, proposed=proposed))
+            for error in existing_errors:
+                findings.append(
+                    _finding("doxygen_docstrings", error, fixable=error not in revised_errors)
+                )
     for path in iter_markdown(root):
         content = path.read_text(encoding="utf-8")
         if "```mermaid" in content and not has_legend(content, "forge-diagram-legend"):
             findings.append(_finding("mermaid_legends", f"{path.relative_to(root)}: missing forge-diagram-legend"))
-    from urllib.parse import unquote, urlsplit
-
     for path in iter_markdown(root):
         markdown = path.read_text(encoding="utf-8")
         for destination in check_markdown_links._destinations(markdown):
