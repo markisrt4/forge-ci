@@ -218,9 +218,7 @@ def test_combined_gate(tmp_path, language, failure):
     }
     if failure != "none":
         env[failure.upper()] = "failure"
-    result = subprocess.run(
-        ["bash", "-c", script], env=env, cwd=tmp_path, check=False
-    )
+    result = subprocess.run(["bash", "-c", script], env=env, cwd=tmp_path, check=False)
     assert (result.returncode == 0) is (failure == "none")
 
 
