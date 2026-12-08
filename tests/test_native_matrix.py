@@ -71,7 +71,9 @@ def test_real_ubsan(tmp_path: Path, compiler: str) -> None:
     assert "runtime error" in report.read_text()
 
 
-@pytest.mark.parametrize("action,stage", [("test", "test_native"), ("types", "analyze")])
+@pytest.mark.parametrize(
+    "action,stage", [("test", "test_native"), ("types", "analyze")]
+)
 def test_standalone_native_stage_builds_first(
     tmp_path: Path, action: str, stage: str
 ) -> None:
