@@ -1097,7 +1097,7 @@ def main(
         if log_path is not None:
             print(f"Diagnostic log: {log_path}", flush=True)
             print(
-                f"To capture clipboard: forge-clipboard --full < {shlex.quote(log_path)}",
+                f"\nforge-clipboard --full < {shlex.quote(log_path)}",
                 flush=True,
             )
     return status
