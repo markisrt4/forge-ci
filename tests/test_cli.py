@@ -472,3 +472,30 @@ def test_focused_mypy_rejects_invalid_targets(tmp_path: Path) -> None:
     command = ["forge-ci", "--repo", str(tmp_path), "types", "--"]
     for target in ("--no-strict", "../", "missing.py", str(tmp_path), "@args.txt"):
         assert subprocess.run([*command, target], check=False).returncode == 2
+
+
+def test_quality_correction_default(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text("", encoding="utf-8")
+    (tmp_path / "forge-ci.toml").write_text(
+        'schema_version = 1\nlanguage = "python"\n'
+        '[quality]\nstages = ["check"]\n',
+        encoding="utf-8",
+    )
+    source = tmp_path / "example.py"
+    original = "value=1\n"
+    source.write_text(original, encoding="utf-8")
+    environment = os.environ.copy()
+    environment.pop("CI", None)
+    environment.pop("GITHUB_ACTIONS", None)
+    command = ["forge-ci", "--repo", str(tmp_path), "quality"]
+    result = subprocess.run([*command, "--check"], env=environment, check=False)
+    assert result.returncode != 0
+    assert source.read_text(encoding="utf-8") == original
+    environment["CI"] = "true"
+    assert subprocess.run(command, env=environment, check=False).returncode != 0
+    assert source.read_text(encoding="utf-8") == original
+    environment.pop("CI")
+    assert subprocess.run(command, env=environment, check=False).returncode == 0
+    assert source.read_text(encoding="utf-8") == "value = 1\n"
+    assert subprocess.run(command, env=environment, check=False).returncode == 0
+    assert source.read_text(encoding="utf-8") == "value = 1\n"
