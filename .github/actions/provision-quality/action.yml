@@ -3,7 +3,7 @@ description: Install the centrally pinned quality engine in the consumer environ
 inputs:
   install-project:
     description: Install the consumer and its dev and quality extras
-    default: 'false'
+    default: 'true'
 runs:
   using: composite
   steps:
@@ -44,6 +44,7 @@ runs:
         .venv-quality/bin/python -I -c 'from forge_ci.cli import main; from importlib.metadata import version; assert version("forge-ci") == "0.10.2"'
         .venv-quality/bin/python -m pip check
     - name: Verify dependency revisions
+      if: inputs.install-project == 'true'
       shell: bash
       working-directory: source
       env:
