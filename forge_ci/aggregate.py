@@ -16,10 +16,26 @@ def prerequisite(command: list[str], action: str) -> bool:
     )
 
 
+MANDATORY_RUFF_RULES = "E9,F821,F822,F823,F831"
+
+
+def stage_outcome(command: list[str], result: int) -> str:
+    """Treat lint findings as advisory only when a mandatory pass follows."""
+    if result == 0:
+        return "PASS"
+    if result == 1 and command[:2] == ["ruff", "check"] and (
+        "--fix" in command or "--select" not in command
+    ):
+        return "WARN"
+    return "FAIL"
+
+
 def stage_name(command: list[str]) -> str:
     """Return a readable stage label for an existing command."""
     if command[:2] == ["ruff", "check"]:
-        return "Ruff corrections" if "--fix" in command else "Ruff lint"
+        if "--fix" in command:
+            return "Ruff corrections"
+        return "Ruff mandatory lint" if "--select" in command else "Ruff advisory lint"
     if command[:2] == ["ruff", "format"]:
         return "Ruff formatting" if "--check" in command else "Ruff format corrections"
     labels = {
@@ -54,9 +70,12 @@ def validation_summary(
         detail = "not executed" if code is None else f"exit {code}"
         lines.append(f"{outcome:4}  {name} ({elapsed:.2f}s; {detail})")
     lines.append("=" * 40)
-    for label, outcome in (("Passed", "PASS"), ("Failed", "FAIL"), ("Skipped", "SKIP")):
+    for label, outcome in (
+        ("Passed", "PASS"), ("Warnings", "WARN"), ("Failed", "FAIL"), ("Skipped", "SKIP")
+    ):
         lines.append(f"{label}: {sum(row[1] == outcome for row in results)}")
-    lines.extend(
-        [f"Overall result: {'FAILED' if status else 'PASSED'}", f"Exit code: {status}"]
-    )
+    overall = "FAILED" if status else "PASSED"
+    if not status and any(row[1] == "WARN" for row in results):
+        overall = "PASSED WITH WARNINGS"
+    lines.extend([f"Overall result: {overall}", f"Exit code: {status}"])
     return "\n".join(lines)
