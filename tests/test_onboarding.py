@@ -16,10 +16,12 @@ def test_inspect(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
             "a" * 40,
             json.dumps([{"name": "pyproject.toml"}, {"name": ".github"}]),
             json.dumps({"tree": [], "truncated": False}),
+            "[project]\nname = \"library\"\n",
         ]
     )
     monkeypatch.setattr(onboarding, "capture", lambda *args: next(responses))
     plan = onboarding.inspect(tmp_path, "example/library")
+    assert plan["quality_extras"] == []
     assert plan["language"] == "python"
     assert plan["revision"] == "a" * 40
     assert plan["existing_workflows"] is True
@@ -42,9 +44,11 @@ def test_nested_mixed(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
                     "truncated": False,
                 }
             ),
+            '[project.optional-dependencies]\ndev = ["pytest"]\n',
         ]
     )
     monkeypatch.setattr(onboarding, "capture", lambda *args: next(responses))
     plan = onboarding.inspect(tmp_path, "example/library")
+    assert plan["quality_extras"] == ["dev"]
     assert plan["language"] == "mixed"
     assert plan["cmake_projects"] == ["apps/map/CMakeLists.txt"]
