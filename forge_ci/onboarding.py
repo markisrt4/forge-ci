@@ -201,16 +201,19 @@ def main(arguments: list[str], *, root: Path) -> int:
             if args.preflight:
                 from forge_ci.onboarding_preflight import preflight
 
+                diagnostics: dict[str, str] = {}
                 checks = preflight(
                     root,
                     args.repository,
                     result["revision"],
                     use_gh_auth=args.use_gh_auth,
+                    diagnostics=diagnostics,
                 )
                 result["credential_source"] = (
                     "developer" if args.use_gh_auth else "quality-token"
                 )
                 result["preflight"] = checks
+                result["preflight_diagnostics"] = diagnostics
                 print(json.dumps(result, indent=2, sort_keys=True))
                 return int(not all(checks.values()))
         elif args.operation == "discover":
