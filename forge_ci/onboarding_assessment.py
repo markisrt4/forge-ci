@@ -102,13 +102,16 @@ def assess(
                         "doxygen_docstrings", error, fixable=error not in revised_errors
                     )
                 )
+    legend_class = documentation.get("mermaid_legend_class", "forge-diagram-legend")
+    if not isinstance(legend_class, str) or not legend_class.strip():
+        raise ValueError("Invalid Mermaid legend class")
     for path in iter_markdown(root):
         content = path.read_text(encoding="utf-8")
-        if "```mermaid" in content and not has_legend(content, "forge-diagram-legend"):
+        if "```mermaid" in content and not has_legend(content, legend_class):
             findings.append(
                 _finding(
                     "mermaid_legends",
-                    f"{path.relative_to(root)}: missing forge-diagram-legend",
+                    f"{path.relative_to(root)}: missing {legend_class}",
                 )
             )
     for path in iter_markdown(root):
