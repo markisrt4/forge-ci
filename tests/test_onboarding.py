@@ -16,7 +16,7 @@ def test_inspect(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
             "a" * 40,
             json.dumps([{"name": "pyproject.toml"}, {"name": ".github"}]),
             json.dumps({"tree": [], "truncated": False}),
-            "[project]\nname = \"library\"\n",
+            '[project]\nname = "library"\n',
         ]
     )
     monkeypatch.setattr(onboarding, "capture", lambda *args: next(responses))

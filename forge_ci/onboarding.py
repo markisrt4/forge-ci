@@ -51,9 +51,7 @@ def inspect(root: Path, repository: str) -> dict[str, Any]:
     python = "pyproject.toml" in names
     tree = json.loads(
         capture(
-            root,
-            "gh",
-            "api", f"repos/{repository}/git/trees/{revision}?recursive=1"
+            root, "gh", "api", f"repos/{repository}/git/trees/{revision}?recursive=1"
         )
     )
     if tree.get("truncated"):
@@ -74,7 +72,9 @@ def inspect(root: Path, repository: str) -> dict[str, Any]:
     extras: list[str] = []
     if python:
         project_text = capture(
-            root, "gh", "api",
+            root,
+            "gh",
+            "api",
             f"repos/{repository}/contents/pyproject.toml?ref={revision}",
             "-H",
             "Accept: application/vnd.github.raw+json",
