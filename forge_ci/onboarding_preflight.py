@@ -6,8 +6,29 @@ import subprocess
 from pathlib import Path
 
 
+def failure_reason(stderr: str) -> str:
+    """Classify failures without returning potentially sensitive command output."""
+    message = stderr.lower()
+    if "host key verification failed" in message:
+        return "Host key verification failed; review trusted SSH host keys."
+    if "permission denied (publickey)" in message:
+        return "SSH authentication failed; check ssh-add -l and registered keys."
+    if "agent refused operation" in message:
+        return "SSH agent refused signing; unlock or reload the identity."
+    if "could not resolve" in message:
+        return "Host resolution failed; check network and DNS."
+    if "403" in message or "401" in message:
+        return "API authentication or permission denied."
+    return "Credential probe failed; verify access and configuration."
+
+
 def preflight(
-    root: Path, repository: str, revision: str, *, use_gh_auth: bool = False
+    root: Path,
+    repository: str,
+    revision: str,
+    *,
+    use_gh_auth: bool = False,
+    diagnostics: dict[str, str] | None = None,
 ) -> dict[str, bool]:
     """Probe SSH and effective status-write access using the supplied quality token."""
     from forge_ci.registry import valid_repository
@@ -46,18 +67,22 @@ def preflight(
     results: dict[str, bool] = {}
     for name, command in commands.items():
         try:
-            results[name] = (
-                subprocess.run(
-                    command,
-                    cwd=root,
-                    env=environment,
-                    check=False,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    timeout=30,
-                ).returncode
-                == 0
+            completed = subprocess.run(
+                command,
+                cwd=root,
+                env=environment,
+                check=False,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                timeout=30,
+                text=True,
+                errors="replace",
             )
+            results[name] = completed.returncode == 0
+            if not results[name] and diagnostics is not None:
+                diagnostics[name] = failure_reason(completed.stderr or "")
         except (OSError, subprocess.TimeoutExpired):
             results[name] = False
+            if diagnostics is not None:
+                diagnostics[name] = "Probe could not start or timed out."
     return results
