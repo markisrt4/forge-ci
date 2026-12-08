@@ -141,6 +141,40 @@ def static_profile(path: Path, repository: str) -> tuple[str, str, str]:
     return root, docs, "true" if exceptions else "false"
 
 
+def documentation_profile(path: Path, repository: str) -> tuple[bool, bool, bool, bool, str]:
+    """Return independent trusted documentation gates, retaining legacy defaults."""
+    entry = repository_entry(path, repository)
+    _, legacy_docs, _ = static_profile(path, repository)
+    policy = entry.get("documentation", {})
+    if not isinstance(policy, dict) or policy.keys() - {
+        "doxygen_docstrings",
+        "interface_contracts",
+        "markdown_links",
+        "mermaid_legends",
+        "mermaid_legend_class",
+    }:
+        raise ValueError("Invalid trusted documentation profile")
+    defaults = {
+        "doxygen_docstrings": legacy_docs == "docstrings",
+        "interface_contracts": legacy_docs == "interfaces",
+        "markdown_links": True,
+        "mermaid_legends": True,
+    }
+    for key, default in defaults.items():
+        if type(policy.get(key, default)) is not bool:
+            raise ValueError(f"Invalid documentation requirement: {key}")
+    legend = policy.get("mermaid_legend_class", "forge-diagram-legend")
+    if legend != "forge-diagram-legend":
+        raise ValueError("Invalid trusted Mermaid legend class")
+    return (
+        policy.get("doxygen_docstrings", defaults["doxygen_docstrings"]),
+        policy.get("interface_contracts", defaults["interface_contracts"]),
+        policy.get("markdown_links", True),
+        policy.get("mermaid_legends", True),
+        legend,
+    )
+
+
 def quality_extras(path: Path, repository: str) -> str:
     """Return trusted Python extras for hosted project provisioning."""
     entry = repository_entry(path, repository)

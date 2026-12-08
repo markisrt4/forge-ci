@@ -553,7 +553,19 @@ def main(
                 or not constraint_path.is_file()
             ):
                 parser.error("constraints must be a file inside the repository")
+        documentation = config.get("documentation", {})
+        if not isinstance(documentation, dict):
+            parser.error("Invalid documentation configuration")
         docs_root = config.get("doxygen_root")
+        doxygen_enabled = documentation.get("doxygen_docstrings")
+        if doxygen_enabled is not None and type(doxygen_enabled) is not bool:
+            parser.error("doxygen_docstrings must be a boolean")
+        if doxygen_enabled is False and docs_root is not None:
+            parser.error("doxygen_docstrings conflicts with doxygen_root")
+        if doxygen_enabled is True and docs_root is None:
+            docs_root = quality.get("module_root")
+        if doxygen_enabled is True and docs_root is None:
+            parser.error("doxygen_docstrings requires quality.module_root")
         docs: list[list[str]] = []
         if docs_root is not None:
             if not isinstance(docs_root, str) or not docs_root:
@@ -577,6 +589,7 @@ def main(
             "doxygen_version",
             "doxygen_config",
             "interface_contracts",
+            "doxygen_docstrings",
         }:
             parser.error("Invalid documentation configuration")
         for key in ("markdown_links", "mermaid_legends", "doxygen_generate"):

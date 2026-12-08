@@ -179,3 +179,14 @@ files and `repositories.toml.onboarding` proposal before committing either.
 Keep correction and agent dispatch disabled until explicitly authorized.
 Certify the exact committed consumer revision using hosted validation after
 reviewed registry enrollment. A successful credential probe is not certification.
+
+
+## Independent documentation enforcement
+
+Forge CI 0.10.3 resolves trusted per-consumer `documentation` booleans
+(`doxygen_docstrings`, `interface_contracts`, `markdown_links`, and
+`mermaid_legends`) independently. Python Doxygen and interface checks both
+run when enabled; neither replaces the other. The older `static.docs` mode
+remains supported as a compatibility default. Hosted static validation rejects
+consumer configuration drift from the trusted registry, including disabled
+validators. See [onboarding standards](onboarding-standards.md).

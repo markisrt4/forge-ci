@@ -50,6 +50,13 @@ def enroll(
         "agent_dispatch": False,
         "release": {"branch": branch, "pins": "installer"},
         "static": {"root": module_root, "docs": docs, "size_exceptions": False},
+        "documentation": {
+            "doxygen_docstrings": True,
+            "interface_contracts": True,
+            "markdown_links": True,
+            "mermaid_legends": True,
+            "mermaid_legend_class": "forge-diagram-legend",
+        },
     }
     if quality_extras is not None:
         if any(name not in {"dev", "quality"} for name in quality_extras):
@@ -68,6 +75,9 @@ def enroll(
         f'release = {{ branch = {json.dumps(branch)}, pins = "installer" }}\n'
         f"static = {{ root = {json.dumps(module_root)}, docs = {json.dumps(docs)}, "
         "size_exceptions = false }\n"
+        'documentation = { doxygen_docstrings = true, interface_contracts = true, '
+        'markdown_links = true, mermaid_legends = true, '
+        'mermaid_legend_class = "forge-diagram-legend" }\n'
     )
     if quality_extras is not None:
         addition += f"quality_extras = {json.dumps(quality_extras)}\n"

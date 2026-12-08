@@ -42,11 +42,8 @@ def _returns_value(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
     )
 
 
-def main() -> int:
-    """Check every public method declared by an explicit interface module."""
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", type=Path, required=True)
-    root = parser.parse_args().root.resolve()
+def documentation_errors(root: Path) -> tuple[list[str], int]:
+    """Return missing Doxygen contracts in public interface declarations."""
     failures: list[str] = []
     checked_methods = 0
 
@@ -90,6 +87,15 @@ def main() -> int:
                 if _returns_value(method) and not RETURN_PATTERN.search(docstring):
                     failures.append(f"{location}: missing @return or @retval")
 
+    return failures, checked_methods
+
+
+def main() -> int:
+    """Check every public method declared by an explicit interface module."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, required=True)
+    root = parser.parse_args().root.resolve()
+    failures, checked_methods = documentation_errors(root)
     if failures:
         print("\n".join(failures), file=sys.stderr)
         print(

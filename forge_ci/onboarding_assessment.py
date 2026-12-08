@@ -9,6 +9,7 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
+from forge_ci.interface_docs import documentation_errors as interface_errors
 from forge_ci_engine import check_markdown_links
 from forge_ci_engine.check_docstrings import documentation_errors, documentation_fixes
 from forge_ci_engine.check_mermaid_legends import has_legend, iter_markdown
@@ -50,16 +51,23 @@ def assess(
     source = module_root or quality.get("module_root") or config.get("doxygen_root")
     if not isinstance(source, str):
         source = None
-    if docs is not None:
-        docs_mode = docs
-    elif config.get("doxygen_root"):
-        docs_mode = "docstrings"
-    elif documentation.get("interface_contracts"):
-        docs_mode = "interfaces"
-    else:
-        docs_mode = "none"
-    if docs_mode not in {"docstrings", "interfaces", "none"}:
+    if docs is not None and docs not in {"docstrings", "interfaces", "both", "none"}:
         raise ValueError("Unsupported documentation mode")
+    doxygen = documentation.get(
+        "doxygen_docstrings", bool(config.get("doxygen_root"))
+    )
+    interfaces = documentation.get("interface_contracts", False)
+    if type(doxygen) is not bool or type(interfaces) is not bool:
+        raise ValueError("Invalid documentation requirements")
+    if docs is not None:
+        doxygen = docs in {"docstrings", "both"}
+        interfaces = docs in {"interfaces", "both"}
+    docs_mode = (
+        "both" if doxygen and interfaces
+        else "docstrings" if doxygen
+        else "interfaces" if interfaces
+        else "none"
+    )
     rules = [
         "markdown_links",
         "mermaid_legends",
@@ -69,9 +77,9 @@ def assess(
     ]
     if language in {"python", "mixed"}:
         rules += ["ruff_check", "ruff_format", "mypy_strict", "pytest", "package_build"]
-        if docs_mode == "docstrings":
+        if doxygen:
             rules += ["doxygen_docstrings"]
-        elif docs_mode == "interfaces":
+        if interfaces:
             rules += ["interface_contracts"]
     if language in {"c", "cpp", "mixed"}:
         rules += [
@@ -92,13 +100,13 @@ def assess(
         native = config.get("native", {})
         if not isinstance(native, dict) or not native.get("source_roots"):
             findings.append(_finding("native_configuration", "Missing native source roots"))
-    if language in {"python", "mixed"} and docs_mode == "docstrings" and not source:
+    if language in {"python", "mixed"} and doxygen and not source:
         findings.append(_finding("module_root", "Doxygen checks require a source root"))
     if language in {"python", "mixed"} and source:
         target = (root / source).resolve()
         if not target.is_relative_to(root) or not target.is_dir():
             findings.append(_finding("module_root", f"Invalid module root: {source}"))
-        elif docs_mode == "docstrings":
+        elif doxygen:
             existing_errors = documentation_errors(target)
             proposed = {
                 path: documentation_fixes(path, root=target)
@@ -116,6 +124,9 @@ def assess(
                         fixable=_diagnostic_identity(error) not in revised_errors,
                     )
                 )
+    if language in {"python", "mixed"} and interfaces:
+        errors, _ = interface_errors(root)
+        findings.extend(_finding("interface_contracts", error) for error in errors)
     legend_class = documentation.get("mermaid_legend_class", "forge-diagram-legend")
     if not isinstance(legend_class, str) or not legend_class.strip():
         raise ValueError("Invalid Mermaid legend class")
@@ -151,7 +162,7 @@ def main(arguments: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checkout", type=Path)
     parser.add_argument("--module-root")
-    parser.add_argument("--docs", choices=("docstrings", "interfaces", "none"))
+    parser.add_argument("--docs", choices=("docstrings", "interfaces", "both", "none"))
     args = parser.parse_args(arguments)
     report = assess(args.checkout, module_root=args.module_root, docs=args.docs)
     print(json.dumps(report, indent=2, sort_keys=True))

@@ -5,36 +5,37 @@ import subprocess
 import sys
 from pathlib import Path
 
-from forge_ci.registry import static_profile
+from forge_ci.registry import documentation_profile, static_profile
 from forge_ci.static_commands import markdown, mermaid, validator
 from forge_ci.static_policy import verify_static_policy
 
 
 def plan(engine: Path, registry: Path, repository: str, root: Path) -> list[list[str]]:
     """Resolve the trusted hosted documentation and size policy."""
-    module_root, docs, exceptions = static_profile(registry, repository)
+    module_root, _, exceptions = static_profile(registry, repository)
+    doxygen, interfaces, links, legends, legend_class = documentation_profile(
+        registry, repository
+    )
     source = root / module_root
     if source.resolve() != source or not source.is_relative_to(root):
         raise ValueError("Unsafe hosted module root")
     if not source.is_dir():
         raise ValueError("Missing hosted module root")
     commands = []
-    if docs == "docstrings":
+    if doxygen:
         commands.append(
             validator(
                 "forge_ci_engine.check_docstrings", "--root", str(source), engine=engine
             )
         )
-    elif docs == "interfaces":
+    if interfaces:
         commands.append(
             validator("forge_ci.interface_docs", "--root", str(root), engine=engine)
         )
-    commands.extend(
-        [
-            markdown(root, engine=engine),
-            mermaid(root, "forge-diagram-legend", engine=engine),
-        ]
-    )
+    if links:
+        commands.append(markdown(root, engine=engine))
+    if legends:
+        commands.append(mermaid(root, legend_class, engine=engine))
     size = validator(
         "forge_ci.module_size",
         "--max-lines",
@@ -61,7 +62,18 @@ def main() -> int:
     root = Path.cwd()
     repository = sys.argv[1]
     try:
-        verify_static_policy(root, *static_profile(registry, repository))
+        doxygen, interfaces, links, legends, legend_class = documentation_profile(
+            registry, repository
+        )
+        verify_static_policy(
+            root,
+            *static_profile(registry, repository),
+            doxygen=doxygen,
+            interfaces=interfaces,
+            markdown_links=links,
+            mermaid_legends=legends,
+            legend_class=legend_class,
+        )
         commands = plan(engine, registry, repository, root)
     except (OSError, ValueError, TypeError) as exc:
         print(f"Hosted static policy rejected: {exc}", file=sys.stderr)

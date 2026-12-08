@@ -58,3 +58,32 @@ Registry entries remain disabled until the maintainer authorizes activation. Do 
 The central release workflow synchronizes explicitly enrolled installer pins after artifact verification. It dispatches the shared validation workflow against each exact synchronized revision. Native authorization comes from the trusted registry; mixed-language validation requires both the native and Python gates. A registry release entry is distinct from agent dispatch permission. Keep new consumers out of release enrollment until their initial PR is certified and merged.
 
 The assessment is a static preflight, not a substitute for executing Ruff, mypy, pytest, native tools, or package builds. The maintainer runs the full quality gate before publishing a release candidate.
+
+
+## Standardized documentation policy (0.10.3)
+
+Python and mixed-language consumers must enforce Doxygen documentation for public
+modules, classes, functions and methods. Interface contract checks run **in
+addition** for public interface methods. Markdown links and Mermaid legends
+remain independent required checks. Configure them explicitly:
+
+```toml
+[documentation]
+doxygen_docstrings = true
+interface_contracts = true
+markdown_links = true
+mermaid_legends = true
+mermaid_legend_class = "forge-diagram-legend"
+```
+
+The Doxygen source root comes from `quality.module_root`. Existing
+`doxygen_root` is still accepted and must agree with that root. Registry
+`static.docs = "docstrings"` and `"interfaces"` remain valid legacy defaults.
+An explicit trusted `repositories.<name>.documentation` policy overrides those
+defaults and permits both checks together. Consumers may continue using the
+legacy configuration until migrated, but an explicitly enrolled 0.10.3
+documentation profile must match the trusted hosted policy.
+
+A read-only assessment reports both gates and contract-specific findings when
+both are selected. Use `--docs both` to request both checks for a legacy
+checkout without an explicit policy. The assessment is not certification.
