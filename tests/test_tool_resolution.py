@@ -112,7 +112,7 @@ def test_candidate_correction_uses_the_selected_interpreter(
         capture_output=True,
         check=True,
     )
-    assert result.stdout.count("quality Ruff: check") == 2
+    assert result.stdout.count("quality Ruff: check") == 4
     assert result.stdout.count("quality Ruff: format") == 2
     assert "ruff 99.0.0" not in result.stdout
     assert ruff.is_file()
