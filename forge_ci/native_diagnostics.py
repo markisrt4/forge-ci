@@ -56,9 +56,12 @@ def validate_native(
     cutoff = time.time() - DEFAULT_LOG_RETENTION * 86400
     for previous in directory.glob("quality-native-*.log"):
         try:
-            if not previous.is_symlink() and previous.is_file():
-                if previous.stat().st_mtime < cutoff:
-                    previous.unlink()
+            if (
+                not previous.is_symlink()
+                and previous.is_file()
+                and previous.stat().st_mtime < cutoff
+            ):
+                previous.unlink()
         except OSError as exc:
             print(f"Log retention warning: {exc}", file=sys.stderr)
     results: list[tuple[str, str, float, int | None]] = []
