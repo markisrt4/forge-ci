@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import tomllib
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote, urlsplit
 
 from forge_ci_engine import check_markdown_links
 from forge_ci_engine.check_docstrings import documentation_errors, documentation_fixes
@@ -17,6 +17,11 @@ from forge_ci_engine.check_mermaid_legends import has_legend, iter_markdown
 def _finding(rule: str, detail: str, *, fixable: bool = False) -> dict[str, object]:
     """Represent one actionable standards violation."""
     return {"rule": rule, "detail": detail, "automatic": fixable}
+
+
+def _diagnostic_identity(error: str) -> str:
+    """Ignore source line shifts while retaining file, symbol and violation."""
+    return re.sub(r":\d+: ", ": ", error, count=1)
 
 
 def assess(
@@ -99,11 +104,16 @@ def assess(
                 path: documentation_fixes(path, root=target)
                 for path in sorted(target.rglob("*.py"))
             }
-            revised_errors = set(documentation_errors(target, proposed=proposed))
+            revised_errors = {
+                _diagnostic_identity(error)
+                for error in documentation_errors(target, proposed=proposed)
+            }
             for error in existing_errors:
                 findings.append(
                     _finding(
-                        "doxygen_docstrings", error, fixable=error not in revised_errors
+                        "doxygen_docstrings",
+                        error,
+                        fixable=_diagnostic_identity(error) not in revised_errors,
                     )
                 )
     legend_class = documentation.get("mermaid_legend_class", "forge-diagram-legend")
@@ -118,38 +128,8 @@ def assess(
                     f"{path.relative_to(root)}: missing {legend_class}",
                 )
             )
-    for path in iter_markdown(root):
-        markdown = path.read_text(encoding="utf-8")
-        for destination in check_markdown_links._destinations(markdown):
-            candidate = check_markdown_links._strip_optional_title(destination)
-            parsed = urlsplit(candidate)
-            if parsed.scheme or parsed.netloc or candidate.startswith(
-                ("mailto:", "tel:")
-            ):
-                continue
-            target = (
-                root / unquote(parsed.path).lstrip("/")
-                if parsed.path.startswith("/")
-                else path.parent / unquote(parsed.path)
-            ).resolve()
-            if not parsed.path:
-                target = path.resolve()
-            anchor = unquote(parsed.fragment)
-            if not target.is_relative_to(root) or not target.exists():
-                findings.append(
-                    _finding(
-                        "markdown_links",
-                        f"{path.relative_to(root)}: invalid link {destination}",
-                    )
-                )
-            elif anchor and target.suffix.lower() == ".md":
-                if anchor not in check_markdown_links._markdown_anchors(target):
-                    findings.append(
-                        _finding(
-                            "markdown_links",
-                            f"{path.relative_to(root)}: missing anchor {destination}",
-                        )
-                    )
+    link_errors, _, _, _ = check_markdown_links.inspect_links(root)
+    findings.extend(_finding("markdown_links", error) for error in link_errors)
     return {
         "checkout": str(root),
         "language": language,
