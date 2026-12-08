@@ -6,14 +6,11 @@ import argparse
 import json
 import tomllib
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
 from typing import Any
+from urllib.parse import unquote, urlsplit
 
-from forge_ci_engine.check_docstrings import (
-    documentation_errors,
-    documentation_fixes,
-)
 from forge_ci_engine import check_markdown_links
+from forge_ci_engine.check_docstrings import documentation_errors, documentation_fixes
 from forge_ci_engine.check_mermaid_legends import has_legend, iter_markdown
 
 
@@ -38,24 +35,38 @@ def assess(
         config = tomllib.loads(config_path.read_text(encoding="utf-8"))
     quality = config.get("quality", {})
     documentation = config.get("documentation", {})
-    language = config.get("language", "python" if (root / "pyproject.toml").exists() else "unknown")
+    language = config.get(
+        "language", "python" if (root / "pyproject.toml").exists() else "unknown"
+    )
     if language not in {"python", "c", "cpp", "mixed", "unknown"}:
         raise ValueError("Unsupported language")
     source = module_root or quality.get("module_root") or config.get("doxygen_root")
     if not isinstance(source, str):
         source = None
-    docs_mode = docs or ("docstrings" if config.get("doxygen_root") else "interfaces" if documentation.get("interface_contracts") else "none")
+    docs_mode = docs or (
+        "docstrings" if config.get("doxygen_root")
+        else "interfaces" if documentation.get("interface_contracts")
+        else "none"
+    )
     if docs_mode not in {"docstrings", "interfaces", "none"}:
         raise ValueError("Unsupported documentation mode")
-    rules = ["markdown_links", "mermaid_legends", "module_size", "dependency_provisioning", "CI_workflows"]
+    rules = [
+        "markdown_links", "mermaid_legends", "module_size",
+        "dependency_provisioning", "CI_workflows",
+    ]
     if language in {"python", "mixed"}:
-        rules += ["ruff_check", "ruff_format", "mypy_strict", "pytest", "package_build"]
+        rules += [
+            "ruff_check", "ruff_format", "mypy_strict", "pytest", "package_build",
+        ]
         if docs_mode == "docstrings":
             rules += ["doxygen_docstrings"]
         elif docs_mode == "interfaces":
             rules += ["interface_contracts"]
     if language in {"c", "cpp", "mixed"}:
-        rules += ["native_format", "native_static_analysis", "native_build", "native_tests", "native_docs"]
+        rules += [
+            "native_format", "native_static_analysis", "native_build",
+            "native_tests", "native_docs",
+        ]
     findings: list[dict[str, object]] = []
     if not config_path.is_file():
         findings.append(_finding("configuration", "Missing forge-ci.toml"))
@@ -76,18 +87,27 @@ def assess(
             revised_errors = set(documentation_errors(target, proposed=proposed))
             for error in existing_errors:
                 findings.append(
-                    _finding("doxygen_docstrings", error, fixable=error not in revised_errors)
+                    _finding(
+                        "doxygen_docstrings", error, fixable=error not in revised_errors
+                    )
                 )
     for path in iter_markdown(root):
         content = path.read_text(encoding="utf-8")
         if "```mermaid" in content and not has_legend(content, "forge-diagram-legend"):
-            findings.append(_finding("mermaid_legends", f"{path.relative_to(root)}: missing forge-diagram-legend"))
+            findings.append(
+                _finding(
+                    "mermaid_legends",
+                    f"{path.relative_to(root)}: missing forge-diagram-legend",
+                )
+            )
     for path in iter_markdown(root):
         markdown = path.read_text(encoding="utf-8")
         for destination in check_markdown_links._destinations(markdown):
             candidate = check_markdown_links._strip_optional_title(destination)
             parsed = urlsplit(candidate)
-            if parsed.scheme or parsed.netloc or candidate.startswith(("mailto:", "tel:")):
+            if parsed.scheme or parsed.netloc or candidate.startswith(
+                ("mailto:", "tel:")
+            ):
                 continue
             target = (
                 root / unquote(parsed.path).lstrip("/")
@@ -98,10 +118,20 @@ def assess(
                 target = path.resolve()
             anchor = unquote(parsed.fragment)
             if not target.is_relative_to(root) or not target.exists():
-                findings.append(_finding("markdown_links", f"{path.relative_to(root)}: invalid link {destination}"))
+                findings.append(
+                    _finding(
+                        "markdown_links",
+                        f"{path.relative_to(root)}: invalid link {destination}",
+                    )
+                )
             elif anchor and target.suffix.lower() == ".md":
                 if anchor not in check_markdown_links._markdown_anchors(target):
-                    findings.append(_finding("markdown_links", f"{path.relative_to(root)}: missing anchor {destination}"))
+                    findings.append(
+                        _finding(
+                            "markdown_links",
+                            f"{path.relative_to(root)}: missing anchor {destination}",
+                        )
+                    )
     return {
         "checkout": str(root),
         "language": language,
