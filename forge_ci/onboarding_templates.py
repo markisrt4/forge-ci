@@ -13,6 +13,7 @@ def consumer_files(
     version: str,
     *,
     language: str = "python",
+    quality_extras: list[str] | None = None,
     native_root: str | None = None,
     cmake_directory: str = ".",
 ) -> dict[str, str]:
@@ -103,6 +104,13 @@ jobs:
           source .venv-quality/bin/activate
           forge-ci quality
 """
+    extras = ["dev", "quality"] if quality_extras is None else quality_extras
+    if any(name not in {"dev", "quality"} for name in extras):
+        raise ValueError("Unsupported automatic quality extra")
+    workflow = workflow.replace(
+        "forge-ci setup --extra dev --extra quality",
+        "forge-ci setup" + "".join(f" --extra {name}" for name in extras),
+    )
     if language != "python":
         workflow = workflow.replace(
             "    runs-on: ubuntu-latest", "    runs-on: ubuntu-24.04"
