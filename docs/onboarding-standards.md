@@ -52,3 +52,9 @@ Use a `forge-diagram-legend` HTML class on documents containing Mermaid diagrams
 8. Certify the exact merged revision, update release pins only after publication, and validate consumers.
 
 Registry entries remain disabled until the maintainer authorizes activation. Do not bypass quality requirements, dispatch CI from routine agent pushes, or treat assessment as proof of certification.
+
+## Release integration
+
+The central release workflow synchronizes explicitly enrolled installer pins after artifact verification. It dispatches the shared validation workflow against each exact synchronized revision. Native authorization comes from the trusted registry; mixed-language validation requires both the native and Python gates. A registry release entry is distinct from agent dispatch permission. Keep new consumers out of release enrollment until their initial PR is certified and merged.
+
+The assessment is a static preflight, not a substitute for executing Ruff, mypy, pytest, native tools, or package builds. The maintainer runs the full quality gate before publishing a release candidate.
