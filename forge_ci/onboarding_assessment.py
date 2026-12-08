@@ -45,29 +45,36 @@ def assess(
     source = module_root or quality.get("module_root") or config.get("doxygen_root")
     if not isinstance(source, str):
         source = None
-    docs_mode = docs or (
-        "docstrings" if config.get("doxygen_root")
-        else "interfaces" if documentation.get("interface_contracts")
-        else "none"
-    )
+    if docs is not None:
+        docs_mode = docs
+    elif config.get("doxygen_root"):
+        docs_mode = "docstrings"
+    elif documentation.get("interface_contracts"):
+        docs_mode = "interfaces"
+    else:
+        docs_mode = "none"
     if docs_mode not in {"docstrings", "interfaces", "none"}:
         raise ValueError("Unsupported documentation mode")
     rules = [
-        "markdown_links", "mermaid_legends", "module_size",
-        "dependency_provisioning", "CI_workflows",
+        "markdown_links",
+        "mermaid_legends",
+        "module_size",
+        "dependency_provisioning",
+        "CI_workflows",
     ]
     if language in {"python", "mixed"}:
-        rules += [
-            "ruff_check", "ruff_format", "mypy_strict", "pytest", "package_build",
-        ]
+        rules += ["ruff_check", "ruff_format", "mypy_strict", "pytest", "package_build"]
         if docs_mode == "docstrings":
             rules += ["doxygen_docstrings"]
         elif docs_mode == "interfaces":
             rules += ["interface_contracts"]
     if language in {"c", "cpp", "mixed"}:
         rules += [
-            "native_format", "native_static_analysis", "native_build",
-            "native_tests", "native_docs",
+            "native_format",
+            "native_static_analysis",
+            "native_build",
+            "native_tests",
+            "native_docs",
         ]
     findings: list[dict[str, object]] = []
     if not config_path.is_file():
