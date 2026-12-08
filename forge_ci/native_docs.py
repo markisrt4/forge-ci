@@ -8,8 +8,8 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from forge_ci.environment import platform_tool
-from forge_ci.native_diagnostics import run_logged
 from forge_ci.native_adapter import sources
+from forge_ci.native_diagnostics import run_logged
 
 
 def documentation(root: Path, roots: list[str], config: str) -> int:
@@ -43,8 +43,13 @@ def documentation(root: Path, roots: list[str], config: str) -> int:
         )
         + "\n"
     )
-    status = run_logged(subprocess.run, 
-        [executable, "-"], input=settings, text=True, cwd=root, check=False
+    status = run_logged(
+        subprocess.run,
+        [executable, "-"],
+        input=settings,
+        text=True,
+        cwd=root,
+        check=False,
     ).returncode
 
     if status:
@@ -72,8 +77,13 @@ def documentation(root: Path, roots: list[str], config: str) -> int:
             )
             + "\n"
         )
-        status = run_logged(subprocess.run, 
-            [executable, "-"], input=inventory, text=True, cwd=root, check=False
+        status = run_logged(
+            subprocess.run,
+            [executable, "-"],
+            input=inventory,
+            text=True,
+            cwd=root,
+            check=False,
         ).returncode
         if status:
             return status

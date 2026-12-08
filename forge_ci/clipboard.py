@@ -165,11 +165,16 @@ def quality_report(
     log_path: str | None,
 ) -> bytes:
     """Build a focused report without discarding the original diagnostic log."""
+
     def revision(*args: str) -> str:
         try:
             result = subprocess.run(
-                ["git", *args], cwd=root, capture_output=True, text=True,
-                check=False, timeout=5,
+                ["git", *args],
+                cwd=root,
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=5,
             )
             return result.stdout.strip() if result.returncode == 0 else "unknown"
         except (OSError, subprocess.TimeoutExpired):

@@ -115,10 +115,13 @@ def build(root: Path, settings: dict[str, Any]) -> int:
             if executable is None:
                 raise ValueError(f"{name} is required")
             configure.append(f"-DCMAKE_{language}_COMPILER={executable}")
-    result = run_logged(subprocess.run, configure, cwd=root, env=environment, check=False)
+    result = run_logged(
+        subprocess.run, configure, cwd=root, env=environment, check=False
+    )
     if result.returncode:
         return result.returncode
-    return run_logged(subprocess.run, 
+    return run_logged(
+        subprocess.run,
         [
             cmake,
             "--build",

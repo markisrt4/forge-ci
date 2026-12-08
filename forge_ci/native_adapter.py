@@ -58,7 +58,8 @@ def format_sources(root: Path, source_roots: list[str], *, fix: bool = False) ->
     options = ["-i"] if fix else ["--dry-run", "--Werror"]
     status = 0
     for path in files:
-        result = run_logged(subprocess.run, 
+        result = run_logged(
+            subprocess.run,
             [executable, f"--style=file:{style}", *options, str(path)],
             cwd=root,
             check=False,

@@ -68,7 +68,10 @@ def validate_native(
     ranges: list[tuple[int, int]] = []
     status = 0
     with tempfile.NamedTemporaryFile(
-        mode="w+b", dir=directory, prefix="quality-native-", suffix=".log",
+        mode="w+b",
+        dir=directory,
+        prefix="quality-native-",
+        suffix=".log",
         delete=False,
     ) as log:
         token = _active_log.set(log)
@@ -83,11 +86,18 @@ def validate_native(
                 log.write((name + "\n").encode())
                 try:
                     code = action()
-                except (OSError, ValueError, TypeError, subprocess.SubprocessError) as exc:
+                except (
+                    OSError,
+                    ValueError,
+                    TypeError,
+                    subprocess.SubprocessError,
+                ) as exc:
                     print(str(exc), file=sys.stderr)
                     log.write((str(exc) + "\n").encode())
                     code = 1
-                results.append((name, "FAIL" if code else "PASS", time.monotonic() - started, code))
+                results.append(
+                    (name, "FAIL" if code else "PASS", time.monotonic() - started, code)
+                )
                 if code:
                     status = 1
                     ranges.append((start, log.tell()))
@@ -101,7 +111,10 @@ def validate_native(
             if copy(quality_report(root, log, ranges, summary, log.name)):
                 print("Diagnostic report submitted to clipboard transport.", flush=True)
             else:
-                print("Clipboard unavailable; diagnostic output remains available.", file=sys.stderr)
+                print(
+                    "Clipboard unavailable; diagnostic output remains available.",
+                    file=sys.stderr,
+                )
         print(f"Diagnostic log: {log.name}", flush=True)
         print(f"\nforge-clipboard --full < {shlex.quote(log.name)}", flush=True)
     return status

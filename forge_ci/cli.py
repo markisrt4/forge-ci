@@ -358,22 +358,37 @@ def main(
                     native_stages = []
                     if args.action == "fix":
                         native_stages.append(
-                            ("Native format corrections", lambda: format_sources(root, roots, fix=True))
+                            (
+                                "Native format corrections",
+                                lambda: format_sources(root, roots, fix=True),
+                            )
                         )
                     native_stages.extend(
                         [
                             ("Native formatting", lambda: format_sources(root, roots)),
-                            ("Native matrix", lambda: run(
-                                root, roots, variants,
-                                "static" if args.static_only else "validate",
-                            )),
+                            (
+                                "Native matrix",
+                                lambda: run(
+                                    root,
+                                    roots,
+                                    variants,
+                                    "static" if args.static_only else "validate",
+                                ),
+                            ),
                         ]
                     )
                     if native_docs is not None:
                         native_stages.append(
-                            ("Native documentation", lambda: documentation(root, roots, native_docs["config"]))
+                            (
+                                "Native documentation",
+                                lambda: documentation(
+                                    root, roots, native_docs["config"]
+                                ),
+                            )
                         )
-                    return validate_native(root, native_stages, fail_fast=args.fail_fast)
+                    return validate_native(
+                        root, native_stages, fail_fast=args.fail_fast
+                    )
                 if args.action in {"build", "types", "test"}:
                     return run(root, roots, variants, args.action)
                 return format_sources(root, roots, fix=args.action != "check")
