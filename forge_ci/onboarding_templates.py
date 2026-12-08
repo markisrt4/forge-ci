@@ -80,6 +80,7 @@ def consumer_files(
     workflow = """name: Forge CI quality
 on:
   workflow_dispatch:
+  pull_request:
 permissions:
   contents: read
 jobs:
