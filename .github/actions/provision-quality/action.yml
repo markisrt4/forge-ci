@@ -29,7 +29,7 @@ runs:
         declared = project.get("optional-dependencies", {})
         if not isinstance(declared, dict):
             raise SystemExit("Invalid optional-dependencies declaration")
-        requested = sys.argv[1].split(",")
+        requested = [extra for extra in sys.argv[1].split(",") if extra]
         selected = [extra for extra in requested if extra in declared]
         omitted = [extra for extra in requested if extra not in declared]
         if omitted:
@@ -47,7 +47,11 @@ runs:
         printf 'extras=%s\n' "$requested_extras" >> "$GITHUB_OUTPUT"
         [[ ! -e .venv-quality && ! -L .venv-quality ]]
         python -m venv .venv-quality
-        .venv-quality/bin/python -m pip install -e ".[$requested_extras]"
+        project=.
+        if [[ -n "$requested_extras" ]]; then
+          project=".[$requested_extras]"
+        fi
+        .venv-quality/bin/python -m pip install -e "$project"
     - shell: bash
       working-directory: source
       run: |
