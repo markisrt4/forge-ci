@@ -119,3 +119,29 @@ def test_markdown_gate_parity(tmp_path: Path) -> None:
         item["detail"] for item in report["findings"]
         if item["rule"] == "markdown_links"
     ] == expected
+
+
+def test_native_doxygen_config_required(tmp_path: Path) -> None:
+    """Native source roots alone cannot certify Doxygen contract enforcement."""
+    (tmp_path / "forge-ci.toml").write_text(
+        'language = "cpp"\n[native]\nsource_roots = ["native"]\n',
+        encoding="utf-8",
+    )
+    report = assess(tmp_path)
+    assert any(item["rule"] == "native_docs" for item in report["findings"])
+
+
+def test_native_doxygen_path_must_exist(tmp_path: Path) -> None:
+    """A configured but missing native Doxyfile is a compliance violation."""
+    (tmp_path / "forge-ci.toml").write_text(
+        'language = "mixed"\n'
+        '[native]\nsource_roots = ["native"]\n'
+        '[native.documentation]\nconfig = "Doxyfile"\n',
+        encoding="utf-8",
+    )
+    report = assess(tmp_path)
+    assert any(
+        item["rule"] == "native_docs"
+        and "Invalid Doxygen config" in item["detail"]
+        for item in report["findings"]
+    )
