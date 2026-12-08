@@ -50,8 +50,10 @@ forge-ci build
 The v0.10.1 bootstrap makes `forge-ci` and `forge-clipboard` available in new
 terminals. See [user-local CLI installation](docs/centralized-ci.md#install-cli-commands-for-future-terminals).
 
-Use forge-ci fix for explicit safe corrections. Validation is read-only with
-respect to source files. Only run these commands on trusted checkouts; tests,
+Use `forge-ci quality` for safe corrections followed by full validation.
+Use `forge-ci quality --check` or `forge-ci validate` for read-only validation.
+Recognized CI environments default to read-only quality. Explicit local
+`forge-ci quality --push` uses the existing publication safeguards. Only run these commands on trusted checkouts; tests,
 builds and dependency installation execute repository-controlled code.
 
 The private release-candidate artifact is not a permanent package registry.
