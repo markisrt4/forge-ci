@@ -131,6 +131,7 @@ def main(arguments: list[str], *, root: Path) -> int:
     onboard.add_argument(
         "--use-gh-auth", action="store_true", help="Probe developer CLI credentials"
     )
+    onboard.add_argument("--assessment-checkout", type=Path, help="Assess an existing checkout without enrollment")
     onboard.add_argument("--distribution")
     onboard.add_argument("--version")
     onboard.add_argument("--module-root")
@@ -143,6 +144,14 @@ def main(arguments: list[str], *, root: Path) -> int:
             if args.use_gh_auth and not args.preflight:
                 raise ValueError("--use-gh-auth requires --preflight")
             result = inspect(root, args.repository)
+            if args.assessment_checkout:
+                from forge_ci.onboarding_assessment import assess
+
+                result["standards_assessment"] = assess(
+                    args.assessment_checkout,
+                    module_root=args.module_root,
+                    docs=args.docs,
+                )
             if args.distribution or args.version:
                 from forge_ci.onboarding_templates import consumer_files
 
