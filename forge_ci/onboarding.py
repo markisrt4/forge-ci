@@ -114,6 +114,9 @@ def main(arguments: list[str], *, root: Path) -> int:
     onboard.add_argument(
         "--checkout", type=Path, help="Apply templates to a local consumer checkout"
     )
+    onboard.add_argument(
+        "--use-gh-auth", action="store_true", help="Probe developer CLI credentials"
+    )
     onboard.add_argument("--distribution")
     onboard.add_argument("--version")
     onboard.add_argument("--module-root")
@@ -123,6 +126,8 @@ def main(arguments: list[str], *, root: Path) -> int:
     args = parser.parse_args(arguments)
     try:
         if args.action == "onboard":
+            if args.use_gh_auth and not args.preflight:
+                raise ValueError("--use-gh-auth requires --preflight")
             result = inspect(root, args.repository)
             if args.distribution or args.version:
                 from forge_ci.onboarding_templates import consumer_files
@@ -196,7 +201,12 @@ def main(arguments: list[str], *, root: Path) -> int:
             if args.preflight:
                 from forge_ci.onboarding_preflight import preflight
 
-                checks = preflight(root, args.repository, result["revision"])
+                checks = preflight(
+                    root, args.repository, result["revision"], use_gh_auth=args.use_gh_auth
+                )
+                result["credential_source"] = (
+                    "developer" if args.use_gh_auth else "quality-token"
+                )
                 result["preflight"] = checks
                 print(json.dumps(result, indent=2, sort_keys=True))
                 return int(not all(checks.values()))
