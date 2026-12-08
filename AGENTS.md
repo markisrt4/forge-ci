@@ -13,3 +13,6 @@ Use `forge-ci quality --check` for read-only validation. Never use unsafe Ruff f
 quality environment and run hardware-independent tests on supported runners.
 Do not dispatch central CI merely because a feature branch was pushed. Report the pushed revision and outstanding validation; the maintainer runs
 quality gates and initiates formal CI. Explicit agent dispatch requires trusted repository opt-in.
+
+Diagnostic clipboard recovery commands must be printed on a standalone line,
+without a label or prefix, ready to copy and execute directly.
