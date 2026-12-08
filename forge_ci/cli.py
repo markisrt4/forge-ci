@@ -1086,7 +1086,9 @@ def main(
         log.write((summary_text + "\n").encode())
         log.flush()
         if clipboard and (status or any(row[1] == "WARN" for row in results)):
-            summary = quality_report(root, log, diagnostic_ranges, summary_text, log_path)
+            summary = quality_report(
+                root, log, diagnostic_ranges, summary_text, log_path
+            )
             if copy(summary):
                 print("Diagnostic report submitted to clipboard transport.", flush=True)
             else:
