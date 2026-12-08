@@ -72,3 +72,13 @@ def test_reject_checkout_that_does_not_exist(tmp_path: Path) -> None:
     """A missing directory is not a successful empty assessment."""
     with pytest.raises(ValueError, match="Checkout does not exist"):
         assess(tmp_path / "missing")
+
+
+def test_missing_source_root_is_reported(tmp_path: Path) -> None:
+    """An incomplete Doxygen profile cannot pass by skipping all files."""
+    (tmp_path / "forge-ci.toml").write_text(
+        'schema_version = 1\nlanguage = "python"\n'
+        'doxygen_root = "missing"\n'
+    )
+    report = assess(tmp_path)
+    assert any(item["rule"] == "module_root" for item in report["findings"])
