@@ -69,7 +69,18 @@ def inspect(root: Path, repository: str) -> dict[str, Any]:
         if native
         else "unknown"
     )
+    extras: list[str] = []
+    if python:
+        project_text = capture(
+            root, "gh", "api",
+            f"repos/{repository}/contents/pyproject.toml?ref={revision}",
+            "-H", "Accept: application/vnd.github.raw+json",
+        )
+        project = tomllib.loads(project_text).get("project", {})
+        declared = project.get("optional-dependencies", {})
+        extras = sorted(name for name in ("dev", "quality") if name in declared)
     return {
+        "quality_extras": extras,
         "repository": repository,
         "branch": branch,
         "revision": revision,
@@ -144,6 +155,7 @@ def main(arguments: list[str], *, root: Path) -> int:
                     args.distribution,
                     args.version,
                     language=result["language"],
+                    quality_extras=result["quality_extras"],
                     native_root=args.native_root,
                     cmake_directory=args.cmake_directory,
                 )
