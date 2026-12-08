@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import shlex
 import signal
 import subprocess
 import sys
@@ -1077,11 +1078,19 @@ def main(
         log.flush()
         if clipboard and (status or any(row[1] == "WARN" for row in results)):
             summary = quality_report(root, log, diagnostic_ranges, summary_text, log_path)
-            if not copy(summary):
+            if copy(summary):
+                print("Diagnostic report submitted to clipboard transport.", flush=True)
+            else:
                 print(
                     "Clipboard unavailable; diagnostic output remains available.",
                     file=sys.stderr,
                 )
+        if log_path is not None:
+            print(f"Diagnostic log: {log_path}", flush=True)
+            print(
+                f"To capture clipboard: forge-clipboard --full < {shlex.quote(log_path)}",
+                flush=True,
+            )
     return status
 
 
