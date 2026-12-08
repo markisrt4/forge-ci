@@ -16,6 +16,7 @@ def enroll(
     docs: str,
     *,
     language: str = "python",
+    quality_extras: list[str] | None = None,
 ) -> bool:
     """Append an explicit consumer enrollment without replacing existing policy."""
     if not valid_repository(repository):
@@ -50,6 +51,10 @@ def enroll(
         "release": {"branch": branch, "pins": "installer"},
         "static": {"root": module_root, "docs": docs, "size_exceptions": False},
     }
+    if quality_extras is not None:
+        if any(name not in {"dev", "quality"} for name in quality_extras):
+            raise ValueError("Invalid automatic quality extras")
+        entry["quality_extras"] = quality_extras
     if language == "mixed":
         entry["native_validation"] = True
     existing = config["repositories"].get(name)
@@ -64,6 +69,8 @@ def enroll(
         f"static = {{ root = {json.dumps(module_root)}, docs = {json.dumps(docs)}, "
         "size_exceptions = false }\n"
     )
+    if quality_extras is not None:
+        addition += f"quality_extras = {json.dumps(quality_extras)}\n"
     if language == "mixed":
         addition += "native_validation = true\n"
     candidate = original.rstrip() + "\n" + addition

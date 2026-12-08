@@ -54,3 +54,14 @@ def test_native_templates(language: str) -> None:
     assert config["native"]["source_roots"] == ["native/src"]
     assert config["native"]["build"]["source_directory"] == "native"
     assert "clang-format-18" in files[".github/workflows/forge-quality.yml"]
+
+
+@pytest.mark.parametrize("extras", [[], ["dev"], ["quality"], ["dev", "quality"]])
+def test_discovered_extras(extras: list[str]) -> None:
+    """Request only declared extras during provisioning."""
+    files = consumer_files(
+        "library", "docstrings", "example/dist", "0.10.2", quality_extras=extras
+    )
+    workflow = files[".github/workflows/forge-quality.yml"]
+    expected = "forge-ci setup" + "".join(f" --extra {name}" for name in extras)
+    assert f"          {expected}\n" in workflow

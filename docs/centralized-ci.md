@@ -148,3 +148,34 @@ The documentation modes are `docstrings`, `interfaces`, and `none`.
 Enabling size exceptions selects the consumer's `forge-ci-exceptions.toml`.
 A static profile configures checks and does not grant correction or webhook
 authorization.
+
+## Onboard a new Python consumer
+
+Run discovery from the central checkout before applying templates:
+
+```sh
+forge-ci onboard example-org/sample-library --dry-run \\
+  --distribution example-org/forge-dist --version 0.10.2 \\
+  --module-root src/sample --docs docstrings
+forge-ci onboard example-org/sample-library --preflight --use-gh-auth
+```
+
+Developer preflight uses the authenticated GitHub CLI account. Service preflight
+uses the explicitly supplied `FORGE_QUALITY_TOKEN` instead. Neither certifies
+validation. SSH is checked independently using noninteractive authentication;
+load the registered private key with `ssh-add` if necessary. Diagnostics report
+classified failures, not raw command output. Do not paste tokens into logs.
+
+Discovery reads package metadata at the inspected revision and selects declared
+`dev` and `quality` extras only. An explicit `quality_extras = []` in the registry
+means install the base project without optional extras. Review custom extras
+separately. Existing workflows are preserved; conflicting template files are
+rejected rather than overwritten.
+
+With the service token available in the environment, run the same discovery
+command with `--apply --checkout ../sample-library` instead of `--dry-run`.
+The checkout must match the inspected revision. Review the generated consumer
+files and `repositories.toml.onboarding` proposal before committing either.
+Keep correction and agent dispatch disabled until explicitly authorized.
+Certify the exact committed consumer revision using hosted validation after
+reviewed registry enrollment. A successful credential probe is not certification.

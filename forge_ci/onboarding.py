@@ -51,7 +51,9 @@ def inspect(root: Path, repository: str) -> dict[str, Any]:
     python = "pyproject.toml" in names
     tree = json.loads(
         capture(
-            root, "gh", "api", f"repos/{repository}/git/trees/{revision}?recursive=1"
+            root,
+            "gh",
+            "api", f"repos/{repository}/git/trees/{revision}?recursive=1"
         )
     )
     if tree.get("truncated"):
@@ -74,7 +76,8 @@ def inspect(root: Path, repository: str) -> dict[str, Any]:
         project_text = capture(
             root, "gh", "api",
             f"repos/{repository}/contents/pyproject.toml?ref={revision}",
-            "-H", "Accept: application/vnd.github.raw+json",
+            "-H",
+            "Accept: application/vnd.github.raw+json",
         )
         project = tomllib.loads(project_text).get("project", {})
         declared = project.get("optional-dependencies", {})
@@ -197,6 +200,7 @@ def main(arguments: list[str], *, root: Path) -> int:
                     args.module_root,
                     args.docs,
                     language=result["language"],
+                    quality_extras=result["quality_extras"],
                 )
                 result["proposal"] = "repositories.toml.onboarding"
                 if args.checkout:

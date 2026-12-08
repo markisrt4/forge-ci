@@ -147,7 +147,6 @@ def quality_extras(path: Path, repository: str) -> str:
     extras = entry.get("quality_extras", ["dev", "quality"])
     if (
         not isinstance(extras, list)
-        or not extras
         or not all(
             isinstance(extra, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", extra)
             for extra in extras
