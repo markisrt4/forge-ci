@@ -14,15 +14,40 @@ runs:
       run: |
         set -euo pipefail
         setup=$(python -I ../forge_ci/registry.py ../repositories.toml --quality-setup "$TARGET_REPO")
-        extras=$(python -I ../forge_ci/registry.py ../repositories.toml --quality-extras "$TARGET_REPO")
-        printf 'extras=%s\n' "$extras" >> "$GITHUB_OUTPUT"
+        requested_extras=$(python -I ../forge_ci/registry.py ../repositories.toml --quality-extras "$TARGET_REPO")
         if [[ "$setup" != standard ]]; then
           bash "$setup"
+          # Custom installers can use requirements files instead of PEP 621 extras.
+          # Verify only extras actually declared in the project's manifest.
+          extras=$(python -I - "$requested_extras" <<'PY'
+        import sys
+        import tomllib
+        from pathlib import Path
+
+        with Path("pyproject.toml").open("rb") as stream:
+            project = tomllib.load(stream).get("project", {})
+        declared = project.get("optional-dependencies", {})
+        if not isinstance(declared, dict):
+            raise SystemExit("Invalid optional-dependencies declaration")
+        requested = sys.argv[1].split(",")
+        selected = [extra for extra in requested if extra in declared]
+        omitted = [extra for extra in requested if extra not in declared]
+        if omitted:
+            print(
+                "Custom setup: project extras not declared in pyproject.toml: "
+                + ", ".join(omitted),
+                file=sys.stderr,
+            )
+        print(",".join(selected))
+        PY
+          )
+          printf 'extras=%s\n' "$extras" >> "$GITHUB_OUTPUT"
           exit 0
         fi
+        printf 'extras=%s\n' "$requested_extras" >> "$GITHUB_OUTPUT"
         [[ ! -e .venv-quality && ! -L .venv-quality ]]
         python -m venv .venv-quality
-        .venv-quality/bin/python -m pip install -e ".[$extras]"
+        .venv-quality/bin/python -m pip install -e ".[$requested_extras]"
     - shell: bash
       working-directory: source
       run: |
