@@ -35,6 +35,8 @@ def assess(
         config = tomllib.loads(config_path.read_text(encoding="utf-8"))
     quality = config.get("quality", {})
     documentation = config.get("documentation", {})
+    if not isinstance(quality, dict) or not isinstance(documentation, dict):
+        raise ValueError("Invalid consumer configuration tables")
     language = config.get(
         "language", "python" if (root / "pyproject.toml").exists() else "unknown"
     )
@@ -74,6 +76,8 @@ def assess(
         findings.append(_finding("dependency_provisioning", "Missing pyproject.toml"))
     if not (root / ".github/workflows/forge-quality.yml").is_file():
         findings.append(_finding("CI_workflows", "Missing shared quality workflow"))
+    if language in {"python", "mixed"} and docs_mode == "docstrings" and not source:
+        findings.append(_finding("module_root", "Doxygen checks require a source root"))
     if language in {"python", "mixed"} and source:
         target = (root / source).resolve()
         if not target.is_relative_to(root) or not target.is_dir():
