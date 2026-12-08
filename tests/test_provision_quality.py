@@ -87,6 +87,6 @@ def test_custom_setup_selects_only_declared_extras(
 def test_custom_setup_selects_extras_after_installation():
     """Preserve full project provisioning and strict checks for declared extras."""
     action = (ROOT / "actions/provision-quality/action.yml").read_text()
-    assert action.index('bash "$setup"') < action.index("extras=$(python -I")
-    assert 'if: inputs.install-project == \'true\'' in action
-    assert 'Verify dependency revisions' in action
+    assert action.index('bash "$setup"') < action.index("\n          extras=$(python -I")
+    assert "if: inputs.install-project == 'true'" in action
+    assert "Verify dependency revisions" in action
