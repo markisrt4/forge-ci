@@ -141,7 +141,9 @@ def static_profile(path: Path, repository: str) -> tuple[str, str, str]:
     return root, docs, "true" if exceptions else "false"
 
 
-def documentation_profile(path: Path, repository: str) -> tuple[bool, bool, bool, bool, str]:
+def documentation_profile(
+    path: Path, repository: str
+) -> tuple[bool, bool, bool, bool, str]:
     """Return independent trusted documentation gates, retaining legacy defaults."""
     entry = repository_entry(path, repository)
     _, legacy_docs, _ = static_profile(path, repository)

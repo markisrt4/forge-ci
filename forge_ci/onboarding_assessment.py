@@ -59,9 +59,16 @@ def assess(
     interfaces = documentation.get("interface_contracts", False)
     if type(doxygen) is not bool or type(interfaces) is not bool:
         raise ValueError("Invalid documentation requirements")
-    if docs is not None:
-        doxygen = docs in {"docstrings", "both"}
-        interfaces = docs in {"interfaces", "both"}
+    if docs == "none":
+        doxygen = False
+        interfaces = False
+    elif docs == "docstrings":
+        doxygen = True
+    elif docs == "interfaces":
+        interfaces = True
+    elif docs == "both":
+        doxygen = True
+        interfaces = True
     docs_mode = (
         "both" if doxygen and interfaces
         else "docstrings" if doxygen

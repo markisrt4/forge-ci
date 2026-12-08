@@ -29,11 +29,11 @@ def consumer_files(
         raise ValueError("Invalid consumer static policy")
     root = json.dumps(module_root)
     doc_root = f"doxygen_root = {root}\n" if docs == "docstrings" else ""
-    interface = "doxygen_docstrings = true\ninterface_contracts = true\n"
+    doc_requirements = "doxygen_docstrings = true\ninterface_contracts = true\n"
     config = (
         'schema_version = 1\npolicy_version = 1\nlanguage = "python"\n'
         'profile = "library"\n'
-        f"{doc_root}\n[documentation]\n{interface}"
+        f"{doc_root}\n[documentation]\n{doc_requirements}"
         "markdown_links = true\nmermaid_legends = true\n"
         'mermaid_legend_class = "forge-diagram-legend"\n'
         f"\n[quality]\nmodule_root = {root}\nmax_module_lines = 500\n"

@@ -64,8 +64,12 @@ def test_combined_policy_rejects_drift(tmp_path: Path) -> None:
     )
     config.write_text(valid, encoding="utf-8")
     verify_static_policy(
-        tmp_path, "src", "interfaces", "false",
-        doxygen=True, interfaces=True
+        tmp_path,
+        "src",
+        "interfaces",
+        "false",
+        doxygen=True,
+        interfaces=True,
     )
     config.write_text(
         valid.replace("doxygen_docstrings = true", "doxygen_docstrings = false"),
@@ -73,8 +77,12 @@ def test_combined_policy_rejects_drift(tmp_path: Path) -> None:
     )
     with pytest.raises(ValueError, match="doxygen_docstrings"):
         verify_static_policy(
-            tmp_path, "src", "interfaces", "false",
-            doxygen=True, interfaces=True
+            tmp_path,
+            "src",
+            "interfaces",
+            "false",
+            doxygen=True,
+            interfaces=True,
         )
 
 
@@ -114,3 +122,34 @@ def test_onboarding_templates_enforce_both(docs: str) -> None:
     config = tomllib.loads(files["forge-ci.toml"])
     assert config["documentation"]["doxygen_docstrings"] is True
     assert config["documentation"]["interface_contracts"] is True
+
+
+def test_legacy_override_does_not_hide_explicit_interface_gate(
+    tmp_path: Path,
+) -> None:
+    """Selecting a legacy Doxygen override cannot disable declared contracts."""
+    source = tmp_path / "src"
+    source.mkdir()
+    (source / "__init__.py").write_text('"""! @brief Example."""\n', encoding="utf-8")
+    (tmp_path / "forge-ci.toml").write_text(
+        'language = "python"\n'
+        "[quality]\nmodule_root = 'src'\n"
+        "[documentation]\ndoxygen_docstrings = true\n"
+        "interface_contracts = true\n",
+        encoding="utf-8",
+    )
+    report = assess(tmp_path, docs="docstrings")
+    assert report["documentation"] == "both"
+
+
+def test_registry_rejects_malformed_documentation_requirement(tmp_path: Path) -> None:
+    """Reject truthy strings instead of silently disabling a required gate."""
+    registry = _registry(tmp_path, combined=True)
+    registry.write_text(
+        registry.read_text(encoding="utf-8").replace(
+            "doxygen_docstrings = true", 'doxygen_docstrings = "true"'
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="doxygen_docstrings"):
+        documentation_profile(registry, "example")
