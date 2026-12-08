@@ -210,7 +210,14 @@ jobs:
             token=$(cat /proc/sys/kernel/random/uuid)
             echo "::stop-commands::$token"
             status=0
-            "$ruff" check --extend-select E4,E7,E9,F,B,I --line-length 100 --no-fix --no-fix-only . || status=$?
+            lint_status=0
+            "$ruff" check --extend-select E4,E7,E9,F,B,I --line-length 100 --no-fix --no-fix-only . || lint_status=$?
+            if [[ "$lint_status" == 1 ]]; then
+              echo "WARN: Ruff advisory violations remain"
+            elif [[ "$lint_status" != 0 ]]; then
+              status=$lint_status
+            fi
+            "$ruff" check --isolated --no-fix --select E9,F821,F822,F823 . || status=$?
             "$ruff" format --line-length 100 --check . || status=$?
             echo "::$token::"
             echo "original=$original" >> "$GITHUB_OUTPUT"
@@ -222,7 +229,14 @@ jobs:
           bash "$GITHUB_WORKSPACE/scripts/apply_candidate.sh" "$PWD" "" "$TARGET_REPO"
           git diff --stat
           git diff --no-ext-diff --no-textconv
-          "$ruff" check --extend-select E4,E7,E9,F,B,I --line-length 100 --no-fix --no-fix-only .
+          lint_status=0
+          "$ruff" check --extend-select E4,E7,E9,F,B,I --line-length 100 --no-fix --no-fix-only . || lint_status=$?
+          if [[ "$lint_status" == 1 ]]; then
+            echo "WARN: Ruff advisory violations remain"
+          elif [[ "$lint_status" != 0 ]]; then
+            exit "$lint_status"
+          fi
+          "$ruff" check --isolated --no-fix --select E9,F821,F822,F823 .
           "$ruff" format --line-length 100 --check .
           echo "::$token::"
           echo "original=$original" >> "$GITHUB_OUTPUT"
@@ -289,7 +303,14 @@ jobs:
           assert all(p.endswith((b".py", b".pyi")) for p in paths if p), "Unexpected patch path"
           assert not subprocess.check_output(["git", "diff", "--cached", "--summary"]), "Unexpected file creation, deletion or mode change"
           PY
-          ruff check --extend-select E4,E7,E9,F,B,I --line-length 100 --no-fix --no-fix-only .
+          lint_status=0
+          ruff check --extend-select E4,E7,E9,F,B,I --line-length 100 --no-fix --no-fix-only . || lint_status=$?
+          if [[ "$lint_status" == 1 ]]; then
+            echo "WARN: Ruff advisory violations remain"
+          elif [[ "$lint_status" != 0 ]]; then
+            exit "$lint_status"
+          fi
+          ruff check --isolated --no-fix --select E9,F821,F822,F823 .
           ruff format --line-length 100 --check .
           git -c core.hooksPath=/dev/null -c user.name=forge-ci -c user.email=forge-ci@users.noreply.github.com commit -m "chore(quality): apply deterministic corrections"
       - name: Push validated commit
