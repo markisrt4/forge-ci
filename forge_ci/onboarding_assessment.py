@@ -42,7 +42,7 @@ def assess(
     quality = config.get("quality", {})
     documentation = config.get("documentation", {})
     if not isinstance(quality, dict) or not isinstance(documentation, dict):
-        raise ValueError("Invalid consumer configuration tables")
+        raise TypeError("Invalid consumer configuration tables")
     language = config.get(
         "language", "python" if (root / "pyproject.toml").exists() else "unknown"
     )

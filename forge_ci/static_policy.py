@@ -27,7 +27,7 @@ def verify_static_policy(
     quality = config.get("quality", {})
     documentation = config.get("documentation", {})
     if not isinstance(quality, dict) or not isinstance(documentation, dict):
-        raise ValueError("Invalid consumer static configuration")
+        raise TypeError("Invalid consumer static configuration")
     expected_doxygen = docs == "docstrings" if doxygen is None else doxygen
     expected_interfaces = docs == "interfaces" if interfaces is None else interfaces
     legacy_root = config.get("doxygen_root")
