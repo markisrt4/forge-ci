@@ -13,6 +13,7 @@ def consumer_files(
     version: str,
     *,
     language: str = "python",
+    quality_extras: list[str] | None = None,
     native_root: str | None = None,
     cmake_directory: str = ".",
 ) -> dict[str, str]:
@@ -28,11 +29,11 @@ def consumer_files(
         raise ValueError("Invalid consumer static policy")
     root = json.dumps(module_root)
     doc_root = f"doxygen_root = {root}\n" if docs == "docstrings" else ""
-    interface = "interface_contracts = true\n" if docs == "interfaces" else ""
+    doc_requirements = "doxygen_docstrings = true\ninterface_contracts = true\n"
     config = (
         'schema_version = 1\npolicy_version = 1\nlanguage = "python"\n'
         'profile = "library"\n'
-        f"{doc_root}\n[documentation]\n{interface}"
+        f"{doc_root}\n[documentation]\n{doc_requirements}"
         "markdown_links = true\nmermaid_legends = true\n"
         'mermaid_legend_class = "forge-diagram-legend"\n'
         f"\n[quality]\nmodule_root = {root}\nmax_module_lines = 500\n"
@@ -54,6 +55,7 @@ def consumer_files(
         native = (
             f"\n[native]\nsource_roots = [{json.dumps(native_root)}]\n"
             f"\n[native.build]\nsource_directory = {json.dumps(cmake_directory)}\n"
+            '\n[native.documentation]\nconfig = "Doxyfile"\n'
         )
         if language == "mixed":
             config = config.replace('language = "python"', 'language = "mixed"')
@@ -79,6 +81,7 @@ def consumer_files(
     workflow = """name: Forge CI quality
 on:
   workflow_dispatch:
+  pull_request:
 permissions:
   contents: read
 jobs:
@@ -103,6 +106,13 @@ jobs:
           source .venv-quality/bin/activate
           forge-ci quality
 """
+    extras = ["dev", "quality"] if quality_extras is None else quality_extras
+    if any(name not in {"dev", "quality"} for name in extras):
+        raise ValueError("Unsupported automatic quality extra")
+    workflow = workflow.replace(
+        "forge-ci setup --extra dev --extra quality",
+        "forge-ci setup" + "".join(f" --extra {name}" for name in extras),
+    )
     if language != "python":
         workflow = workflow.replace(
             "    runs-on: ubuntu-latest", "    runs-on: ubuntu-24.04"
@@ -111,15 +121,24 @@ jobs:
             "      - name: Install native tools\n"
             "        run: sudo apt-get update && sudo apt-get install -y "
             "clang-18 clang-format-18 clang-tidy-18 libclang-rt-18-dev "
-            "gcc g++ cmake make\n"
+            "gcc g++ cmake make doxygen\n"
             "      - name: Install pinned Forge CI",
         )
         if language != "mixed":
             start = workflow.index("      - name: Provision dependencies")
             end = workflow.index("      - name: Shared quality gate")
             workflow = workflow[:start] + workflow[end:]
-    return {
+    files = {
         "forge-ci.toml": config,
         "scripts/install_forge_ci.sh": installer,
         ".github/workflows/forge-quality.yml": workflow,
     }
+    if language != "python":
+        files["Doxyfile"] = (
+            "PROJECT_NAME = Consumer\n"
+            "GENERATE_HTML = NO\n"
+            "GENERATE_LATEX = NO\n"
+            "GENERATE_XML = NO\n"
+            "QUIET = YES\n"
+        )
+    return files

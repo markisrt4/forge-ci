@@ -8,6 +8,7 @@ enabled = true
 branches = ["feature/noaa-rf-weather-provider"]
 release = { branch = "main", pins = "installer" }
 static = { root = "src/sdrforge", docs = "docstrings", size_exceptions = true }
+documentation = { doxygen_docstrings = true, interface_contracts = true, markdown_links = true, mermaid_legends = true, mermaid_legend_class = "forge-diagram-legend" }
 
 [repositories.libMusicForge]
 native_validation = true
@@ -16,6 +17,7 @@ adapter = "python"
 enabled = false
 release = { branch = "main", pins = "installer" }
 static = { root = "src/musicforge", docs = "docstrings", size_exceptions = false }
+documentation = { doxygen_docstrings = true, interface_contracts = true, markdown_links = true, mermaid_legends = true, mermaid_legend_class = "forge-diagram-legend" }
 
 [repositories.libNetworkForge]
 native_validation = true
@@ -24,6 +26,7 @@ adapter = "python"
 enabled = false
 release = { branch = "main", pins = "installer" }
 static = { root = "src/networkforge", docs = "interfaces", size_exceptions = false }
+documentation = { doxygen_docstrings = true, interface_contracts = true, markdown_links = true, mermaid_legends = true, mermaid_legend_class = "forge-diagram-legend" }
 
 [repositories.OpenRoadCode]
 python_setup = "ci/setup_quality_env.sh"
@@ -34,6 +37,7 @@ adapter = "python"
 enabled = false
 release = { branch = "master", pins = "application" }
 static = { root = "apps/orcUi", docs = "interfaces", size_exceptions = true }
+documentation = { doxygen_docstrings = true, interface_contracts = true, markdown_links = true, mermaid_legends = true, mermaid_legend_class = "forge-diagram-legend" }
 agent_dispatch = false
 agent_branches = ["feature/noaa-rf-weather-provider"]
 
@@ -55,3 +59,13 @@ quality_extras = ["dev", "quality", "api", "moon", "radar"]
 enabled = false
 release = { branch = "main", pins = "installer" }
 static = { root = "src/weatherforge", docs = "interfaces", size_exceptions = false }
+documentation = { doxygen_docstrings = true, interface_contracts = true, markdown_links = true, mermaid_legends = true, mermaid_legend_class = "forge-diagram-legend" }
+
+[repositories.libNavigationForge]
+adapter = "python"
+enabled = false
+agent_dispatch = false
+quality_extras = []
+release = { branch = "main", pins = "installer" }
+static = { root = "navigationforge", docs = "docstrings", size_exceptions = false }
+documentation = { doxygen_docstrings = true, interface_contracts = true, markdown_links = true, mermaid_legends = true, mermaid_legend_class = "forge-diagram-legend" }

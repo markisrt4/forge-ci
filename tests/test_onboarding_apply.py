@@ -26,3 +26,20 @@ def test_apply_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         onboarding_apply.apply_files(
             tmp_path, "example/library", "revision", {"forge-ci.toml": "different"}
         )
+
+
+def test_native_doxyfile_is_allowed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Native onboarding can install a Doxyfile without replacing user files."""
+    monkeypatch.setattr(onboarding_apply, "repository", lambda root: "example/native")
+    monkeypatch.setattr(
+        onboarding_apply,
+        "capture",
+        lambda root, *args: (
+            str(tmp_path) if args[-1] == "--show-toplevel" else "revision"
+        ),
+    )
+    files = {"Doxyfile": "PROJECT_NAME = Consumer\n"}
+    assert onboarding_apply.apply_files(tmp_path, "example/native", "revision", files)
+    assert (tmp_path / "Doxyfile").read_text(encoding="utf-8") == files["Doxyfile"]

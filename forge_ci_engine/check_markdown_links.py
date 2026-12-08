@@ -37,17 +37,19 @@ SLUG_PUNCTUATION_PATTERN = re.compile(r"[^\w\-\s]", re.UNICODE)
 WHITESPACE_PATTERN = re.compile(r"\s+")
 
 
-def _markdown_files() -> list[Path]:
+def _markdown_files(root: Path | None = None) -> list[Path]:
     """Return Markdown files that belong to the source tree."""
+    root = PROJECT_ROOT if root is None else root
     files: list[Path] = []
-    for path in PROJECT_ROOT.rglob("*.md"):
-        relative = path.relative_to(PROJECT_ROOT)
+    for path in root.rglob("*.md"):
+        relative = path.relative_to(root)
         if any(
             part in EXCLUDED_PARTS or part.startswith(".venv-")
             for part in relative.parts
         ):
             continue
-        files.append(path)
+        if path.resolve().is_relative_to(root.resolve()):
+            files.append(path)
     return sorted(files)
 
 
@@ -64,6 +66,7 @@ def _strip_optional_title(destination: str) -> str:
 def _local_destination(
     destination: str,
     source_path: Path,
+    root: Path | None = None,
 ) -> tuple[Path, str] | None:
     """Resolve a repository-local path and decoded fragment, if applicable."""
     destination = _strip_optional_title(destination)
@@ -85,7 +88,7 @@ def _local_destination(
         return None
 
     if decoded_path.startswith("/"):
-        target = PROJECT_ROOT / decoded_path.lstrip("/")
+        target = (PROJECT_ROOT if root is None else root) / decoded_path.lstrip("/")
     else:
         target = source_path.parent / decoded_path
 
@@ -133,39 +136,36 @@ def _markdown_anchors(path: Path) -> set[str]:
     return anchors
 
 
-def main() -> int:
-    """Fail when a repository-local Markdown link or anchor is invalid."""
-    global PROJECT_ROOT
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", type=Path, default=Path.cwd())
-    PROJECT_ROOT = parser.parse_args().root.resolve()
+def inspect_links(root: Path) -> tuple[list[str], int, int, int]:
+    """Inspect local links using the same rules as the command-line gate."""
+    root = root.resolve()
     failures: list[str] = []
     checked_files = 0
     checked_links = 0
     checked_anchors = 0
     anchor_cache: dict[Path, set[str]] = {}
 
-    for path in _markdown_files():
+    for path in _markdown_files(root):
         checked_files += 1
         markdown = path.read_text(encoding="utf-8")
         for destination in _destinations(markdown):
-            local = _local_destination(destination, path)
+            local = _local_destination(destination, path, root)
             if local is None:
                 continue
 
             target, fragment = local
             checked_links += 1
             try:
-                target.relative_to(PROJECT_ROOT)
+                target.relative_to(root)
             except ValueError:
                 failures.append(
-                    f"{path.relative_to(PROJECT_ROOT)}: link escapes repository: {destination}"
+                    f"{path.relative_to(root)}: link escapes repository: {destination}"
                 )
                 continue
 
             if not target.exists():
                 failures.append(
-                    f"{path.relative_to(PROJECT_ROOT)}: missing link target: {destination}"
+                    f"{path.relative_to(root)}: missing link target: {destination}"
                 )
                 continue
 
@@ -176,9 +176,19 @@ def main() -> int:
             anchors = anchor_cache.setdefault(target, _markdown_anchors(target))
             if fragment not in anchors:
                 failures.append(
-                    f"{path.relative_to(PROJECT_ROOT)}: missing Markdown anchor "
-                    f"#{fragment} in {target.relative_to(PROJECT_ROOT)}"
+                    f"{path.relative_to(root)}: missing Markdown anchor "
+                    f"#{fragment} in {target.relative_to(root)}"
                 )
+
+    return failures, checked_files, checked_links, checked_anchors
+
+
+def main() -> int:
+    """Fail when a repository-local Markdown link or anchor is invalid."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=Path.cwd())
+    root = parser.parse_args().root.resolve()
+    failures, checked_files, checked_links, checked_anchors = inspect_links(root)
 
     if failures:
         print("\n".join(failures), file=sys.stderr)

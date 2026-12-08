@@ -5,6 +5,7 @@ from pathlib import Path
 from forge_ci.native_container import execution_policy
 from forge_ci.registry import (
     _repositories,
+    documentation_profile,
     permits,
     quality_extras,
     quality_setup,
@@ -37,6 +38,7 @@ def audit(path: Path) -> list[dict[str, str]]:
             permits(path, name, "feature/audit", agent=True)
             if adapter == "python":
                 static_profile(path, name)
+                documentation_profile(path, name)
                 quality_extras(path, name)
                 quality_setup(path, name)
             if adapter == "native" or entry.get("native_validation") is True:

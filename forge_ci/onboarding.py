@@ -69,7 +69,21 @@ def inspect(root: Path, repository: str) -> dict[str, Any]:
         if native
         else "unknown"
     )
+    extras: list[str] = []
+    if python:
+        project_text = capture(
+            root,
+            "gh",
+            "api",
+            f"repos/{repository}/contents/pyproject.toml?ref={revision}",
+            "-H",
+            "Accept: application/vnd.github.raw+json",
+        )
+        project = tomllib.loads(project_text).get("project", {})
+        declared = project.get("optional-dependencies", {})
+        extras = sorted(name for name in ("dev", "quality") if name in declared)
     return {
+        "quality_extras": extras,
         "repository": repository,
         "branch": branch,
         "revision": revision,
@@ -114,6 +128,14 @@ def main(arguments: list[str], *, root: Path) -> int:
     onboard.add_argument(
         "--checkout", type=Path, help="Apply templates to a local consumer checkout"
     )
+    onboard.add_argument(
+        "--use-gh-auth", action="store_true", help="Probe developer CLI credentials"
+    )
+    onboard.add_argument(
+        "--assessment-checkout",
+        type=Path,
+        help="Assess an existing checkout without enrollment",
+    )
     onboard.add_argument("--distribution")
     onboard.add_argument("--version")
     onboard.add_argument("--module-root")
@@ -123,7 +145,17 @@ def main(arguments: list[str], *, root: Path) -> int:
     args = parser.parse_args(arguments)
     try:
         if args.action == "onboard":
+            if args.use_gh_auth and not args.preflight:
+                raise ValueError("--use-gh-auth requires --preflight")
             result = inspect(root, args.repository)
+            if args.assessment_checkout:
+                from forge_ci.onboarding_assessment import assess
+
+                result["standards_assessment"] = assess(
+                    args.assessment_checkout,
+                    module_root=args.module_root,
+                    docs=args.docs,
+                )
             if args.distribution or args.version:
                 from forge_ci.onboarding_templates import consumer_files
 
@@ -139,6 +171,7 @@ def main(arguments: list[str], *, root: Path) -> int:
                     args.distribution,
                     args.version,
                     language=result["language"],
+                    quality_extras=result["quality_extras"],
                     native_root=args.native_root,
                     cmake_directory=args.cmake_directory,
                 )
@@ -180,6 +213,7 @@ def main(arguments: list[str], *, root: Path) -> int:
                     args.module_root,
                     args.docs,
                     language=result["language"],
+                    quality_extras=result["quality_extras"],
                 )
                 result["proposal"] = "repositories.toml.onboarding"
                 if args.checkout:
@@ -196,8 +230,19 @@ def main(arguments: list[str], *, root: Path) -> int:
             if args.preflight:
                 from forge_ci.onboarding_preflight import preflight
 
-                checks = preflight(root, args.repository, result["revision"])
+                diagnostics: dict[str, str] = {}
+                checks = preflight(
+                    root,
+                    args.repository,
+                    result["revision"],
+                    use_gh_auth=args.use_gh_auth,
+                    diagnostics=diagnostics,
+                )
+                result["credential_source"] = (
+                    "developer" if args.use_gh_auth else "quality-token"
+                )
                 result["preflight"] = checks
+                result["preflight_diagnostics"] = diagnostics
                 print(json.dumps(result, indent=2, sort_keys=True))
                 return int(not all(checks.values()))
         elif args.operation == "discover":

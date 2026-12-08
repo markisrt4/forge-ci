@@ -50,8 +50,10 @@ forge-ci build
 The v0.10.1 bootstrap makes `forge-ci` and `forge-clipboard` available in new
 terminals. See [user-local CLI installation](docs/centralized-ci.md#install-cli-commands-for-future-terminals).
 
-Use forge-ci fix for explicit safe corrections. Validation is read-only with
-respect to source files. Only run these commands on trusted checkouts; tests,
+Use `forge-ci quality` for safe corrections followed by full validation.
+Use `forge-ci quality --check` or `forge-ci validate` for read-only validation.
+Recognized CI environments default to read-only quality. Explicit local
+`forge-ci quality --push` uses the existing publication safeguards. Only run these commands on trusted checkouts; tests,
 builds and dependency installation execute repository-controlled code.
 
 The private release-candidate artifact is not a permanent package registry.
@@ -357,3 +359,16 @@ to validate and publish safe corrections. Use `forge-ci fix` followed by
 `forge-ci validate` when publication is not authorized. Use `--include-existing`
 only after reviewing existing unstaged tracked changes. Formal CI does not
 apply corrections unless explicitly requested.
+
+### Local quality lint severity
+
+Full CLI quality validation treats unresolved safe Ruff corrections and advisory
+lint findings as warnings. An isolated mandatory lint pass checks E9, F821,
+F822 and F823. Tool execution errors, formatting failures and mandatory
+lint findings remain blocking. Standalone `forge-ci check` remains strict.
+Warning-only full validation returns zero and reports PASSED WITH WARNINGS.
+
+Quality validation persists its full diagnostic log by default. Automatic clipboard
+reports include repository identity, the validation summary, the log location,
+and output from warning and failed stages only. Explicit `persist_logs = false`
+continues to disable persistence. Clipboard delivery does not affect gate status.

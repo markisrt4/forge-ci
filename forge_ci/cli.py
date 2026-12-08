@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import shlex
 import signal
 import subprocess
 import sys
@@ -16,8 +17,14 @@ from contextlib import ExitStack
 from pathlib import Path
 from typing import IO, Any
 
-from forge_ci.aggregate import prerequisite, stage_name, validation_summary
-from forge_ci.clipboard import copy, summarize
+from forge_ci.aggregate import (
+    MANDATORY_RUFF_RULES,
+    prerequisite,
+    stage_name,
+    stage_outcome,
+    validation_summary,
+)
+from forge_ci.clipboard import copy, quality_report
 from forge_ci.environment import is_termux, provision, ruff_executable
 from forge_ci.github_tools import main as github_main
 from forge_ci.policy import (
@@ -74,6 +81,9 @@ def main(
     parser.add_argument("--extra", action="append", default=[])
     parser.add_argument("--static-only", action="store_true")
     parser.add_argument(
+        "--check", action="store_true", help="Read-only quality validation"
+    )
+    parser.add_argument(
         "--sync",
         action="store_true",
         help="Fast-forward a clean branch before validation",
@@ -117,12 +127,24 @@ def main(
     separator = arguments.index("--") if "--" in arguments else len(arguments)
     args = parser.parse_args(arguments[:separator])
     forwarded = arguments[separator + 1 :]
+    if args.check and args.action != "quality":
+        parser.error("--check requires quality")
+    if args.check and args.push:
+        parser.error("--check cannot be combined with --push")
     if args.action == "static":
         args.action = "validate"
         args.static_only = True
     elif args.action == "quality":
-        args.action = "validate"
-    if args.static_only and args.action != "validate":
+        hosted = any(
+            os.environ.get(key, "").lower() in {"1", "true"}
+            for key in ("CI", "GITHUB_ACTIONS")
+        )
+        if hosted and args.push:
+            parser.error(
+                "Hosted quality publication requires the explicit correction path"
+            )
+        args.action = "validate" if args.check or hosted else "fix"
+    if args.static_only and args.action not in {"validate", "fix"}:
         parser.error("--static-only requires validate")
     if args.suite and args.action != "test":
         parser.error("--suite requires test")
@@ -145,8 +167,8 @@ def main(
         parser.error("Ruff and mypy forwarding accepts paths only")
     root = args.repo.resolve()
     if args.sync:
-        if args.action != "validate":
-            parser.error("--sync requires validate")
+        if args.action not in {"validate", "fix"}:
+            parser.error("--sync requires validate or quality")
         try:
             revision = synchronize(root)
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
@@ -175,7 +197,9 @@ def main(
         return fix_types(root, forwarded, push=args.push, android=android)
     if args.include_existing and not args.push:
         parser.error("--include-existing requires fix --push")
-    if args.push and (args.action != "fix" or forwarded or args.extra):
+    if args.push and (
+        args.action != "fix" or forwarded or args.extra or args.static_only
+    ):
         parser.error("--push requires fix without extra or forwarded arguments")
 
     if args.action == "sync-tools":
@@ -261,6 +285,7 @@ def main(
             config["language"] = "python"
         if config.get("language") in ("c", "cpp"):
             from forge_ci.native_adapter import format_sources
+            from forge_ci.native_diagnostics import validate_native
             from forge_ci.native_docs import documentation
             from forge_ci.native_matrix import expand, run
             from forge_ci.native_tools import doctor as native_doctor
@@ -327,24 +352,43 @@ def main(
                         if native_docs is not None
                         else "Doxyfile",
                     )
-                if args.action == "validate":
-                    format_status = format_sources(root, roots)
-                    if format_status and args.fail_fast:
-                        return format_status
-                    status = run(
-                        root,
-                        roots,
-                        variants,
-                        "static" if args.static_only else "validate",
+                if args.action == "validate" or (
+                    args.action == "fix" and "quality" in arguments[:separator]
+                ):
+                    native_stages = []
+                    if args.action == "fix":
+                        native_stages.append(
+                            (
+                                "Native format corrections",
+                                lambda: format_sources(root, roots, fix=True),
+                            )
+                        )
+                    native_stages.extend(
+                        [
+                            ("Native formatting", lambda: format_sources(root, roots)),
+                            (
+                                "Native matrix",
+                                lambda: run(
+                                    root,
+                                    roots,
+                                    variants,
+                                    "static" if args.static_only else "validate",
+                                ),
+                            ),
+                        ]
                     )
-                    if (format_status or status) and args.fail_fast:
-                        return 1
-                    docs_status = (
-                        documentation(root, roots, native_docs["config"])
-                        if native_docs is not None
-                        else 0
+                    if native_docs is not None:
+                        native_stages.append(
+                            (
+                                "Native documentation",
+                                lambda: documentation(
+                                    root, roots, native_docs["config"]
+                                ),
+                            )
+                        )
+                    return validate_native(
+                        root, native_stages, fail_fast=args.fail_fast
                     )
-                    return int(bool(format_status or status or docs_status))
                 if args.action in {"build", "types", "test"}:
                     return run(root, roots, variants, args.action)
                 return format_sources(root, roots, fix=args.action != "check")
@@ -553,7 +597,19 @@ def main(
                 or not constraint_path.is_file()
             ):
                 parser.error("constraints must be a file inside the repository")
+        documentation = config.get("documentation", {})
+        if not isinstance(documentation, dict):
+            parser.error("Invalid documentation configuration")
         docs_root = config.get("doxygen_root")
+        doxygen_enabled = documentation.get("doxygen_docstrings")
+        if doxygen_enabled is not None and type(doxygen_enabled) is not bool:
+            parser.error("doxygen_docstrings must be a boolean")
+        if doxygen_enabled is False and docs_root is not None:
+            parser.error("doxygen_docstrings conflicts with doxygen_root")
+        if doxygen_enabled is True and docs_root is None:
+            docs_root = quality.get("module_root")
+        if doxygen_enabled is True and docs_root is None:
+            parser.error("doxygen_docstrings requires quality.module_root")
         docs: list[list[str]] = []
         if docs_root is not None:
             if not isinstance(docs_root, str) or not docs_root:
@@ -577,6 +633,7 @@ def main(
             "doxygen_version",
             "doxygen_config",
             "interface_contracts",
+            "doxygen_docstrings",
         }:
             parser.error("Invalid documentation configuration")
         for key in ("markdown_links", "mermaid_legends", "doxygen_generate"):
@@ -744,7 +801,12 @@ def main(
         plan = size
     elif args.action in {"validate", "fix"}:
         plan = [[sys.executable, "-I", "-m", "forge_ci.dependencies"]] if strict else []
-        for stage in stages:
+        ordered_stages = (
+            sorted(stages, key=lambda stage: stage != "test")
+            if args.action == "fix" and "quality" in arguments[:separator]
+            else stages
+        )
+        for stage in ordered_stages:
             if args.static_only and stage in {"test", "build"}:
                 continue
             if stage == "docs":
@@ -785,6 +847,23 @@ def main(
         else:
             for command in plan:
                 command[-1:] = ["--", *forwarded]
+    if args.action in {"validate", "fix"}:
+        lint_plan: list[list[str]] = []
+        for command in plan:
+            lint_plan.append(command)
+            if command[:2] == ["ruff", "check"] and "--fix" not in command:
+                lint_plan.append(
+                    [
+                        "ruff",
+                        "check",
+                        "--isolated",
+                        "--no-fix",
+                        "--select",
+                        MANDATORY_RUFF_RULES,
+                        ".",
+                    ]
+                )
+        plan = lint_plan
     for command in plan:
         if command[:3] == [sys.executable, "-m", "pytest"]:
             if args.suite or (discovery == "colocated" and not forwarded):
@@ -853,10 +932,12 @@ def main(
     status = 0
     results: list[tuple[str, str, float, int | None]] = []
     blocked = False
+    diagnostic_ranges: list[tuple[int, int]] = []
     clipboard = diagnostics.get("clipboard_on_failure", True)
     with ExitStack() as stack:
         log: IO[bytes]
-        if diagnostics.get("persist_logs", False):
+        log_path: str | None = None
+        if diagnostics.get("persist_logs", True):
             state_home = os.environ.get("XDG_STATE_HOME")
             if state_home:
                 directory = Path(state_home) / "forge-ci"
@@ -880,6 +961,7 @@ def main(
                     dir=directory, prefix="quality-", suffix=".log", delete=False
                 )
             )
+            log_path = named_log.name
             log = named_log.file
             print(f"Diagnostic log: {named_log.name}", flush=True)
         else:
@@ -889,6 +971,7 @@ def main(
             if blocked:
                 results.append((name, "SKIP", 0.0, None))
                 continue
+            stage_start = log.tell()
             if (
                 publication is not None
                 and publication.corrected is None
@@ -907,6 +990,7 @@ def main(
                     log.write((message + "\n").encode())
                     status = 1
                     blocked = True
+                    diagnostic_ranges.append((stage_start, log.tell()))
                     results.append(("Publication snapshot", "FAIL", 0.0, 1))
                     results.append((name, "SKIP", 0.0, None))
                     continue
@@ -975,10 +1059,15 @@ def main(
                         message = f"Pytest exceeded {deadline} seconds\n"
                         print(message, end="", file=sys.stderr)
                         log.write(message.encode())
-                    failed = bool(result or expired.is_set())
-                    results.append(
-                        (name, "FAIL" if failed else "PASS", elapsed, result)
+                    outcome = (
+                        stage_outcome(command, result)
+                        if args.action in {"validate", "fix"}
+                        else ("FAIL" if result else "PASS")
                     )
+                    if expired.is_set():
+                        outcome = "FAIL"
+                    failed = outcome == "FAIL"
+                    results.append((name, outcome, elapsed, result))
                     if failed:
                         status = 1
                         blocked = args.fail_fast or prerequisite(command, args.action)
@@ -990,7 +1079,10 @@ def main(
                 status = 1
                 results.append((name, "FAIL", time.monotonic() - started, 127))
                 blocked = args.fail_fast or prerequisite(command, args.action)
+            if results[-1][1] in {"WARN", "FAIL"}:
+                diagnostic_ranges.append((stage_start, log.tell()))
         if publication is not None and not status and _publication is None:
+            stage_start = log.tell()
             try:
                 status = publication.finish()
             except (OSError, ValueError, subprocess.CalledProcessError) as exc:
@@ -1001,18 +1093,29 @@ def main(
                 log.write((message + "\n").encode())
                 status = 1
             results.append(("Publication", "FAIL" if status else "PASS", 0.0, status))
+            if status:
+                diagnostic_ranges.append((stage_start, log.tell()))
         summary_text = validation_summary(results, status)
         print(summary_text, flush=True)
         log.write((summary_text + "\n").encode())
         log.flush()
-        if status and clipboard:
-            log.seek(0)
-            summary = summarize(log.read())
-            if not copy(summary):
+        if clipboard and (status or any(row[1] == "WARN" for row in results)):
+            summary = quality_report(
+                root, log, diagnostic_ranges, summary_text, log_path
+            )
+            if copy(summary):
+                print("Diagnostic report submitted to clipboard transport.", flush=True)
+            else:
                 print(
                     "Clipboard unavailable; diagnostic output remains available.",
                     file=sys.stderr,
                 )
+        if log_path is not None:
+            print(f"Diagnostic log: {log_path}", flush=True)
+            print(
+                f"\nforge-clipboard --full < {shlex.quote(log_path)}",
+                flush=True,
+            )
     return status
 
 

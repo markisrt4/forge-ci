@@ -16,6 +16,7 @@ def enroll(
     docs: str,
     *,
     language: str = "python",
+    quality_extras: list[str] | None = None,
 ) -> bool:
     """Append an explicit consumer enrollment without replacing existing policy."""
     if not valid_repository(repository):
@@ -49,7 +50,18 @@ def enroll(
         "agent_dispatch": False,
         "release": {"branch": branch, "pins": "installer"},
         "static": {"root": module_root, "docs": docs, "size_exceptions": False},
+        "documentation": {
+            "doxygen_docstrings": True,
+            "interface_contracts": True,
+            "markdown_links": True,
+            "mermaid_legends": True,
+            "mermaid_legend_class": "forge-diagram-legend",
+        },
     }
+    if quality_extras is not None:
+        if any(name not in {"dev", "quality"} for name in quality_extras):
+            raise ValueError("Invalid automatic quality extras")
+        entry["quality_extras"] = quality_extras
     if language == "mixed":
         entry["native_validation"] = True
     existing = config["repositories"].get(name)
@@ -63,7 +75,12 @@ def enroll(
         f'release = {{ branch = {json.dumps(branch)}, pins = "installer" }}\n'
         f"static = {{ root = {json.dumps(module_root)}, docs = {json.dumps(docs)}, "
         "size_exceptions = false }\n"
+        "documentation = { doxygen_docstrings = true, interface_contracts = true, "
+        "markdown_links = true, mermaid_legends = true, "
+        'mermaid_legend_class = "forge-diagram-legend" }\n'
     )
+    if quality_extras is not None:
+        addition += f"quality_extras = {json.dumps(quality_extras)}\n"
     if language == "mixed":
         addition += "native_validation = true\n"
     candidate = original.rstrip() + "\n" + addition

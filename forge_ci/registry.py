@@ -141,17 +141,52 @@ def static_profile(path: Path, repository: str) -> tuple[str, str, str]:
     return root, docs, "true" if exceptions else "false"
 
 
+def documentation_profile(
+    path: Path, repository: str
+) -> tuple[bool, bool, bool, bool, str]:
+    """Return independent trusted documentation gates, retaining legacy defaults."""
+    entry = repository_entry(path, repository)
+    _, legacy_docs, _ = static_profile(path, repository)
+    policy = entry.get("documentation", {})
+    if not isinstance(policy, dict) or policy.keys() - {
+        "doxygen_docstrings",
+        "interface_contracts",
+        "markdown_links",
+        "mermaid_legends",
+        "mermaid_legend_class",
+    }:
+        raise ValueError("Invalid trusted documentation profile")
+    defaults = {
+        "doxygen_docstrings": legacy_docs == "docstrings",
+        "interface_contracts": legacy_docs == "interfaces",
+        "markdown_links": True,
+        "mermaid_legends": True,
+    }
+    requirements: dict[str, bool] = {}
+    for key, default in defaults.items():
+        value = policy.get(key, default)
+        if type(value) is not bool:
+            raise ValueError(f"Invalid documentation requirement: {key}")
+        requirements[key] = value
+    legend = "forge-diagram-legend"
+    if policy.get("mermaid_legend_class", legend) != legend:
+        raise ValueError("Invalid trusted Mermaid legend class")
+    return (
+        requirements["doxygen_docstrings"],
+        requirements["interface_contracts"],
+        requirements["markdown_links"],
+        requirements["mermaid_legends"],
+        legend,
+    )
+
+
 def quality_extras(path: Path, repository: str) -> str:
     """Return trusted Python extras for hosted project provisioning."""
     entry = repository_entry(path, repository)
     extras = entry.get("quality_extras", ["dev", "quality"])
-    if (
-        not isinstance(extras, list)
-        or not extras
-        or not all(
-            isinstance(extra, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", extra)
-            for extra in extras
-        )
+    if not isinstance(extras, list) or not all(
+        isinstance(extra, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", extra)
+        for extra in extras
     ):
         raise ValueError("Invalid quality extras")
     return ",".join(extras)

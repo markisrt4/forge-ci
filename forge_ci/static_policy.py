@@ -7,9 +7,18 @@ from forge_ci.policy import DEFAULT_MODULE_LIMIT
 
 
 def verify_static_policy(
-    root: Path, module_root: str, docs: str, exceptions: str
+    root: Path,
+    module_root: str,
+    docs: str,
+    exceptions: str,
+    *,
+    doxygen: bool | None = None,
+    interfaces: bool | None = None,
+    markdown_links: bool = True,
+    mermaid_legends: bool = True,
+    legend_class: str = "forge-diagram-legend",
 ) -> None:
-    """Reject consumer policy drift before executing trusted hosted validators."""
+    """Reject consumer policy drift without excluding independent doc checks."""
     config_path = root / "forge-ci.toml"
     if config_path.is_symlink() or not config_path.is_file():
         raise ValueError("Unsafe or missing consumer configuration")
@@ -17,7 +26,24 @@ def verify_static_policy(
         config = tomllib.load(stream)
     quality = config.get("quality", {})
     documentation = config.get("documentation", {})
-    expected_docstrings = module_root if docs == "docstrings" else None
+    if not isinstance(quality, dict) or not isinstance(documentation, dict):
+        raise TypeError("Invalid consumer static configuration")
+    expected_doxygen = docs == "docstrings" if doxygen is None else doxygen
+    expected_interfaces = docs == "interfaces" if interfaces is None else interfaces
+    legacy_root = config.get("doxygen_root")
+    if legacy_root is not None and legacy_root != module_root:
+        raise ValueError("Static policy mismatch: doxygen_root")
+    actual_doxygen = documentation.get("doxygen_docstrings", legacy_root is not None)
+    actual_interfaces = documentation.get("interface_contracts", False)
+    if type(actual_doxygen) is not bool or actual_doxygen is not expected_doxygen:
+        raise ValueError("Static policy mismatch: doxygen_docstrings")
+    if (
+        type(actual_interfaces) is not bool
+        or actual_interfaces is not expected_interfaces
+    ):
+        raise ValueError("Static policy mismatch: interface_contracts")
+    if legacy_root is not None and not actual_doxygen:
+        raise ValueError("Static policy mismatch: doxygen_root")
     expected_exceptions = "forge-ci-exceptions.toml" if exceptions == "true" else None
     expected = {
         "module_root": module_root,
@@ -32,14 +58,10 @@ def verify_static_policy(
             raise ValueError(f"Static policy mismatch: quality.{key}")
     if "module_roots" in quality:
         raise ValueError("Static policy mismatch: multiple module roots")
-    if config.get("doxygen_root") != expected_docstrings:
-        raise ValueError("Static policy mismatch: doxygen_root")
-    if documentation.get("interface_contracts", False) is not (docs == "interfaces"):
-        raise ValueError("Static policy mismatch: interface_contracts")
     if (
-        documentation.get("markdown_links") is not True
-        or documentation.get("mermaid_legends") is not True
-        or documentation.get("mermaid_legend_class") != "forge-diagram-legend"
+        documentation.get("markdown_links") is not markdown_links
+        or documentation.get("mermaid_legends") is not mermaid_legends
+        or documentation.get("mermaid_legend_class") != legend_class
     ):
         raise ValueError("Static policy mismatch: Markdown or Mermaid")
     stages = quality.get("stages", [])

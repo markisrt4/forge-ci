@@ -59,3 +59,16 @@ def test_native_authorization(tmp_path: Path) -> None:
     proposal = registry.with_name("repositories.toml.onboarding")
     assert permits_native_validation(proposal, "native")
     assert not permits_native_validation(proposal, "unknown")
+
+
+def test_empty_quality_extras(tmp_path: Path) -> None:
+    """Preserve an explicit empty extras list in the trusted registry."""
+    from forge_ci.registry import quality_extras
+
+    registry = tmp_path / "repositories.toml"
+    registry.write_text("schema_version = 1\n[repositories]\n", encoding="utf-8")
+    assert enroll(
+        registry, "example/library", "main", "library", "docstrings", quality_extras=[]
+    )
+    proposal = registry.with_name("repositories.toml.onboarding")
+    assert quality_extras(proposal, "library") == ""
