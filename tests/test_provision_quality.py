@@ -37,9 +37,11 @@ def test_consumer_jobs_use_full_provisioning(name):
     ("manifest", "selected", "omitted"),
     [
         (
-            '[project]\nname = "example"\nversion = "0.1.0"\n'
-            '[project.optional-dependencies]\ndev = ["pytest"]\n'
-            'quality = ["ruff"]\n',
+            (
+                '[project]\nname = "example"\nversion = "0.1.0"\n'
+                '[project.optional-dependencies]\ndev = ["pytest"]\n'
+                'quality = ["ruff"]\n'
+            ),
             "dev,quality",
             False,
         ),
@@ -49,8 +51,10 @@ def test_consumer_jobs_use_full_provisioning(name):
             True,
         ),
         (
-            '[project]\nname = "example"\nversion = "0.1.0"\n'
-            '[project.optional-dependencies]\ndev = ["pytest"]\n',
+            (
+                '[project]\nname = "example"\nversion = "0.1.0"\n'
+                '[project.optional-dependencies]\ndev = ["pytest"]\n'
+            ),
             "dev",
             True,
         ),
