@@ -65,3 +65,17 @@ def test_discovered_extras(extras: list[str]) -> None:
     workflow = files[".github/workflows/forge-quality.yml"]
     expected = "forge-ci setup" + "".join(f" --extra {name}" for name in extras)
     assert f"          {expected}\n" in workflow
+
+
+def test_generated_workflow_validates_first_pull_request() -> None:
+    """First PR must validate without waiting for registry enrollment."""
+    from forge_ci.onboarding_templates import consumer_files
+
+    files = consumer_files(
+        "package", "docstrings", "example/forge-ci", "0.10.3",
+        quality_extras=[],
+    )
+    workflow = files[".github/workflows/forge-quality.yml"]
+    assert "  pull_request:" in workflow
+    assert "forge-ci setup\\n" in workflow
+    assert "forge-ci setup --extra" not in workflow
