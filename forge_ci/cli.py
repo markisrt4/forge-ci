@@ -245,6 +245,10 @@ def main(
                 # Explicit Python selections must not be forwarded to native tools.
                 if forwarded or args.extra or args.suite:
                     return main(_config=python_config)
+                if args.action in {"docs", "docs-build"} and not native_config[
+                    "native"
+                ].get("documentation"):
+                    return main(_config=python_config)
                 python_status = main(_config=python_config)
                 if python_status and args.fail_fast:
                     return python_status

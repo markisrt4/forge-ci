@@ -130,6 +130,8 @@ def test_native_publication(tmp_path: Path, language: str, failure: str) -> None
         ["test", "--suite", "unit"],
         ["test", "--", "tests/test_fixture.py"],
         ["check", "--", "src"],
+        ["docs"],
+        ["docs-build"],
     ],
 )
 def test_mixed_python_selection(tmp_path: Path, arguments: list[str]) -> None:
