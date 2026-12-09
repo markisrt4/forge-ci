@@ -212,7 +212,7 @@ def test_release_retry_identity_includes_consumer_revision():
     script = (
         WORKFLOW.parents[2] / "development/validate_release_consumers.sh"
     ).read_text()
-    assert 'request="release-$GITHUB_RUN_ID-$repo-$sha"' in script
+    assert 'request="release-$correlation-$repo-$sha"' in script
     assert "GITHUB_RUN_ATTEMPT" not in script
     assert "status,conclusion" in script
     assert "success" in script
@@ -231,3 +231,20 @@ def test_mixed_native_provisioning_uses_registry_extras():
     assert '--quality-extras "$TARGET_REPO"' in workflow
     assert 'setup "${selected[@]}"' in workflow
     assert 'if [[ "$language" == mixed ]]; then' in workflow
+
+def test_resume_certification_preserves_release():
+    """Keep certification-only recovery independent of publication and pin writes."""
+    workflow = WORKFLOW.with_name("resume-release.yml").read_text()
+    assert "FORGE_CI_CERTIFICATION_RUN_ID:" in workflow
+    assert workflow.count("if: ${{ !inputs.certification_only }}") == 2
+    assert "gh release create" not in workflow
+    assert "sha256sum -c SHA256SUMS" in workflow
+
+
+@pytest.mark.parametrize("name", ["build", "types", "unit"])
+def test_hosted_matrix_is_shared(name):
+    """Require the exact-revision selector before starting hosted validation."""
+    workflow = WORKFLOW.with_name(f"{name}-validation.yml").read_text()
+    assert "uses: ./.github/workflows/python-matrix.yml" in workflow
+    assert "needs: python-matrix" in workflow
+    assert "fromJSON(needs.python-matrix.outputs.versions)" in workflow
