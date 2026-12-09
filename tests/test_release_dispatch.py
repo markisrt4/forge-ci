@@ -17,6 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
         ("failed", True, 0),
         ("immediate_failure", True, 1),
         ("new", True, 0),
+        ("resume", False, 0),
+        ("transient", True, 0),
     ],
 )
 def test_release_dispatch(tmp_path, scenario, dispatch, status):
@@ -51,11 +53,15 @@ elif args[:2] == ["run", "list"]:
     elif ".databaseId >" in query:
         assert marker.exists()
         print(11)
-    elif scenario in ("success", "active"):
+    elif scenario in ("success", "active", "resume"):
         print(10)
-elif args[:2] == ["run", "watch"]:
+elif args[:2] == ["run", "view"]:
     assert args[2] == ("11" if marker.exists() else "10")
-    sys.exit(int(scenario == "immediate_failure"))
+    retry = marker.with_suffix(".retry")
+    if scenario == "transient" and not retry.exists():
+        retry.touch()
+        sys.exit(1)
+    print("completed:failure" if scenario == "immediate_failure" else "completed:success")
 else:
     sys.exit(2)
 """
@@ -71,7 +77,8 @@ else:
         "PATH": f"{tmp_path}:{os.environ['PATH']}",
         "FORGE_CI_OWNER": "example-org",
         "FORGE_CI_REGISTRY": str(registry),
-        "GITHUB_RUN_ID": "123",
+        "GITHUB_RUN_ID": "456" if scenario == "resume" else "123",
+        "FORGE_CI_CERTIFICATION_RUN_ID": "123",
         "GITHUB_STEP_SUMMARY": str(summary),
         "SCENARIO": scenario,
         "DISPATCH_MARKER": str(marker),
