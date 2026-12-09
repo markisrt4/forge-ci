@@ -6,6 +6,7 @@ import os
 import subprocess
 from pathlib import Path
 
+from forge_audit.git_scope import changed_paths, git_bytes, historical_blobs
 from forge_audit.policy import load_policy, safe_path
 from forge_audit.scanner import scan_text
 
@@ -14,7 +15,11 @@ def main() -> int:
     """Scan tracked regular text files and report redacted candidates."""
     parser = argparse.ArgumentParser(prog="forge-audit")
     parser.add_argument("command", choices=["scan"])
-    parser.add_argument("--full", action="store_true", required=True)
+    scope = parser.add_mutually_exclusive_group(required=True)
+    scope.add_argument("--full", action="store_true")
+    scope.add_argument("--changed", action="store_true")
+    scope.add_argument("--history", "--all-refs", action="store_true")
+    parser.add_argument("--base", default="HEAD^")
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     parser.add_argument("--policy", type=Path)
     args = parser.parse_args()
@@ -24,29 +29,52 @@ def main() -> int:
         parser.error("Unable to load trusted audit policy")
     root = args.repo.resolve()
     identities = tuple(os.environ.get("FORGE_AUDIT_IDENTITIES", "").splitlines())
-    paths = subprocess.run(
-        ["git", "ls-files", "-z"], cwd=root, check=True, capture_output=True
-    ).stdout.split(b"\0")
+    entries: list[tuple[str | None, bytes]]
+    try:
+        if args.history:
+            entries = [(oid, path) for oid, path in historical_blobs(root)]
+        elif args.changed:
+            entries = [(None, path) for path in changed_paths(root, args.base)]
+        else:
+            paths = git_bytes(root, "ls-files", "-z").split(b"\0")
+            entries = [(None, path) for path in sorted(set(paths))]
+    except (OSError, subprocess.CalledProcessError, ValueError):
+        print(json.dumps({"error": "Unable to enumerate Git scope"}))
+        return 2
     count = 0
     skipped = 0
     failed = False
-    for raw_path in sorted(set(paths)):
+    for oid, raw_path in entries:
         if not raw_path:
             continue
         path = root / os.fsdecode(raw_path)
-        if path.is_symlink() or not path.resolve().is_relative_to(root):
-            skipped += 1
-            continue
         try:
-            if not path.is_file() or path.stat().st_size > 8 * 1024 * 1024:
-                skipped += 1
-                continue
-            content = path.read_bytes()
+            if oid is not None:
+                size = int(git_bytes(root, "cat-file", "-s", oid))
+                if size > 8 * 1024 * 1024:
+                    skipped += 1
+                    continue
+                content = git_bytes(root, "cat-file", "blob", oid)
+            elif args.changed:
+                spec = "HEAD:" + os.fsdecode(raw_path)
+                size = int(git_bytes(root, "cat-file", "-s", spec))
+                if size > 8 * 1024 * 1024:
+                    skipped += 1
+                    continue
+                content = git_bytes(root, "cat-file", "blob", spec)
+            else:
+                if path.is_symlink() or not path.resolve().is_relative_to(root):
+                    skipped += 1
+                    continue
+                if not path.is_file() or path.stat().st_size > 8 * 1024 * 1024:
+                    skipped += 1
+                    continue
+                content = path.read_bytes()
             if b"\0" in content:
                 skipped += 1
                 continue
             source = content.decode("utf-8")
-        except (OSError, UnicodeError):
+        except (OSError, UnicodeError, ValueError, subprocess.CalledProcessError):
             skipped += 1
             continue
         for finding in scan_text(source, identities):
@@ -59,6 +87,7 @@ def main() -> int:
                 "detector": finding.detector,
                 "severity": finding.severity,
                 "file": safe_path(os.fsdecode(raw_path), identities),
+                "blob": oid,
             }))
     print(json.dumps({"findings": count, "skipped": skipped}))
     return 2 if skipped else int(failed)
