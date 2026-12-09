@@ -63,6 +63,11 @@ jobs:
               gh api "repos/$GITHUB_REPOSITORY_OWNER/$repo" --jq '.permissions.push' | grep -x true
             done <<< "$targets"
           fi
+      - name: Verify enrolled consumer configuration
+        env:
+          GH_TOKEN: ${{ secrets.FORGE_RELEASE_TOKEN }}
+          FORGE_CI_OWNER: ${{ github.repository_owner }}
+        run: bash development/preflight_release_consumers.sh
       - name: Check release SSH transport
         env:
           FORGE_RELEASE_SSH_KEY: ${{ secrets.FORGE_RELEASE_SSH_KEY }}
