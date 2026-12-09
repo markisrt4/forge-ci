@@ -191,9 +191,43 @@ def test_child_registry_authorization(name):
 
 def test_empty_extras_provisioning():
     """Avoid constructing an empty editable extras selector."""
-    from pathlib import Path
-
-    action = Path(".github/actions/provision-quality/action.yml").read_text()
+    action = (
+        WORKFLOW.parents[2] / ".github/actions/provision-quality/action.yml"
+    ).read_text()
     assert "project=." in action
     assert 'if [[ -n "$requested_extras" ]]; then' in action
     assert 'pip install -e "$project"' in action
+
+
+def test_release_preflight_precedes_publication():
+    """Reject policy drift before publishing either distribution."""
+    workflow = WORKFLOW.with_name("package-release.yml").read_text()
+    preflight = workflow.index("bash development/preflight_release_consumers.sh")
+    assert preflight < workflow.index("gh release create")
+    assert "Consumer certification: failed" in workflow
+
+
+def test_release_retry_identity_includes_consumer_revision():
+    """Reuse active or successful certification only for the same revision."""
+    script = (
+        WORKFLOW.parents[2] / "development/validate_release_consumers.sh"
+    ).read_text()
+    assert 'request="release-$GITHUB_RUN_ID-$repo-$sha"' in script
+    assert "GITHUB_RUN_ATTEMPT" not in script
+    assert "status,conclusion" in script
+    assert "success" in script
+
+
+def test_static_probe_cleanup_is_immediate():
+    """Avoid waiting for the disposable probe to exit voluntarily."""
+    workflow = WORKFLOW.with_name("static-validation.yml").read_text()
+    assert workflow.count('rm -f --time 0 "$name"') == 2
+    assert '[[ "$actual" == "$parent/"* ]]' in workflow
+
+
+def test_mixed_native_provisioning_uses_registry_extras():
+    """Keep mixed library dependency selection consistent with the registry."""
+    workflow = WORKFLOW.with_name("native-validation.yml").read_text()
+    assert '--quality-extras "$TARGET_REPO"' in workflow
+    assert 'setup "${selected[@]}"' in workflow
+    assert 'if [[ "$language" == mixed ]]; then' in workflow
