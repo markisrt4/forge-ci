@@ -6,9 +6,11 @@ import os
 import subprocess
 from pathlib import Path
 
+from forge_audit.binary import inspect_binary
 from forge_audit.git_scope import changed_paths, git_bytes, historical_blobs
 from forge_audit.metadata import commit_records
-from forge_audit.policy import load_policy, safe_path
+from forge_audit.policy import Policy, load_policy, safe_path
+from forge_audit.registry import repository_paths
 from forge_audit.report import Record, render_report
 from forge_audit.scanner import scan_text
 from forge_audit.secrets import scan_secrets
@@ -25,6 +27,8 @@ def main() -> int:
     parser.add_argument("--base", default="HEAD^")
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     parser.add_argument("--policy", type=Path)
+    parser.add_argument("--all-repositories", type=Path, metavar="REGISTRY")
+    parser.add_argument("--checkout-root", type=Path)
     parser.add_argument("--commit-metadata", action="store_true")
     parser.add_argument("--format", choices=["jsonl", "json", "sarif"], default="jsonl")
     parser.add_argument("--gitleaks-config", type=Path)
@@ -33,7 +37,22 @@ def main() -> int:
         policy = load_policy(args.policy)
     except (OSError, ValueError):
         parser.error("Unable to load trusted audit policy")
-    root = args.repo.resolve()
+    if args.all_repositories is not None:
+        if args.checkout_root is None:
+            parser.error("--checkout-root is required for registry scanning")
+        try:
+            roots = repository_paths(args.all_repositories, args.checkout_root)
+        except (OSError, ValueError):
+            parser.error("Unable to load trusted repository registry")
+        statuses = []
+        for root in roots:
+            statuses.append(scan_repository(args, root, policy))
+        return max(statuses, default=2)
+    return scan_repository(args, args.repo.resolve(), policy)
+
+
+def scan_repository(args: argparse.Namespace, root: Path, policy: Policy) -> int:
+    """Scan a single repository using the selected policy and scope."""
     identities = tuple(os.environ.get("FORGE_AUDIT_IDENTITIES", "").splitlines())
     entries: list[tuple[str | None, bytes]]
     try:
@@ -76,14 +95,18 @@ def main() -> int:
                     skipped += 1
                     continue
                 content = path.read_bytes()
-            if b"\0" in content:
-                skipped += 1
-                continue
-            source = content.decode("utf-8")
+            binary_findings = inspect_binary(content)
+            if binary_findings is not None:
+                findings = binary_findings
+            else:
+                if b"\0" in content:
+                    skipped += 1
+                    continue
+                findings = scan_text(content.decode("utf-8"), identities)
         except (OSError, UnicodeError, ValueError, subprocess.CalledProcessError):
             skipped += 1
             continue
-        for finding in scan_text(source, identities):
+        for finding in findings:
             if finding.detector in policy.disabled_detectors:
                 continue
             failed = failed or policy.fails(finding.severity)
