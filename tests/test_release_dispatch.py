@@ -23,7 +23,7 @@ def test_release_dispatch(tmp_path, scenario, dispatch, status):
     """Reuse eligible runs and observe newly dispatched failures."""
     registry = tmp_path / "registry.toml"
     registry.write_text(
-        'schema_version = 1\n[repositories.example.release]\n'
+        "schema_version = 1\n[repositories.example.release]\n"
         'branch = "main"\npins = "installer"\n'
     )
     gh = tmp_path / "gh"
