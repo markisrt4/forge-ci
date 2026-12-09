@@ -10,10 +10,10 @@ while IFS=$'\t' read -r repo branch _; do
     encoded=$(jq -rn --arg branch "$branch" '$branch|@uri')
     sha=$(gh api "repos/$owner/$repo/commits/$encoded" --jq .sha)
     [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
-    request="release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$repo"
+    request="release-$GITHUB_RUN_ID-$repo-$sha"
     find_run() {
-        gh run list --workflow ruff-quality.yml --limit 100 --json databaseId,displayTitle \
-            --jq ".[] | select(.displayTitle | endswith(\"$request\")) | .databaseId"
+        gh run list --workflow ruff-quality.yml --limit 100 --json databaseId,displayTitle,status,conclusion \
+            --jq "[.[] | select((.displayTitle | endswith(\"$request\")) and (.status != \"completed\" or .conclusion == \"success\"))] | first | .databaseId // empty"
     }
     id=$(find_run)
     if [[ -z "$id" ]]; then
