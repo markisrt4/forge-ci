@@ -32,7 +32,13 @@ concurrency:
   group: specialized-${{ inputs.repository }}-${{ inputs.branch }}-${{ inputs.revision }}
   cancel-in-progress: false
 jobs:
+  python-matrix:
+    uses: ./.github/workflows/python-matrix.yml
+    with:
+      repository: ${{ inputs.repository }}
+      revision: ${{ inputs.revision }}
   validate:
+    needs: python-matrix
     if: >-
       github.ref == 'refs/heads/main' &&
       ((vars.FORGE_CI_ACTOR != '' &&
@@ -42,7 +48,7 @@ jobs:
         github.workflow_ref == format(
           '{0}/.github/workflows/ruff-quality.yml@refs/heads/main',
           github.repository)))
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       FORGE_CI_DIST_REPOSITORY: ${{ vars.FORGE_CI_DIST_REPOSITORY }}
@@ -75,7 +81,7 @@ jobs:
       - uses: actions/setup-python@v7
         if: env.VALIDATE_REVISION == 'true'
         with:
-          python-version: ${{ inputs.repository == 'OpenRoadCode' && '3.12' || '3.13' }}
+          python-version: ${{ needs.python-matrix.outputs.preferred }}
       - name: Reproduce verified correction candidate
         if: inputs.patch_sha256 != ''
         shell: bash
@@ -154,8 +160,8 @@ jobs:
         run: |
           set -euo pipefail
           node --test frontends/web/audio_analysis/unit_test/*.js
-          for script in development/termux/build_navigation_stack.sh scripts/runit/install_termux_services.sh scripts/runit/openroadcode-adsb/run scripts/systemd/install_service_manager_systemd.sh development/debian/install_streaming_radio.sh development/termux/install_streaming_radio.sh development/docs/docs-preview.sh; do
+          for script in development/termux/build_navigation_stack.sh scripts/runit/install_termux_services.sh scripts/systemd/install_service_manager_systemd.sh development/debian/install_streaming_radio.sh development/termux/install_streaming_radio.sh development/docs/docs-preview.sh; do
             bash -n "$script"
           done
-          test -z "$(find scripts/runit -type d -name supervise -print -quit)"
+          bash "$GITHUB_WORKSPACE/development/validate_openroadcode_runit.sh" scripts/runit
           git diff --check

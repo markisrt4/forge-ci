@@ -78,6 +78,11 @@ on a self-hosted runner and runs typing, unit tests and applicable package
 builds on hosted Ubuntu. Its aggregate gate requires all applicable checks.
 Default and protected branches cannot receive automatic corrections.
 
+Hosted Python jobs select concrete interpreter versions using the exact consumer
+revision and the central runner policy. See the
+[consumer certification guide](development/consumer-certification.md) for
+compatibility rules and recovery of certification after successful publication.
+
 Before retiring consumer workflows, verify an active same-repository PR:
 safe correction reproduction, exact patch digest, non-force push, all applicable
 validation jobs, and the Forge CI / validation status on the final PR head.

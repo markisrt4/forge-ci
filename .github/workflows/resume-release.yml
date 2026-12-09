@@ -6,6 +6,14 @@ on:
         description: Existing published release version
         required: true
         type: string
+      certification_run_id:
+        description: Original release run ID for reusing exact-revision certifications
+        required: false
+        type: string
+      certification_only:
+        description: Verify published assets and certify without synchronizing pins
+        type: boolean
+        default: false
 concurrency:
   group: forge-release
   cancel-in-progress: false
@@ -15,6 +23,7 @@ jobs:
   rollout:
     if: github.ref == 'refs/heads/main' && vars.FORGE_CI_ACTOR != '' && github.actor == vars.FORGE_CI_ACTOR
     runs-on: ubuntu-latest
+    timeout-minutes: 130
     steps:
       - uses: actions/checkout@v6
         with:
@@ -24,26 +33,77 @@ jobs:
           GH_TOKEN: ${{ secrets.FORGE_RELEASE_TOKEN }}
           VERSION: ${{ inputs.version }}
           DIST_REPOSITORY: ${{ vars.FORGE_CI_DIST_REPOSITORY }}
+          CERTIFICATION_RUN_ID: ${{ inputs.certification_run_id }}
+          CERTIFICATION_ONLY: ${{ inputs.certification_only }}
         run: |
           set -euo pipefail
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           test "$VERSION" = "$(python3 -I -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
+          source development/release_api.sh
+          tag="v$VERSION"
+          [[ "$DIST_REPOSITORY" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$ ]]
+          revision=$(retry_gh_read api "repos/$GITHUB_REPOSITORY/commits/tags/$tag" --jq .sha)
+          [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
+          if [[ "$CERTIFICATION_ONLY" == true && -z "$CERTIFICATION_RUN_ID" ]]; then
+            echo 'Certification-only recovery requires the original package-release workflow run ID.' >&2
+            exit 1
+          fi
+          if [[ -n "$CERTIFICATION_RUN_ID" ]]; then
+            [[ "$CERTIFICATION_RUN_ID" =~ ^[0-9]+$ ]]
+            original=$(retry_gh_read api "repos/$GITHUB_REPOSITORY/actions/runs/$CERTIFICATION_RUN_ID")
+            jq -e --arg revision "$revision" '
+              .path == ".github/workflows/package-release.yml" and
+              .event == "workflow_dispatch" and .head_branch == "main" and .head_sha == $revision
+            ' <<< "$original" >/dev/null
+          fi
+          private=$(retry_gh_read api "repos/$GITHUB_REPOSITORY/releases/tags/$tag")
+          public=$(retry_gh_read api "repos/$DIST_REPOSITORY/releases/tags/$tag")
+          jq -e --arg tag "$tag" --arg revision "$revision" '
+            .tag_name == $tag and .draft == false and .target_commitish == $revision
+          ' <<< "$private" >/dev/null
+          jq -e --arg tag "$tag" --arg revision "$revision" '
+            .tag_name == $tag and .draft == false and
+            (.body | contains("Validated private source revision " + $revision + "."))
+          ' <<< "$public" >/dev/null
+          public_revision=$(retry_gh_read api "repos/$DIST_REPOSITORY/commits/tags/$tag" --jq .sha)
+          [[ "$public_revision" =~ ^[0-9a-f]{40}$ ]]
           work=$(mktemp -d)
           trap 'rm -rf -- "$work"' EXIT
-          gh release download "v$VERSION" -R "$GITHUB_REPOSITORY" --dir "$work/private"
-          [[ "$DIST_REPOSITORY" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$ ]]
-          gh release download "v$VERSION" -R "$DIST_REPOSITORY" --dir "$work/public"
-          for asset in "forge_ci-$VERSION-py3-none-any.whl" bootstrap_quality.sh SHA256SUMS; do
+          wheel="forge_ci-$VERSION-py3-none-any.whl"
+          for asset in "$wheel" bootstrap_quality.sh SHA256SUMS; do
+            retry_gh_read release download "$tag" -R "$GITHUB_REPOSITORY" \
+              --pattern "$asset" --dir "$work/private" --clobber
+            retry_gh_read release download "$tag" -R "$DIST_REPOSITORY" \
+              --pattern "$asset" --dir "$work/public" --clobber
             cmp "$work/private/$asset" "$work/public/$asset"
+            digest=$(sha256sum "$work/private/$asset" | cut -d ' ' -f1)
+            for release in "$private" "$public"; do
+              jq -e --arg asset "$asset" --arg digest "sha256:$digest" '
+                ([.assets[] | select(.name == $asset) | .digest] == [$digest])
+              ' <<< "$release" >/dev/null
+            done
           done
-          (cd "$work/private" && sha256sum -c SHA256SUMS)
-          (cd "$work/public" && sha256sum -c SHA256SUMS)
+          for copy in private public; do
+            (
+              cd "$work/$copy"
+              # Require the checksum manifest to name exactly the two expected payloads.
+              expected=$(printf '%s\n' bootstrap_quality.sh "$wheel" | sort)
+              actual=$(sed -nE 's/^[0-9a-f]{64}  ([^/]+)$/\1/p' SHA256SUMS | sort)
+              test "$(wc -l < SHA256SUMS)" -eq 2
+              test "$actual" = "$expected"
+              sha256sum --strict -c SHA256SUMS
+            )
+          done
+          printf 'Verified published %s at %s (distribution tag at %s).\n' \
+            "$tag" "$revision" "$public_revision" >> "$GITHUB_STEP_SUMMARY"
       - name: Check release SSH transport
+        if: ${{ !inputs.certification_only }}
         env:
           FORGE_RELEASE_SSH_KEY: ${{ secrets.FORGE_RELEASE_SSH_KEY }}
           FORGE_RELEASE_SSH_KNOWN_HOSTS: ${{ secrets.FORGE_RELEASE_SSH_KNOWN_HOSTS }}
         run: bash development/configure_release_ssh.sh
       - name: Synchronize registered version pins
+        if: ${{ !inputs.certification_only }}
         env:
           FORGE_CI_OWNER: ${{ github.repository_owner }}
           GH_TOKEN: ${{ secrets.FORGE_RELEASE_TOKEN }}
@@ -54,4 +114,6 @@ jobs:
           GH_TOKEN: ${{ secrets.FORGE_RELEASE_TOKEN }}
           GH_REPO: ${{ github.repository }}
           FORGE_CI_OWNER: ${{ github.repository_owner }}
+          FORGE_CI_ACTOR: ${{ vars.FORGE_CI_ACTOR }}
+          FORGE_CI_CERTIFICATION_RUN_ID: ${{ inputs.certification_run_id }}
         run: bash development/validate_release_consumers.sh

@@ -1,0 +1,66 @@
+name: Select supported Python versions
+on:
+  workflow_call:
+    inputs:
+      repository:
+        type: string
+        required: true
+      revision:
+        type: string
+        required: true
+    outputs:
+      versions:
+        value: ${{ jobs.select.outputs.versions }}
+      preferred:
+        value: ${{ jobs.select.outputs.preferred }}
+permissions:
+  contents: read
+jobs:
+  select:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      ((vars.FORGE_CI_ACTOR != '' &&
+        github.actor == vars.FORGE_CI_ACTOR) ||
+       (vars.FORGE_AGENT_ACTOR != '' &&
+        github.actor == vars.FORGE_AGENT_ACTOR &&
+        github.workflow_ref == format(
+          '{0}/.github/workflows/ruff-quality.yml@refs/heads/main',
+          github.repository)))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      versions: ${{ steps.matrix.outputs.versions }}
+      preferred: ${{ steps.matrix.outputs.preferred }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - run: python -m pip install packaging
+      - id: matrix
+        env:
+          TARGET_REPO: ${{ inputs.repository }}
+          REVISION: ${{ inputs.revision }}
+        run: |
+          set -euo pipefail
+          python -I -c 'import sys; from pathlib import Path; sys.path.insert(0, str(Path.cwd())); from forge_ci.registry import permits_validation; sys.exit(not permits_validation(Path("repositories.toml"), sys.argv[1]))' "$TARGET_REPO"
+          [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
+          git init source
+          git -C source remote add origin "https://github.com/$GITHUB_REPOSITORY_OWNER/$TARGET_REPO.git"
+          git -C source -c core.hooksPath=/dev/null fetch --depth 1 --no-tags origin "$REVISION"
+          git -C source -c core.hooksPath=/dev/null checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$REVISION"
+          manifest="$RUNNER_TEMP/python-versions.json"
+          curl --fail --silent --show-error --location --retry 3 --max-time 30 \
+            https://raw.githubusercontent.com/actions/python-versions/main/versions-manifest.json \
+            --output "$manifest"
+          # Read only the committed manifest. A consumer symlink cannot redirect the selector.
+          if [[ -L source/pyproject.toml ]]; then
+            echo 'Expected a regular pyproject.toml' >&2
+            exit 1
+          fi
+          versions=$(python -I development/python_matrix.py source/pyproject.toml "$TARGET_REPO" "$manifest" 24.04)
+          echo "versions=$versions" >> "$GITHUB_OUTPUT"
+          printf 'preferred=%s\n' "$(jq -r 'last' <<< "$versions")" >> "$GITHUB_OUTPUT"

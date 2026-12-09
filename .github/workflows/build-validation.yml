@@ -18,7 +18,13 @@ on:
 permissions:
   contents: read
 jobs:
+  python-matrix:
+    uses: ./.github/workflows/python-matrix.yml
+    with:
+      repository: ${{ inputs.repository }}
+      revision: ${{ inputs.revision }}
   build:
+    needs: python-matrix
     if: >-
       github.ref == 'refs/heads/main' &&
       ((vars.FORGE_CI_ACTOR != '' &&
@@ -28,12 +34,12 @@ jobs:
         github.workflow_ref == format(
           '{0}/.github/workflows/ruff-quality.yml@refs/heads/main',
           github.repository)))
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        python-version: ['3.11', '3.12', '3.13']
+        python-version: ${{ fromJSON(needs.python-matrix.outputs.versions) }}
     env:
       FORGE_CI_DIST_REPOSITORY: ${{ vars.FORGE_CI_DIST_REPOSITORY }}
       TARGET_REPO: ${{ inputs.repository }}

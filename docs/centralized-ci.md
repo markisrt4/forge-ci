@@ -136,6 +136,18 @@ The SSH identity needs write access to the central repository and enrolled
 consumers. The workflow checks that the SSH transport can read the enrolled
 branches before creating release artifacts.
 
+The publication job records release availability before the consumer
+certification job runs. To recover failed certification after publication,
+follow the [consumer certification recovery guide](../development/consumer-certification.md)
+to verify the existing release and reuse successful checks for matching
+consumer commits.
+
+The hosted `python-matrix.yml` workflow resolves an authorized consumer's
+manifest at its exact commit. Build, unit and strict typing jobs use its
+compatible patch versions on Ubuntu 24.04. Specialized validation uses the
+highest compatible matrix version. Static validation continues to run
+independently with the trusted documentation and module size policy.
+
 The specialized static and correction gates use the same trusted registry to
 select each consumer's module root and documentation check. Set `static` on
 the consumer entry when enrolling it in these gates:
