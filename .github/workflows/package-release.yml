@@ -63,6 +63,11 @@ jobs:
               gh api "repos/$GITHUB_REPOSITORY_OWNER/$repo" --jq '.permissions.push' | grep -x true
             done <<< "$targets"
           fi
+      - name: Verify enrolled consumer configuration
+        env:
+          GH_TOKEN: ${{ secrets.FORGE_RELEASE_TOKEN }}
+          FORGE_CI_OWNER: ${{ github.repository_owner }}
+        run: bash development/preflight_release_consumers.sh
       - name: Check release SSH transport
         env:
           FORGE_RELEASE_SSH_KEY: ${{ secrets.FORGE_RELEASE_SSH_KEY }}
@@ -127,6 +132,9 @@ jobs:
           (cd "$work" && sha256sum -c SHA256SUMS)
           printf 'Verified public distribution: %s\n' "$tag" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Record verified publication
+        run: echo "Release artifacts published and verified; consumer certification pending." >> "$GITHUB_STEP_SUMMARY"
+
       - name: Synchronize registered version pins
         env:
           FORGE_CI_OWNER: ${{ github.repository_owner }}
@@ -142,4 +150,10 @@ jobs:
           GH_TOKEN: ${{ secrets.FORGE_RELEASE_TOKEN }}
           GH_REPO: ${{ github.repository }}
           FORGE_CI_OWNER: ${{ github.repository_owner }}
-        run: bash development/validate_release_consumers.sh
+        run: |
+          if bash development/validate_release_consumers.sh; then
+            echo "Consumer certification: passed" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Consumer certification: failed; published artifacts remain available." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi

@@ -87,13 +87,13 @@ jobs:
           test "$(cat "/sys/fs/cgroup$parent/cpu.max")" = "100000 100000"
           podman --cgroup-manager=cgroupfs image exists "$image"
           name="forge-static-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          trap 'podman --cgroup-manager=cgroupfs rm -f "$name" >/dev/null 2>&1 || true; rm -rf -- "$work"' EXIT
+          trap 'podman --cgroup-manager=cgroupfs rm -f --time 0 "$name" >/dev/null 2>&1 || true; rm -rf -- "$work"' EXIT
           podman --cgroup-manager=cgroupfs run --detach --name "$name" --pull=never --network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges --pids-limit=64 --memory=192m --cpus=0.5 --cgroup-parent="$parent" --userns=keep-id --volume "$work/source:/source:ro" --workdir /source "$image" python3 -I -B -c 'import time; time.sleep(30)'
           pid=$(podman --cgroup-manager=cgroupfs inspect --format '{{.State.Pid}}' "$name")
           actual=$(cut -d: -f3 "/proc/$pid/cgroup")
           echo "Container cgroup: $actual"
           [[ "$actual" == "$parent/"* ]]
-          podman --cgroup-manager=cgroupfs rm -f "$name"
+          podman --cgroup-manager=cgroupfs rm -f --time 0 "$name"
           token=$(cat /proc/sys/kernel/random/uuid)
           echo "::stop-commands::$token"
           status=0
