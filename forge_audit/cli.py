@@ -9,6 +9,7 @@ from pathlib import Path
 from forge_audit.git_scope import changed_paths, git_bytes, historical_blobs
 from forge_audit.policy import load_policy, safe_path
 from forge_audit.scanner import scan_text
+from forge_audit.secrets import scan_secrets
 
 
 def main() -> int:
@@ -22,6 +23,7 @@ def main() -> int:
     parser.add_argument("--base", default="HEAD^")
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     parser.add_argument("--policy", type=Path)
+    parser.add_argument("--gitleaks-config", type=Path)
     args = parser.parse_args()
     try:
         policy = load_policy(args.policy)
@@ -89,8 +91,18 @@ def main() -> int:
                 "file": safe_path(os.fsdecode(raw_path), identities),
                 "blob": oid,
             }))
-    print(json.dumps({"findings": count, "skipped": skipped}))
-    return 2 if skipped else int(failed)
+    secret_status = None
+    if args.gitleaks_config is not None:
+        secret_status = scan_secrets(
+            root, history=args.history, config=args.gitleaks_config
+        )
+        failed = failed or secret_status == 1
+    print(json.dumps({
+        "findings": count,
+        "skipped": skipped,
+        "gitleaks_status": secret_status,
+    }))
+    return 2 if skipped or secret_status == 2 else int(failed)
 
 
 if __name__ == "__main__":
