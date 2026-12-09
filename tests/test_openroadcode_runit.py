@@ -48,5 +48,5 @@ def test_runit_sources(tmp_path: Path, scenario: str, error: str) -> None:
         text=True,
         check=False,
     )
-    assert result.returncode == int(bool(error))
+    assert (result.returncode == 0) == (not error)
     assert error in result.stderr

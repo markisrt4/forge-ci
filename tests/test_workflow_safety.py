@@ -229,8 +229,8 @@ def test_resume_certification_preserves_release():
     assert workflow.count("if: ${{ !inputs.certification_only }}") == 2
     assert "gh release create" not in workflow
     assert "sha256sum --strict -c SHA256SUMS" in workflow
-    assert 'commits/tags/$tag' in workflow
-    assert '.head_sha == $revision' in workflow
+    assert "commits/tags/$tag" in workflow
+    assert ".head_sha == $revision" in workflow
     assert "gh release upload" not in workflow
     assert "git push" not in workflow
 

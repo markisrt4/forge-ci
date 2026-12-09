@@ -51,11 +51,11 @@ def github(
                 return {}
             data = json.loads(result.stdout)
             if not isinstance(data, dict):
-                raise ValueError("expected a GitHub API response object")
+                raise TypeError("expected a GitHub API response object")
             return cast(dict[str, Any], data)
         except subprocess.CalledProcessError as exc:
             error = exc.stderr.strip() or f"gh exited with status {exc.returncode}"
-        except (OSError, subprocess.TimeoutExpired, ValueError) as exc:
+        except (OSError, subprocess.TimeoutExpired, TypeError, ValueError) as exc:
             error = str(exc)
         if attempt + 1 < attempts:
             pause(deadline, 2**attempt)
@@ -299,7 +299,8 @@ def main() -> int:
         if (
             anchor["head_branch"] != "main"
             or anchor["event"] != "workflow_dispatch"
-            or anchor["path"] not in {
+            or anchor["path"]
+            not in {
                 ".github/workflows/package-release.yml",
                 ".github/workflows/resume-release.yml",
             }
