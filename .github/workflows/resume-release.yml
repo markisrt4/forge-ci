@@ -6,6 +6,14 @@ on:
         description: Existing published release version
         required: true
         type: string
+      certification_run_id:
+        description: Original release run ID for reusing exact-revision certifications
+        required: false
+        type: string
+      certification_only:
+        description: Verify published assets and certify without synchronizing pins
+        type: boolean
+        default: false
 concurrency:
   group: forge-release
   cancel-in-progress: false
@@ -39,11 +47,13 @@ jobs:
           (cd "$work/private" && sha256sum -c SHA256SUMS)
           (cd "$work/public" && sha256sum -c SHA256SUMS)
       - name: Check release SSH transport
+        if: ${{ !inputs.certification_only }}
         env:
           FORGE_RELEASE_SSH_KEY: ${{ secrets.FORGE_RELEASE_SSH_KEY }}
           FORGE_RELEASE_SSH_KNOWN_HOSTS: ${{ secrets.FORGE_RELEASE_SSH_KNOWN_HOSTS }}
         run: bash development/configure_release_ssh.sh
       - name: Synchronize registered version pins
+        if: ${{ !inputs.certification_only }}
         env:
           FORGE_CI_OWNER: ${{ github.repository_owner }}
           GH_TOKEN: ${{ secrets.FORGE_RELEASE_TOKEN }}
@@ -54,4 +64,5 @@ jobs:
           GH_TOKEN: ${{ secrets.FORGE_RELEASE_TOKEN }}
           GH_REPO: ${{ github.repository }}
           FORGE_CI_OWNER: ${{ github.repository_owner }}
+          FORGE_CI_CERTIFICATION_RUN_ID: ${{ inputs.certification_run_id }}
         run: bash development/validate_release_consumers.sh
