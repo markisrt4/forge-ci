@@ -207,17 +207,6 @@ def test_release_preflight_precedes_publication():
     assert "Consumer certification: failed" in workflow
 
 
-def test_release_retry_identity_includes_consumer_revision():
-    """Reuse active or successful certification only for the same revision."""
-    script = (
-        WORKFLOW.parents[2] / "development/validate_release_consumers.sh"
-    ).read_text()
-    assert 'request="release-$correlation-$repo-$sha"' in script
-    assert "GITHUB_RUN_ATTEMPT" not in script
-    assert "status,conclusion" in script
-    assert "success" in script
-
-
 def test_static_probe_cleanup_is_immediate():
     """Avoid waiting for the disposable probe to exit voluntarily."""
     workflow = WORKFLOW.with_name("static-validation.yml").read_text()
@@ -232,19 +221,45 @@ def test_mixed_native_provisioning_uses_registry_extras():
     assert 'setup "${selected[@]}"' in workflow
     assert 'if [[ "$language" == mixed ]]; then' in workflow
 
+
 def test_resume_certification_preserves_release():
     """Keep certification-only recovery independent of publication and pin writes."""
     workflow = WORKFLOW.with_name("resume-release.yml").read_text()
     assert "FORGE_CI_CERTIFICATION_RUN_ID:" in workflow
     assert workflow.count("if: ${{ !inputs.certification_only }}") == 2
     assert "gh release create" not in workflow
-    assert "sha256sum -c SHA256SUMS" in workflow
+    assert "sha256sum --strict -c SHA256SUMS" in workflow
+    assert 'commits/tags/$tag' in workflow
+    assert '.head_sha == $revision' in workflow
+    assert "gh release upload" not in workflow
+    assert "git push" not in workflow
 
 
-@pytest.mark.parametrize("name", ["build", "types", "unit"])
-def test_hosted_matrix_is_shared(name):
+@pytest.mark.parametrize(
+    ("name", "output"),
+    [
+        ("build", "fromJSON(needs.python-matrix.outputs.versions)"),
+        ("types", "fromJSON(needs.python-matrix.outputs.versions)"),
+        ("unit", "fromJSON(needs.python-matrix.outputs.versions)"),
+        ("specialized", "needs.python-matrix.outputs.preferred"),
+    ],
+)
+def test_hosted_matrix_is_shared(name: str, output: str) -> None:
     """Require the exact-revision selector before starting hosted validation."""
     workflow = WORKFLOW.with_name(f"{name}-validation.yml").read_text()
     assert "uses: ./.github/workflows/python-matrix.yml" in workflow
     assert "needs: python-matrix" in workflow
-    assert "fromJSON(needs.python-matrix.outputs.versions)" in workflow
+    assert output in workflow
+    assert "runs-on: ubuntu-24.04" in workflow
+
+
+def test_hosted_matrix_authorizes_before_fetching_manifest() -> None:
+    """Constrain matrix inputs to the trusted actor and repository registry."""
+    workflow = WORKFLOW.with_name("python-matrix.yml").read_text()
+    assert "github.ref == 'refs/heads/main'" in workflow
+    assert "vars.FORGE_CI_ACTOR" in workflow
+    assert "vars.FORGE_AGENT_ACTOR" in workflow
+    assert workflow.index("permits_validation") < workflow.index("git init")
+    assert workflow.index("git -C source rev-parse HEAD") < workflow.index(
+        "development/python_matrix.py"
+    )

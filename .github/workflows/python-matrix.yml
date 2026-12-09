@@ -11,6 +11,8 @@ on:
     outputs:
       versions:
         value: ${{ jobs.select.outputs.versions }}
+      preferred:
+        value: ${{ jobs.select.outputs.preferred }}
 permissions:
   contents: read
 jobs:
@@ -24,10 +26,11 @@ jobs:
         github.workflow_ref == format(
           '{0}/.github/workflows/ruff-quality.yml@refs/heads/main',
           github.repository)))
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       versions: ${{ steps.matrix.outputs.versions }}
+      preferred: ${{ steps.matrix.outputs.preferred }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -49,5 +52,15 @@ jobs:
           git -C source -c core.hooksPath=/dev/null fetch --depth 1 --no-tags origin "$REVISION"
           git -C source -c core.hooksPath=/dev/null checkout --detach FETCH_HEAD
           test "$(git -C source rev-parse HEAD)" = "$REVISION"
-          versions=$(python -I development/python_matrix.py source/pyproject.toml "$TARGET_REPO")
+          manifest="$RUNNER_TEMP/python-versions.json"
+          curl --fail --silent --show-error --location --retry 3 --max-time 30 \
+            https://raw.githubusercontent.com/actions/python-versions/main/versions-manifest.json \
+            --output "$manifest"
+          # Read only the committed manifest. A consumer symlink cannot redirect the selector.
+          if [[ -L source/pyproject.toml ]]; then
+            echo 'Expected a regular pyproject.toml' >&2
+            exit 1
+          fi
+          versions=$(python -I development/python_matrix.py source/pyproject.toml "$TARGET_REPO" "$manifest" 24.04)
           echo "versions=$versions" >> "$GITHUB_OUTPUT"
+          printf 'preferred=%s\n' "$(jq -r 'last' <<< "$versions")" >> "$GITHUB_OUTPUT"

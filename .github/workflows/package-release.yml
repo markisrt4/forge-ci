@@ -149,10 +149,20 @@ jobs:
           test -f "dist/forge_ci-$version-py3-none-any.whl"
           bash development/sync_release_pins.sh "$version"
 
+  certify:
+    needs: publish
+    if: inputs.publish && github.ref == 'refs/heads/main' && vars.FORGE_CI_ACTOR != '' && github.actor == vars.FORGE_CI_ACTOR
+    runs-on: ubuntu-latest
+    timeout-minutes: 105
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - name: Validate synchronized consumers
         env:
           GH_TOKEN: ${{ secrets.FORGE_RELEASE_TOKEN }}
           GH_REPO: ${{ github.repository }}
+          FORGE_CI_ACTOR: ${{ vars.FORGE_CI_ACTOR }}
           FORGE_CI_OWNER: ${{ github.repository_owner }}
         run: |
           if bash development/validate_release_consumers.sh; then

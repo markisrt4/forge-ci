@@ -48,7 +48,7 @@ jobs:
         github.workflow_ref == format(
           '{0}/.github/workflows/ruff-quality.yml@refs/heads/main',
           github.repository)))
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false

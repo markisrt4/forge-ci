@@ -2,6 +2,7 @@
 # Verify consumer configuration against trusted release policy without executing consumer code.
 set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
+source "$root/development/release_api.sh"
 owner=${FORGE_CI_OWNER:?Set the consumer repository owner}
 registry=${FORGE_CI_REGISTRY:-$root/repositories.toml}
 targets=$(python3 -I "$root/forge_ci/registry.py" "$registry" "$owner")
@@ -12,10 +13,19 @@ failed=0
 while IFS=$'\t' read -r repo branch _; do
     mkdir "$work/$repo"
     encoded=$(jq -rn --arg branch "$branch" '$branch|@uri')
-    sha=$(gh api "repos/$owner/$repo/commits/$encoded" --jq .sha)
-    [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
-    gh api "repos/$owner/$repo/contents/forge-ci.toml?ref=$sha" --jq .content |
-        base64 --decode > "$work/$repo/forge-ci.toml"
+    if ! sha=$(retry_gh_read api "repos/$owner/$repo/commits/$encoded" --jq .sha) ||
+        [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+        printf '%s: unable to resolve registered branch %s\n' "$repo" "$branch" >&2
+        failed=1
+        continue
+    fi
+    if ! content=$(retry_gh_read api "repos/$owner/$repo/contents/forge-ci.toml?ref=$sha" --jq .content) ||
+        [[ -z "$content" ]] ||
+        ! base64 --decode <<< "$content" > "$work/$repo/forge-ci.toml"; then
+        printf '%s: unable to read forge-ci.toml at %s\n' "$repo" "$sha" >&2
+        failed=1
+        continue
+    fi
     if ! python3 -I - "$root" "$work/$repo" "$repo" "$registry" <<'PY'
 import sys
 from pathlib import Path
