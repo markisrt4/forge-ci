@@ -11,10 +11,11 @@ dependencies = ["packaging>=24"]
 
 [project.scripts]
 forge-ci = "forge_ci.cli:main"
+forge-audit = "forge_audit.cli:main"
 forge-clipboard = "forge_ci.clipboard:main"
 
 [tool.setuptools]
-packages = ["forge_ci", "forge_ci_engine"]
+packages = ["forge_ci", "forge_ci_engine", "forge_audit"]
 
 [tool.setuptools.package-data]
 forge_ci_engine = ["install_quality_doxygen.sh"]
@@ -27,6 +28,7 @@ force-exclude = true
 strict = true
 files = [
     "forge_ci",
+    "forge_audit",
     "forge_ci_engine/check_docstrings.py",
     "forge_ci_engine/check_markdown_links.py",
     "forge_ci_engine/check_mermaid_legends.py",
