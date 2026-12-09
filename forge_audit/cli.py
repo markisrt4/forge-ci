@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 from forge_audit.git_scope import changed_paths, git_bytes, historical_blobs
+from forge_audit.metadata import commit_records
 from forge_audit.policy import load_policy, safe_path
 from forge_audit.report import Record, render_report
 from forge_audit.scanner import scan_text
@@ -24,6 +25,7 @@ def main() -> int:
     parser.add_argument("--base", default="HEAD^")
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     parser.add_argument("--policy", type=Path)
+    parser.add_argument("--commit-metadata", action="store_true")
     parser.add_argument("--format", choices=["jsonl", "json", "sarif"], default="jsonl")
     parser.add_argument("--gitleaks-config", type=Path)
     args = parser.parse_args()
@@ -89,6 +91,14 @@ def main() -> int:
                 finding.line, finding.detector, finding.severity,
                 safe_path(os.fsdecode(raw_path), identities), oid,
             ))
+    if args.commit_metadata:
+        try:
+            for record in commit_records(root, identities):
+                if record.detector not in policy.disabled_detectors:
+                    records.append(record)
+                    failed = failed or policy.fails(record.severity)
+        except (OSError, ValueError, subprocess.CalledProcessError):
+            skipped += 1
     secret_status = None
     if args.gitleaks_config is not None:
         secret_status = scan_secrets(
