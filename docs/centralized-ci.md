@@ -202,3 +202,27 @@ run when enabled; neither replaces the other. The older `static.docs` mode
 remains supported as a compatibility default. Hosted static validation rejects
 consumer configuration drift from the trusted registry, including disabled
 validators. See [onboarding standards](onboarding-standards.md).
+
+
+## Commit status reporting
+
+Install the GitHub App on the consumer repositories and grant it
+**Commit statuses: Read and write**. Accept any pending permission update
+on the installation. An installation covering all repositories also covers
+future repositories under the same owner.
+
+In the private central Forge CI repository, set the Actions variable
+`FORGE_STATUS_APP_CLIENT_ID` to the App's client ID and the Actions secret
+`FORGE_STATUS_APP_PRIVATE_KEY` to the contents of an App private key PEM.
+Configure both before merging the workflow change. Keep the private key in
+central Actions secrets. The reporting job requests a short-lived token for
+the authorized consumer alone, with commit-status write permission.
+
+Keep `FORGE_QUALITY_TOKEN` for correction authorization and publication.
+The onboarding service preflight still accepts an explicit credential and
+does not authenticate with the App itself.
+
+After merging, dispatch an authorized read-only full validation with status
+reporting enabled. Confirm that the report job succeeds and
+`Forge CI / validation` appears on the exact consumer commit. If token minting
+fails, check the installation's repository access and approved permissions.
