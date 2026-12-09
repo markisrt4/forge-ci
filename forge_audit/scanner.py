@@ -18,9 +18,15 @@ _PATTERNS = (
     ("email", r"\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b"),
     ("mac", r"\b(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}\b"),
     ("personal_path", r"(?:/home/|/Users/|[A-Za-z]:\\Users\\)[^\s/\\]+"),
+    ("hostname", r"\b(?:[\w-]+\.)+(?:local|internal|lan|home|corp)\b"),
+    ("gps_candidate", r"(?i)\b(?:latitude|longitude|lat|lon|lng)\s*[:=]\s*-?\d{1,3}\.\d{3,}"),
+    ("vin_candidate", r"\b[A-HJ-NPR-Z0-9]{17}\b"),
+    ("phone_candidate", r"(?<!\d)(?:\+1[ -]?)?\(?\d{3}\)?[ -]\d{3}[ -]\d{4}(?!\d)"),
     ("private_key", r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----"),
 )
 _IPV4 = re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])")
+_IPV6 = re.compile(r"(?<![\w:])[0-9a-fA-F:]*:[0-9a-fA-F:]+(?![\w:])")
+_IPV6_EXAMPLE = ipaddress.IPv6Network("2001:db8::/32")
 _EXAMPLE_NETWORKS = tuple(
     ipaddress.ip_network(value)
     for value in ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24")
@@ -47,5 +53,14 @@ def scan_text(text: str, identities: tuple[str, ...] = ()) -> list[Finding]:
             if any(address in network for network in _EXAMPLE_NETWORKS):
                 continue
             findings.append(Finding(number, "ipv4", "medium"))
+            break
+        for match in _IPV6.finditer(line):
+            try:
+                ipv6 = ipaddress.IPv6Address(match.group())
+            except ValueError:
+                continue
+            if ipv6.is_loopback or ipv6.is_unspecified or ipv6 in _IPV6_EXAMPLE:
+                continue
+            findings.append(Finding(number, "ipv6", "medium"))
             break
     return findings
