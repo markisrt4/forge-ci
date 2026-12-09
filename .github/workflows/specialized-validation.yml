@@ -154,8 +154,11 @@ jobs:
         run: |
           set -euo pipefail
           node --test frontends/web/audio_analysis/unit_test/*.js
-          for script in development/termux/build_navigation_stack.sh scripts/runit/install_termux_services.sh scripts/runit/openroadcode-adsb/run scripts/systemd/install_service_manager_systemd.sh development/debian/install_streaming_radio.sh development/termux/install_streaming_radio.sh development/docs/docs-preview.sh; do
+          for script in development/termux/build_navigation_stack.sh scripts/runit/install_termux_services.sh scripts/systemd/install_service_manager_systemd.sh development/debian/install_streaming_radio.sh development/termux/install_streaming_radio.sh development/docs/docs-preview.sh; do
             bash -n "$script"
           done
+          while IFS= read -r -d '' script; do
+            bash -n "$script"
+          done < <(find scripts/runit -type f -name run -print0)
           test -z "$(find scripts/runit -type d -name supervise -print -quit)"
           git diff --check
