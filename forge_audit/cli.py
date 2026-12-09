@@ -6,6 +6,7 @@ import os
 import subprocess
 from pathlib import Path
 
+from forge_audit.policy import load_policy, safe_path
 from forge_audit.scanner import scan_text
 
 
@@ -15,7 +16,12 @@ def main() -> int:
     parser.add_argument("command", choices=["scan"])
     parser.add_argument("--full", action="store_true", required=True)
     parser.add_argument("--repo", type=Path, default=Path.cwd())
+    parser.add_argument("--policy", type=Path)
     args = parser.parse_args()
+    try:
+        policy = load_policy(args.policy)
+    except (OSError, ValueError):
+        parser.error("Unable to load trusted audit policy")
     root = args.repo.resolve()
     identities = tuple(os.environ.get("FORGE_AUDIT_IDENTITIES", "").splitlines())
     paths = subprocess.run(
@@ -23,6 +29,7 @@ def main() -> int:
     ).stdout.split(b"\0")
     count = 0
     skipped = 0
+    failed = False
     for raw_path in sorted(set(paths)):
         if not raw_path:
             continue
@@ -43,15 +50,18 @@ def main() -> int:
             skipped += 1
             continue
         for finding in scan_text(source, identities):
+            if finding.detector in policy.disabled_detectors:
+                continue
+            failed = failed or policy.fails(finding.severity)
             count += 1
             print(json.dumps({
                 "line": finding.line,
                 "detector": finding.detector,
                 "severity": finding.severity,
-                "file": "[redacted]",
+                "file": safe_path(os.fsdecode(raw_path), identities),
             }))
     print(json.dumps({"findings": count, "skipped": skipped}))
-    return 2 if skipped else int(count > 0)
+    return 2 if skipped else int(failed)
 
 
 if __name__ == "__main__":
