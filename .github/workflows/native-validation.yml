@@ -63,7 +63,15 @@ jobs:
             if [[ "$profile" == application ]]; then
               python -I -m forge_ci.native_container python --repo source --engine engine --repository "$TARGET_REPO" || python_status=$?
             else
-              (forge-ci --repo source setup-tools && forge-ci --repo source setup && python -m pip check && python -I -m forge_ci.native_container python --repo source) || python_status=$?
+              extras=$(python -I engine/forge_ci/registry.py engine/repositories.toml --quality-extras "$TARGET_REPO")
+              selected=()
+              if [[ -n "$extras" ]]; then
+                IFS=, read -r -a names <<< "$extras"
+                for extra in "${names[@]}"; do
+                  selected+=(--extra "$extra")
+                done
+              fi
+              (forge-ci --repo source setup-tools && forge-ci --repo source setup "${selected[@]}" && python -m pip check && python -I -m forge_ci.native_container python --repo source) || python_status=$?
             fi
           fi
           echo "::$token::"
