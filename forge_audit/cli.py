@@ -8,6 +8,7 @@ from pathlib import Path
 
 from forge_audit.git_scope import changed_paths, git_bytes, historical_blobs
 from forge_audit.policy import load_policy, safe_path
+from forge_audit.report import Record, render_report
 from forge_audit.scanner import scan_text
 from forge_audit.secrets import scan_secrets
 
@@ -23,6 +24,7 @@ def main() -> int:
     parser.add_argument("--base", default="HEAD^")
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     parser.add_argument("--policy", type=Path)
+    parser.add_argument("--format", choices=["jsonl", "json", "sarif"], default="jsonl")
     parser.add_argument("--gitleaks-config", type=Path)
     args = parser.parse_args()
     try:
@@ -43,7 +45,7 @@ def main() -> int:
     except (OSError, subprocess.CalledProcessError, ValueError):
         print(json.dumps({"error": "Unable to enumerate Git scope"}))
         return 2
-    count = 0
+    records: list[Record] = []
     skipped = 0
     failed = False
     for oid, raw_path in entries:
@@ -83,25 +85,17 @@ def main() -> int:
             if finding.detector in policy.disabled_detectors:
                 continue
             failed = failed or policy.fails(finding.severity)
-            count += 1
-            print(json.dumps({
-                "line": finding.line,
-                "detector": finding.detector,
-                "severity": finding.severity,
-                "file": safe_path(os.fsdecode(raw_path), identities),
-                "blob": oid,
-            }))
+            records.append(Record(
+                finding.line, finding.detector, finding.severity,
+                safe_path(os.fsdecode(raw_path), identities), oid,
+            ))
     secret_status = None
     if args.gitleaks_config is not None:
         secret_status = scan_secrets(
             root, history=args.history, config=args.gitleaks_config
         )
         failed = failed or secret_status == 1
-    print(json.dumps({
-        "findings": count,
-        "skipped": skipped,
-        "gitleaks_status": secret_status,
-    }))
+    print(render_report(records, skipped, secret_status, args.format))
     return 2 if skipped or secret_status == 2 else int(failed)
 
 
