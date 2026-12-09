@@ -14,9 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
     ("interfaces", "unavailable"),
     [(True, False), (False, False), (True, True)],
 )
-def test_release_preflight(
-    tmp_path: Path, interfaces: bool, unavailable: bool
-) -> None:
+def test_release_preflight(tmp_path: Path, interfaces: bool, unavailable: bool) -> None:
     """Accept matching policy and reject missing independent interface checks."""
     registry = tmp_path / "registry.toml"
     extra = ""

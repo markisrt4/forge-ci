@@ -281,9 +281,8 @@ def certify(
 def main() -> int:
     """Write certification results in registry order."""
     targets = [line.split("\t")[:2] for line in sys.stdin.read().splitlines()]
-    correlation = os.environ.get("FORGE_CI_CERTIFICATION_RUN_ID") or os.environ[
-        "GITHUB_RUN_ID"
-    ]
+    supplied_run = os.environ.get("FORGE_CI_CERTIFICATION_RUN_ID")
+    correlation = supplied_run or os.environ["GITHUB_RUN_ID"]
     central = os.environ["GH_REPO"]
     actor = os.environ["FORGE_CI_ACTOR"]
     owner = sys.argv[1]
