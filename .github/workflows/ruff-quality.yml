@@ -468,7 +468,6 @@ jobs:
     timeout-minutes: 5
     permissions: {}
     env:
-      GH_TOKEN: ${{ secrets.FORGE_QUALITY_TOKEN }}
       AUTHORIZATION: ${{ needs.authorize.result }}
       TARGET_REPO: ${{ inputs.repository }}
       TARGET_BRANCH: ${{ inputs.branch }}
@@ -484,13 +483,28 @@ jobs:
       LANGUAGE: ${{ needs.authorize.outputs.language }}
       NATIVE_RESULT: ${{ needs.native.result }}
     steps:
-      - name: Report exact revision status
+      - name: Check status reporting inputs
         shell: bash
         run: |
           set -euo pipefail
           test "$AUTHORIZATION" = success
           [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
           git check-ref-format "refs/heads/$TARGET_BRANCH"
+      - name: Mint consumer status token
+        id: status-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        with:
+          client-id: ${{ vars.FORGE_STATUS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.FORGE_STATUS_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ inputs.repository }}
+          permission-statuses: write
+      - name: Report exact revision status
+        env:
+          GH_TOKEN: ${{ steps.status-token.outputs.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
           test -n "$GH_TOKEN"
           state=failure
           if [[ "$LANGUAGE" != python && "$GATE_RESULT" == success && "$NATIVE_RESULT" == success ]]; then

@@ -263,3 +263,20 @@ def test_hosted_matrix_authorizes_before_fetching_manifest() -> None:
     assert workflow.index("git -C source rev-parse HEAD") < workflow.index(
         "development/python_matrix.py"
     )
+
+
+def test_status_reporting_uses_a_consumer_scoped_app_token() -> None:
+    """Mint a status-only token after checking the authorized revision."""
+    workflow = WORKFLOW.read_text()
+    report = workflow.split("  report:\n", 1)[1].split("  summary:\n", 1)[0]
+
+    assert "github.ref == 'refs/heads/main'" in report
+    assert 'test "$AUTHORIZATION" = success' in report
+    assert report.index('test "$AUTHORIZATION" = success') < report.index(
+        "uses: actions/create-github-app-token@"
+    )
+    assert "owner: ${{ github.repository_owner }}" in report
+    assert "repositories: ${{ inputs.repository }}" in report
+    assert "permission-statuses: write" in report
+    assert "GH_TOKEN: ${{ steps.status-token.outputs.token }}" in report
+    assert "FORGE_QUALITY_TOKEN" not in report

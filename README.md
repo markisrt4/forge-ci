@@ -86,8 +86,10 @@ compatibility rules and recovery of certification after successful publication.
 Before retiring consumer workflows, verify an active same-repository PR:
 safe correction reproduction, exact patch digest, non-force push, all applicable
 validation jobs, and the Forge CI / validation status on the final PR head.
-The hosted reporting token needs commit-status write access; the VPS must
-not receive it. Keep existing required checks until this verification succeeds.
+The hosted reporting job uses a repository-scoped GitHub App token with
+commit-status write access. Configure the App in the
+[central CI guide](docs/centralized-ci.md#commit-status-reporting). Keep existing
+required checks until this verification succeeds.
 
 Routine tests and builds belong on hosted Ubuntu, not developer devices.
 Reserve local testing for hardware and targeted platform compatibility.
