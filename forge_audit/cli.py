@@ -38,6 +38,8 @@ def main() -> int:
     except (OSError, ValueError):
         parser.error("Unable to load trusted audit policy")
     if args.all_repositories is not None:
+        if policy.exceptions:
+            parser.error("Scoped exceptions require a single repository")
         if args.checkout_root is None:
             parser.error("--checkout-root is required for registry scanning")
         try:
@@ -126,6 +128,10 @@ def scan_repository(args: argparse.Namespace, root: Path, policy: Policy) -> int
             continue
         for finding in findings:
             if finding.detector in policy.disabled_detectors:
+                continue
+            if not args.history and policy.allows(
+                finding.detector, os.fsdecode(raw_path), finding.line
+            ):
                 continue
             failed = failed or policy.fails(finding.severity)
             records.append(Record(
