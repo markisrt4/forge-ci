@@ -750,6 +750,7 @@ def main(
                     "wheel",
                 ],
             )
+        plan.append([*revision_command, "sync", "--environment", "quality"])
         plan.append([sys.executable, "-I", "-m", "forge_ci.dependencies"])
     elif args.action == "setup":
         if application:
