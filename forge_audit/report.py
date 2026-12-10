@@ -56,3 +56,31 @@ def render_report(
     return "\n".join(
         [json.dumps(asdict(record)) for record in records] + [json.dumps(summary)]
     )
+
+
+def render_registry(reports: list[tuple[str, int, str]], format_name: str) -> str:
+    """Combine repository reports into one format-valid document."""
+    if format_name == "sarif":
+        runs = []
+        for name, status, report in reports:
+            for run in json.loads(report)["runs"]:
+                run["properties"].update(repository=name, status=status)
+                runs.append(run)
+        return json.dumps({
+            "version": "2.1.0",
+            "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+            "runs": runs,
+        })
+    if format_name == "json":
+        return json.dumps({
+            "status": max((status for _, status, _ in reports), default=2),
+            "repositories": [
+                {"repository": name, "status": status, **json.loads(report)}
+                for name, status, report in reports
+            ],
+        })
+    return "\n".join(
+        json.dumps({"repository": name, "status": status, **json.loads(line)})
+        for name, status, report in reports
+        for line in report.splitlines()
+    )
