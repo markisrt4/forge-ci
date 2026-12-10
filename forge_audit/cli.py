@@ -56,7 +56,8 @@ def scan_repository(args: argparse.Namespace, root: Path, policy: Policy) -> int
     identities = tuple(os.environ.get("FORGE_AUDIT_IDENTITIES", "").splitlines())
     entries: list[tuple[str | None, bytes]]
     try:
-        actual_root = Path(os.fsdecode(git_bytes(root, "rev-parse", "--show-toplevel").rstrip(b"\n"))).resolve()
+        top_level = git_bytes(root, "rev-parse", "--show-toplevel")
+        actual_root = Path(os.fsdecode(top_level.removesuffix(b"\n"))).resolve()
         if actual_root != root.resolve():
             raise ValueError("Audit requires a repository root")
         if (args.history or args.commit_metadata) and git_bytes(
@@ -89,7 +90,10 @@ def scan_repository(args: argparse.Namespace, root: Path, policy: Policy) -> int
                 content = git_bytes(root, "cat-file", "blob", oid)
             elif args.changed:
                 spec = "HEAD:" + os.fsdecode(raw_path)
-                entry = git_bytes(root, "--literal-pathspecs", "ls-tree", "-z", "HEAD", "--", os.fsdecode(raw_path))
+                entry = git_bytes(
+                    root, "--literal-pathspecs", "ls-tree", "-z", "HEAD",
+                    "--", os.fsdecode(raw_path),
+                )
                 if not entry.startswith((b"100644 blob ", b"100755 blob ")):
                     skipped += 1
                     continue
@@ -106,6 +110,9 @@ def scan_repository(args: argparse.Namespace, root: Path, policy: Policy) -> int
                     skipped += 1
                     continue
                 content = path.read_bytes()
+            if content.startswith(b"version https://git-lfs.github.com/spec/v1\n"):
+                skipped += 1
+                continue
             binary_findings = inspect_binary(content)
             if binary_findings is not None:
                 findings = binary_findings
