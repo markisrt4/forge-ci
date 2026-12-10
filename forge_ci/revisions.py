@@ -505,17 +505,7 @@ def reconcile_requirements(
 ) -> bool:
     """Resolve declared requirements together, preserving exact source pins."""
     targets: list[str] = []
-    for dep, status in statuses:
-        if status.result == "optional-missing":
-            continue
-        if status.result != "matching":
-            return False
-        if status.editable or status.provenance == "local":
-            print(
-                f"{dep.name}: protected local installation; reconcile in a clean environment.",
-                file=sys.stderr,
-            )
-            return False
+    for dep, _ in statuses:
         targets.append(dep.target)
     if not targets:
         return True
@@ -540,8 +530,7 @@ def reconcile_requirements(
         return True
     return all(
         inspect(dep).result == "matching"
-        for dep, status in statuses
-        if status.result != "optional-missing"
+        for dep, _ in statuses
     )
 
 
@@ -724,27 +713,12 @@ def main(argv: list[str] | None = None, *, root: Path | None = None) -> int:
         if protected:
             print("Protected dependencies: " + ", ".join(protected), file=sys.stderr)
             return 1
-        outcomes = [
-            synchronize(
-                dep,
-                status,
-                dry_run=args.dry_run,
-                replace_local=args.replace_local,
-                root=root,
-                extras=tuple(args.extra),
-                context=args.environment,
-            )
+        active = [
+            (dep, status)
             for dep, status in statuses
-            if status.result != "matching"
-            and (status.result != "optional-missing" or args.names)
+            if status.result != "optional-missing" or args.names
         ]
-        if not all(outcomes):
-            return 1
-        if args.dry_run and outcomes:
-            print("Transitive resolution requires the planned revisions to be installed first.")
-            return 0
-        refreshed = [(dep, inspect(dep)) for dep, _ in statuses]
-        if not reconcile_requirements(refreshed, dry_run=args.dry_run):
+        if not reconcile_requirements(active, dry_run=args.dry_run):
             return 1
         if args.dry_run:
             return 0
