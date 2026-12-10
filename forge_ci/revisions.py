@@ -501,7 +501,7 @@ def synchronize(
 
 
 def reconcile_requirements(
-    statuses: list[tuple[Dependency, Status]], *, dry_run: bool
+    statuses: list[tuple[Dependency, Status]], *, dry_run: bool, json_output: bool = False
 ) -> bool:
     """Resolve declared requirements together, preserving exact source pins."""
     targets: list[str] = []
@@ -520,7 +520,11 @@ def reconcile_requirements(
     if dry_run:
         command.append("--dry-run")
     try:
-        result = subprocess.run([*command, "--", *targets], check=False)
+        result = subprocess.run(
+            [*command, "--", *targets],
+            check=False,
+            stdout=sys.stderr if json_output else None,
+        )
     except OSError:
         print("Could not start dependency resolver.", file=sys.stderr)
         return False
@@ -701,7 +705,8 @@ def main(argv: list[str] | None = None, *, root: Path | None = None) -> int:
         return 0
     if args.action == "sync":
         print(
-            f"Python ({environment_label(args.environment)}): {sys.executable} ({sys.prefix})"
+            f"Python ({environment_label(args.environment)}): {sys.executable} ({sys.prefix})",
+            file=sys.stderr if args.json else sys.stdout,
         )
         protected = [
             dep.name
@@ -712,17 +717,23 @@ def main(argv: list[str] | None = None, *, root: Path | None = None) -> int:
         ]
         if protected:
             print("Protected dependencies: " + ", ".join(protected), file=sys.stderr)
+            if args.json:
+                print(json.dumps({"success": False, "protected": protected}))
             return 1
         active = [
             (dep, status)
             for dep, status in statuses
             if status.result != "optional-missing" or args.names
         ]
-        resolved = reconcile_requirements(active, dry_run=args.dry_run)
+        resolved = reconcile_requirements(
+            active, dry_run=args.dry_run, json_output=args.json
+        )
         health: int | None = None
         if resolved and not args.dry_run:
             health = subprocess.run(
-                [sys.executable, "-m", "forge_ci.dependencies"], check=False
+                [sys.executable, "-m", "forge_ci.dependencies"],
+                check=False,
+                stdout=sys.stderr if args.json else None,
             ).returncode
         success = resolved and health in {None, 0}
         if args.json:
