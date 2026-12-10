@@ -56,6 +56,13 @@ def scan_repository(args: argparse.Namespace, root: Path, policy: Policy) -> int
     identities = tuple(os.environ.get("FORGE_AUDIT_IDENTITIES", "").splitlines())
     entries: list[tuple[str | None, bytes]]
     try:
+        actual_root = Path(os.fsdecode(git_bytes(root, "rev-parse", "--show-toplevel").rstrip(b"\n"))).resolve()
+        if actual_root != root.resolve():
+            raise ValueError("Audit requires a repository root")
+        if (args.history or args.commit_metadata) and git_bytes(
+            root, "rev-parse", "--is-shallow-repository"
+        ).strip() != b"false":
+            raise ValueError("Complete history requires a non-shallow checkout")
         if args.history:
             entries = [(oid, path) for oid, path in historical_blobs(root)]
         elif args.changed:
@@ -82,6 +89,10 @@ def scan_repository(args: argparse.Namespace, root: Path, policy: Policy) -> int
                 content = git_bytes(root, "cat-file", "blob", oid)
             elif args.changed:
                 spec = "HEAD:" + os.fsdecode(raw_path)
+                entry = git_bytes(root, "--literal-pathspecs", "ls-tree", "-z", "HEAD", "--", os.fsdecode(raw_path))
+                if not entry.startswith((b"100644 blob ", b"100755 blob ")):
+                    skipped += 1
+                    continue
                 size = int(git_bytes(root, "cat-file", "-s", spec))
                 if size > 8 * 1024 * 1024:
                     skipped += 1
