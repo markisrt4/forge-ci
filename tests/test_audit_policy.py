@@ -31,3 +31,28 @@ def test_sensitive_path() -> None:
     """Known private identities are not printed in paths."""
     assert safe_path("docs/SyntheticOwner.txt", ("syntheticowner",)) == "[redacted]"
     assert safe_path("docs/guide.md", ()) == "docs/guide.md"
+
+
+def test_scoped_exception(tmp_path: Path) -> None:
+    """Exceptions match only the explicitly approved source location."""
+    path = tmp_path / "policy.toml"
+    path.write_text(
+        '[privacy]\n'
+        '[[privacy.exceptions]]\n'
+        'detector = "private_identity"\n'
+        'path = "docs/credits.md"\n'
+        'line = 12\n'
+        'reason = "Public attribution"\n',
+        encoding="utf-8",
+    )
+    policy = load_policy(path)
+    assert policy.allows("private_identity", "docs/credits.md", 12)
+    assert not policy.allows("private_identity", "docs/credits.md", 13)
+    assert not policy.allows("private_identity", "other/credits.md", 12)
+    assert not policy.allows("email", "docs/credits.md", 12)
+
+
+def test_private_key_exception() -> None:
+    """Scoped exceptions cannot suppress private key findings."""
+    policy = Policy(exceptions=(("private_key", "example.txt", 1),))
+    assert not policy.allows("private_key", "example.txt", 1)
