@@ -1,7 +1,6 @@
 """Command-line interface for repository privacy audits."""
 
 import argparse
-import json
 import os
 import subprocess
 from pathlib import Path
@@ -11,7 +10,7 @@ from forge_audit.git_scope import changed_paths, git_bytes, historical_blobs
 from forge_audit.metadata import commit_records
 from forge_audit.policy import Policy, load_policy, safe_path
 from forge_audit.registry import repository_paths
-from forge_audit.report import Record, render_report
+from forge_audit.report import Record, render_registry, render_report
 from forge_audit.scanner import scan_text
 from forge_audit.secrets import scan_secrets
 
@@ -46,14 +45,21 @@ def main() -> int:
             roots = repository_paths(args.all_repositories, args.checkout_root)
         except (OSError, ValueError):
             parser.error("Unable to load trusted repository registry")
-        statuses = []
+        reports = []
+        identities = tuple(os.environ.get("FORGE_AUDIT_IDENTITIES", "").splitlines())
         for root in roots:
-            statuses.append(scan_repository(args, root, policy))
-        return max(statuses, default=2)
-    return scan_repository(args, args.repo.resolve(), policy)
+            status, report = scan_repository(args, root, policy)
+            reports.append((safe_path(root.name, identities), status, report))
+        print(render_registry(reports, args.format))
+        return max((status for _, status, _ in reports), default=2)
+    status, report = scan_repository(args, args.repo.resolve(), policy)
+    print(report)
+    return status
 
 
-def scan_repository(args: argparse.Namespace, root: Path, policy: Policy) -> int:
+def scan_repository(
+    args: argparse.Namespace, root: Path, policy: Policy
+) -> tuple[int, str]:
     """Scan a single repository using the selected policy and scope."""
     identities = tuple(os.environ.get("FORGE_AUDIT_IDENTITIES", "").splitlines())
     entries: list[tuple[str | None, bytes]]
@@ -74,8 +80,7 @@ def scan_repository(args: argparse.Namespace, root: Path, policy: Policy) -> int
             paths = git_bytes(root, "ls-files", "-z").split(b"\0")
             entries = [(None, path) for path in sorted(set(paths))]
     except (OSError, subprocess.CalledProcessError, ValueError):
-        print(json.dumps({"error": "Unable to enumerate Git scope"}))
-        return 2
+        return 2, render_report([], 1, None, args.format)
     records: list[Record] = []
     skipped = 0
     failed = False
@@ -152,8 +157,8 @@ def scan_repository(args: argparse.Namespace, root: Path, policy: Policy) -> int
             root, history=args.history, config=args.gitleaks_config
         )
         failed = failed or secret_status == 1
-    print(render_report(records, skipped, secret_status, args.format))
-    return 2 if skipped or secret_status == 2 else int(failed)
+    status = 2 if skipped or secret_status == 2 else int(failed)
+    return status, render_report(records, skipped, secret_status, args.format)
 
 
 if __name__ == "__main__":
