@@ -1,7 +1,11 @@
 """Regression coverage for coordinated dependency reconciliation."""
 
+import json
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
+
+from pytest import CaptureFixture
 
 from forge_ci import revisions
 
@@ -55,3 +59,41 @@ def test_post_install_revision_mismatch_fails() -> None:
         patch.object(revisions, "inspect", return_value=status),
     ):
         assert not revisions.reconcile_requirements([(dep, status)], dry_run=False)
+
+
+def test_optional_missing_is_not_installed(tmp_path: Path) -> None:
+    """Unselected optional roots remain absent."""
+    dep = revisions.Dependency("optional", "optional", optional=True)
+    status = revisions.Status(dep.name, "installed", result="optional-missing")
+    with (
+        patch.object(revisions, "declarations", return_value={dep.name: dep}),
+        patch.object(revisions, "inspect", return_value=status),
+        patch.object(revisions, "reconcile_requirements", return_value=True) as resolve,
+    ):
+        assert revisions.main(["sync", "--dry-run"], root=tmp_path) == 0
+    resolve.assert_called_once_with([], dry_run=True, json_output=False)
+
+
+def test_protected_editable_blocks_resolution(tmp_path) -> None:
+    """Do not replace an editable installation implicitly."""
+    dep = revisions.Dependency("example", "example")
+    status = revisions.Status(dep.name, "installed", result="matching", editable=True)
+    with (
+        patch.object(revisions, "declarations", return_value={dep.name: dep}),
+        patch.object(revisions, "inspect", return_value=status),
+        patch.object(revisions, "reconcile_requirements") as resolve,
+    ):
+        assert revisions.main(["sync"], root=tmp_path) == 1
+    resolve.assert_not_called()
+
+
+def test_json_dry_run(tmp_path: Path, capsys: CaptureFixture[str]) -> None:
+    """Emit one JSON document and keep the interpreter banner on stderr."""
+    with (
+        patch.object(revisions, "declarations", return_value={}),
+        patch.object(revisions, "reconcile_requirements", return_value=True),
+    ):
+        assert revisions.main(["sync", "--dry-run", "--json"], root=tmp_path) == 0
+    captured = capsys.readouterr()
+    assert json.loads(captured.out)["success"] is True
+    assert "Python" in captured.err
