@@ -35,6 +35,7 @@ def test_sensitive_path() -> None:
 
 def test_scoped_exception(tmp_path: Path) -> None:
     """Exceptions match only the explicitly approved source location."""
+    fingerprint = "a" * 64
     path = tmp_path / "policy.toml"
     path.write_text(
         '[privacy]\n'
@@ -42,17 +43,19 @@ def test_scoped_exception(tmp_path: Path) -> None:
         'detector = "private_identity"\n'
         'path = "docs/credits.md"\n'
         'line = 12\n'
-        'reason = "Public attribution"\n',
+        'reason = "Public attribution"\n'
+        f'sha256 = "{fingerprint}"\n',
         encoding="utf-8",
     )
     policy = load_policy(path)
-    assert policy.allows("private_identity", "docs/credits.md", 12)
-    assert not policy.allows("private_identity", "docs/credits.md", 13)
-    assert not policy.allows("private_identity", "other/credits.md", 12)
-    assert not policy.allows("email", "docs/credits.md", 12)
+    assert policy.allows("private_identity", "docs/credits.md", 12, fingerprint)
+    assert not policy.allows("private_identity", "docs/credits.md", 13, fingerprint)
+    assert not policy.allows("private_identity", "other/credits.md", 12, fingerprint)
+    assert not policy.allows("email", "docs/credits.md", 12, fingerprint)
+    assert not policy.allows("private_identity", "docs/credits.md", 12, "b" * 64)
 
 
 def test_private_key_exception() -> None:
     """Scoped exceptions cannot suppress private key findings."""
-    policy = Policy(exceptions=(("private_key", "example.txt", 1),))
-    assert not policy.allows("private_key", "example.txt", 1)
+    policy = Policy(exceptions=(("private_key", "example.txt", 1, "a" * 64),))
+    assert not policy.allows("private_key", "example.txt", 1, "a" * 64)
