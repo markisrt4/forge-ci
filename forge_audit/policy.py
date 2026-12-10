@@ -15,11 +15,16 @@ class Policy:
 
     fail_on: str = "high"
     disabled_detectors: tuple[str, ...] = ()
+    exceptions: tuple[tuple[str, str, int], ...] = ()
 
     def __post_init__(self) -> None:
         """Reject invalid severity thresholds."""
         if self.fail_on not in SEVERITIES:
             raise ValueError("Invalid audit severity threshold")
+
+    def allows(self, detector: str, path: str, line: int) -> bool:
+        """Match an exact detector, repository-relative path and line."""
+        return detector != "private_key" and (detector, path, line) in self.exceptions
 
     def fails(self, severity: str) -> bool:
         """Return whether a finding reaches the failure threshold."""
@@ -41,7 +46,33 @@ def load_policy(path: Path | None) -> Policy:
         raise ValueError("Invalid privacy policy")
     if not all(isinstance(item, str) for item in disabled):
         raise ValueError("Invalid detector list")
-    return Policy(threshold, tuple(disabled))
+    exceptions = section.get("exceptions", [])
+    if not isinstance(exceptions, list):
+        raise ValueError("Invalid audit exceptions")
+    rules: list[tuple[str, str, int]] = []
+    for rule in exceptions:
+        if not isinstance(rule, dict):
+            raise ValueError("Invalid audit exception")
+        detector = rule.get("detector")
+        source = rule.get("path")
+        line = rule.get("line")
+        reason = rule.get("reason")
+        if (
+            not isinstance(detector, str)
+            or not detector
+            or detector == "private_key"
+            or not isinstance(source, str)
+            or not source
+            or source.startswith("/")
+            or any(part in ("", ".", "..") for part in source.split("/"))
+            or type(line) is not int
+            or line < 1
+            or not isinstance(reason, str)
+            or not reason.strip()
+        ):
+            raise ValueError("Invalid audit exception")
+        rules.append((detector, source, line))
+    return Policy(threshold, tuple(disabled), tuple(rules))
 
 
 def safe_path(path: str, identities: tuple[str, ...]) -> str:
