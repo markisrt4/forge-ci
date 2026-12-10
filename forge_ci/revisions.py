@@ -503,22 +503,28 @@ def synchronize(
 def reconcile_requirements(
     statuses: list[tuple[Dependency, Status]], *, dry_run: bool
 ) -> bool:
-    """Resolve runtime requirements together without replacing verified VCS roots."""
-    targets = []
+    """Resolve declared requirements together, preserving exact source pins."""
+    targets: list[str] = []
     for dep, status in statuses:
         if status.result == "optional-missing":
             continue
         if status.result != "matching":
             return False
-        if dep.source:
-            name = dep.target.partition("@")[0].strip()
-            targets.append(f"{name}=={status.version}")
-        else:
-            targets.append(dep.target)
+        if status.editable or status.provenance == "local":
+            print(
+                f"{dep.name}: protected local installation; reconcile in a clean environment.",
+                file=sys.stderr,
+            )
+            return False
+        targets.append(dep.target)
     if not targets:
         return True
     command = [
-        sys.executable, "-m", "pip", "install", "--no-input",
+        sys.executable,
+        "-m",
+        "pip",
+        "install",
+        "--no-input",
         "--disable-pip-version-check",
     ]
     if dry_run:
@@ -532,8 +538,11 @@ def reconcile_requirements(
         return False
     if dry_run:
         return True
-    return all(inspect(dep).result == "matching" for dep, status in statuses
-               if status.result != "optional-missing")
+    return all(
+        inspect(dep).result == "matching"
+        for dep, status in statuses
+        if status.result != "optional-missing"
+    )
 
 
 def check(
@@ -705,6 +714,16 @@ def main(argv: list[str] | None = None, *, root: Path | None = None) -> int:
         print(
             f"Python ({environment_label(args.environment)}): {sys.executable} ({sys.prefix})"
         )
+        protected = [
+            dep.name
+            for dep, status in statuses
+            if repair_policy(dep, status) == "manual"
+            or (repair_policy(dep, status) == "replace-local" and not args.replace_local)
+            or (status.result == "matching" and (status.editable or status.provenance == "local"))
+        ]
+        if protected:
+            print("Protected dependencies: " + ", ".join(protected), file=sys.stderr)
+            return 1
         outcomes = [
             synchronize(
                 dep,
