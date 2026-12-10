@@ -654,8 +654,8 @@ def main(argv: list[str] | None = None, *, root: Path | None = None) -> int:
             ).returncode
         except OSError:
             parser.error("Could not start the selected Python interpreter")
-    if args.action == "sync" and args.json or args.action != "sync" and args.dry_run:
-        parser.error("Use --json with check/status and --dry-run with sync")
+    if args.action != "sync" and args.dry_run:
+        parser.error("Use --dry-run with sync")
     root = args.project_root or root or Path.cwd()
     try:
         specs = declarations(root, tuple(args.extra))
@@ -718,13 +718,27 @@ def main(argv: list[str] | None = None, *, root: Path | None = None) -> int:
             for dep, status in statuses
             if status.result != "optional-missing" or args.names
         ]
-        if not reconcile_requirements(active, dry_run=args.dry_run):
-            return 1
-        if args.dry_run:
-            return 0
-        return subprocess.run(
-            [sys.executable, "-m", "forge_ci.dependencies"], check=False
-        ).returncode
+        resolved = reconcile_requirements(active, dry_run=args.dry_run)
+        health: int | None = None
+        if resolved and not args.dry_run:
+            health = subprocess.run(
+                [sys.executable, "-m", "forge_ci.dependencies"], check=False
+            ).returncode
+        success = resolved and health in {None, 0}
+        if args.json:
+            print(json.dumps({
+                "action": "sync",
+                "dry_run": args.dry_run,
+                "resolved": resolved,
+                "health_exit": health,
+                "success": success,
+                "dependencies": [
+                    {"name": dep.name, "before": status.result,
+                     "after": None if args.dry_run else inspect(dep).result}
+                    for dep, status in active
+                ],
+            }))
+        return int(not success)
     failures = [
         status
         for _, status in statuses
