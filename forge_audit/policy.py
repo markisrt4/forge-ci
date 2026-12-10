@@ -1,5 +1,6 @@
 """Trusted audit policy and redaction helpers."""
 
+import re
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -15,16 +16,16 @@ class Policy:
 
     fail_on: str = "high"
     disabled_detectors: tuple[str, ...] = ()
-    exceptions: tuple[tuple[str, str, int], ...] = ()
+    exceptions: tuple[tuple[str, str, int, str], ...] = ()
 
     def __post_init__(self) -> None:
         """Reject invalid severity thresholds."""
         if self.fail_on not in SEVERITIES:
             raise ValueError("Invalid audit severity threshold")
 
-    def allows(self, detector: str, path: str, line: int) -> bool:
+    def allows(self, detector: str, path: str, line: int, fingerprint: str) -> bool:
         """Match an exact detector, repository-relative path and line."""
-        return detector != "private_key" and (detector, path, line) in self.exceptions
+        return detector != "private_key" and (detector, path, line, fingerprint) in self.exceptions
 
     def fails(self, severity: str) -> bool:
         """Return whether a finding reaches the failure threshold."""
@@ -49,7 +50,7 @@ def load_policy(path: Path | None) -> Policy:
     exceptions = section.get("exceptions", [])
     if not isinstance(exceptions, list):
         raise ValueError("Invalid audit exceptions")
-    rules: list[tuple[str, str, int]] = []
+    rules: list[tuple[str, str, int, str]] = []
     for rule in exceptions:
         if not isinstance(rule, dict):
             raise ValueError("Invalid audit exception")
@@ -57,6 +58,7 @@ def load_policy(path: Path | None) -> Policy:
         source = rule.get("path")
         line = rule.get("line")
         reason = rule.get("reason")
+        fingerprint = rule.get("sha256")
         if (
             not isinstance(detector, str)
             or not detector
@@ -69,9 +71,11 @@ def load_policy(path: Path | None) -> Policy:
             or line < 1
             or not isinstance(reason, str)
             or not reason.strip()
+            or not isinstance(fingerprint, str)
+            or not re.fullmatch(r"[0-9a-f]{64}", fingerprint)
         ):
             raise ValueError("Invalid audit exception")
-        rules.append((detector, source, line))
+        rules.append((detector, source, line, fingerprint))
     return Policy(threshold, tuple(disabled), tuple(rules))
 
 
