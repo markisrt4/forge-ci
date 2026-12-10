@@ -500,6 +500,42 @@ def synchronize(
     return True
 
 
+def reconcile_requirements(
+    statuses: list[tuple[Dependency, Status]], *, dry_run: bool
+) -> bool:
+    """Resolve runtime requirements together without replacing verified VCS roots."""
+    targets = []
+    for dep, status in statuses:
+        if status.result == "optional-missing":
+            continue
+        if status.result != "matching":
+            return False
+        if dep.source:
+            name = dep.target.partition("@")[0].strip()
+            targets.append(f"{name}=={status.version}")
+        else:
+            targets.append(dep.target)
+    if not targets:
+        return True
+    command = [
+        sys.executable, "-m", "pip", "install", "--no-input",
+        "--disable-pip-version-check",
+    ]
+    if dry_run:
+        command.append("--dry-run")
+    try:
+        result = subprocess.run([*command, "--", *targets], check=False)
+    except OSError:
+        print("Could not start dependency resolver.", file=sys.stderr)
+        return False
+    if result.returncode:
+        return False
+    if dry_run:
+        return True
+    return all(inspect(dep).result == "matching" for dep, status in statuses
+               if status.result != "optional-missing")
+
+
 def check(
     root: Path,
     names: tuple[str, ...] = (),
@@ -683,9 +719,19 @@ def main(argv: list[str] | None = None, *, root: Path | None = None) -> int:
             if status.result != "matching"
             and (status.result != "optional-missing" or args.names)
         ]
-        if not outcomes and args.dry_run:
-            print("No changes planned.")
-        return int(not all(outcomes))
+        if not all(outcomes):
+            return 1
+        if args.dry_run and outcomes:
+            print("Transitive resolution requires the planned revisions to be installed first.")
+            return 0
+        refreshed = [(dep, inspect(dep)) for dep, _ in statuses]
+        if not reconcile_requirements(refreshed, dry_run=args.dry_run):
+            return 1
+        if args.dry_run:
+            return 0
+        return subprocess.run(
+            [sys.executable, "-m", "forge_ci.dependencies"], check=False
+        ).returncode
     failures = [
         status
         for _, status in statuses
