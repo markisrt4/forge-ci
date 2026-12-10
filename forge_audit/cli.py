@@ -1,6 +1,7 @@
 """Command-line interface for repository privacy audits."""
 
 import argparse
+import hashlib
 import os
 import subprocess
 from pathlib import Path
@@ -131,11 +132,12 @@ def scan_repository(
         except (OSError, UnicodeError, ValueError, subprocess.CalledProcessError):
             skipped += 1
             continue
+        fingerprint = hashlib.sha256(content).hexdigest()
         for finding in findings:
             if finding.detector in policy.disabled_detectors:
                 continue
             if not args.history and policy.allows(
-                finding.detector, os.fsdecode(raw_path), finding.line
+                finding.detector, os.fsdecode(raw_path), finding.line, fingerprint
             ):
                 continue
             failed = failed or policy.fails(finding.severity)
