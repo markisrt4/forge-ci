@@ -52,3 +52,44 @@ def test_nested_mixed(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
     assert plan["quality_extras"] == ["dev"]
     assert plan["language"] == "mixed"
     assert plan["cmake_projects"] == ["apps/map/CMakeLists.txt"]
+
+
+def test_dry_run_reads_selected_branch_tip(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    """Inspect a slash-named branch and pin the selected commit for all reads."""
+    revision = "b" * 40
+    responses = {
+        "repos/example/library": json.dumps(
+            {"default_branch": "main", "private": False}
+        ),
+        "repos/example/library/branches/feature%2Fci-onboarding": revision,
+        f"repos/example/library/contents?ref={revision}": json.dumps(
+            [{"name": "pyproject.toml"}]
+        ),
+        f"repos/example/library/git/trees/{revision}?recursive=1": json.dumps(
+            {"tree": [{"path": "CMakeLists.txt", "type": "blob"}], "truncated": False}
+        ),
+        f"repos/example/library/contents/pyproject.toml?ref={revision}": (
+            '[project.optional-dependencies]\ndev = ["pytest"]\n'
+        ),
+    }
+
+    def capture(_root: Path, *args: str) -> str:
+        return responses.pop(args[2])
+
+    monkeypatch.setattr(onboarding, "capture", capture)
+    assert (
+        onboarding.main(
+            [
+                "onboard",
+                "example/library",
+                "--dry-run",
+                "--branch",
+                "feature/ci-onboarding",
+            ],
+            root=tmp_path,
+        )
+        == 0
+    )
+    assert not responses

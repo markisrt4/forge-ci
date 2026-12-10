@@ -17,6 +17,7 @@ def enroll(
     *,
     language: str = "python",
     quality_extras: list[str] | None = None,
+    validation_only: bool = False,
 ) -> bool:
     """Append an explicit consumer enrollment without replacing existing policy."""
     if not valid_repository(repository):
@@ -48,7 +49,6 @@ def enroll(
         "adapter": adapter,
         "enabled": False,
         "agent_dispatch": False,
-        "release": {"branch": branch, "pins": "installer"},
         "static": {"root": module_root, "docs": docs, "size_exceptions": False},
         "documentation": {
             "doxygen_docstrings": True,
@@ -58,6 +58,10 @@ def enroll(
             "mermaid_legend_class": "forge-diagram-legend",
         },
     }
+    if validation_only:
+        entry["branches"] = [branch]
+    else:
+        entry["release"] = {"branch": branch, "pins": "installer"}
     if quality_extras is not None:
         if any(name not in {"dev", "quality"} for name in quality_extras):
             raise ValueError("Invalid automatic quality extras")
@@ -72,13 +76,18 @@ def enroll(
     addition = (
         f"\n[repositories.{json.dumps(name)}]\n"
         f'adapter = "{adapter}"\nenabled = false\nagent_dispatch = false\n'
-        f'release = {{ branch = {json.dumps(branch)}, pins = "installer" }}\n'
         f"static = {{ root = {json.dumps(module_root)}, docs = {json.dumps(docs)}, "
         "size_exceptions = false }\n"
         "documentation = { doxygen_docstrings = true, interface_contracts = true, "
         "markdown_links = true, mermaid_legends = true, "
         'mermaid_legend_class = "forge-diagram-legend" }\n'
     )
+    if validation_only:
+        addition += f"branches = {json.dumps([branch])}\n"
+    else:
+        addition += (
+            f'release = {{ branch = {json.dumps(branch)}, pins = "installer" }}\n'
+        )
     if quality_extras is not None:
         addition += f"quality_extras = {json.dumps(quality_extras)}\n"
     if language == "mixed":

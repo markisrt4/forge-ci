@@ -72,3 +72,27 @@ def test_empty_quality_extras(tmp_path: Path) -> None:
     )
     proposal = registry.with_name("repositories.toml.onboarding")
     assert quality_extras(proposal, "library") == ""
+
+
+def test_branch_enrollment_proposal_excludes_release_sync(tmp_path: Path) -> None:
+    """Keep an explicit development branch eligible for reviewed validation only."""
+    registry = tmp_path / "repositories.toml"
+    registry.write_text("schema_version = 1\n[repositories]\n", encoding="utf-8")
+    assert enroll(
+        registry,
+        "example/library",
+        "feature/ci-onboarding",
+        "src/library",
+        "docstrings",
+        language="mixed",
+        quality_extras=["dev"],
+        validation_only=True,
+    )
+    entry = repository_entry(
+        registry.with_name("repositories.toml.onboarding"), "library"
+    )
+    assert entry["branches"] == ["feature/ci-onboarding"]
+    assert entry["enabled"] is False
+    assert entry["agent_dispatch"] is False
+    assert entry["native_validation"] is True
+    assert "release" not in entry

@@ -6,6 +6,7 @@ import subprocess
 import tomllib
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from forge_ci.github_tools import capture
 from forge_ci.registry import valid_repository
@@ -35,14 +36,21 @@ def discover(root: Path, owner: str) -> list[dict[str, Any]]:
     ]
 
 
-def inspect(root: Path, repository: str) -> dict[str, Any]:
+def inspect(
+    root: Path, repository: str, *, branch: str | None = None
+) -> dict[str, Any]:
     """Inspect remote metadata and root files without executing consumer code."""
     if not valid_repository(repository):
         raise ValueError("Expected owner/repository")
     metadata = json.loads(capture(root, "gh", "api", f"repos/{repository}"))
-    branch = metadata["default_branch"]
+    selected_branch = metadata["default_branch"] if branch is None else branch
     revision = capture(
-        root, "gh", "api", f"repos/{repository}/commits/{branch}", "--jq", ".sha"
+        root,
+        "gh",
+        "api",
+        f"repos/{repository}/branches/{quote(selected_branch, safe='')}",
+        "--jq",
+        ".commit.sha",
     )
     files = json.loads(
         capture(root, "gh", "api", f"repos/{repository}/contents?ref={revision}")
@@ -85,7 +93,7 @@ def inspect(root: Path, repository: str) -> dict[str, Any]:
     return {
         "quality_extras": extras,
         "repository": repository,
-        "branch": branch,
+        "branch": selected_branch,
         "revision": revision,
         "language": language,
         "cmake_projects": cmake,
@@ -115,6 +123,9 @@ def main(arguments: list[str], *, root: Path) -> int:
     )
     onboard = sub.add_parser("onboard")
     onboard.add_argument("repository")
+    onboard.add_argument(
+        "--branch", help="Inspect a named branch instead of the default branch"
+    )
     modes = onboard.add_mutually_exclusive_group(required=True)
     modes.add_argument("--dry-run", action="store_true")
     modes.add_argument(
@@ -147,7 +158,7 @@ def main(arguments: list[str], *, root: Path) -> int:
         if args.action == "onboard":
             if args.use_gh_auth and not args.preflight:
                 raise ValueError("--use-gh-auth requires --preflight")
-            result = inspect(root, args.repository)
+            result = inspect(root, args.repository, branch=args.branch)
             if args.assessment_checkout:
                 from forge_ci.onboarding_assessment import assess
 
@@ -214,6 +225,7 @@ def main(arguments: list[str], *, root: Path) -> int:
                     args.docs,
                     language=result["language"],
                     quality_extras=result["quality_extras"],
+                    validation_only=args.branch is not None,
                 )
                 result["proposal"] = "repositories.toml.onboarding"
                 if args.checkout:

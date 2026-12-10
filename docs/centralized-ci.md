@@ -172,6 +172,17 @@ forge-ci onboard example-org/sample-library --dry-run \\
 forge-ci onboard example-org/sample-library --preflight --use-gh-auth
 ```
 
+When the project lives on a development branch, pass its branch name explicitly:
+
+```sh
+forge-ci onboard example-org/sample-library --dry-run --branch feature/ci-onboarding
+```
+
+Use the same `--branch` for preflight and for the local enrollment proposal.
+Branch-specific proposals list the branch for hosted validation, remain disabled
+for maintainer review, and omit release synchronization. Discovery resolves the
+branch tip once and inspects the files at that commit.
+
 Developer preflight uses the authenticated GitHub CLI account. Service preflight
 uses the explicitly supplied `FORGE_QUALITY_TOKEN` instead. Neither certifies
 validation. SSH is checked independently using noninteractive authentication;
