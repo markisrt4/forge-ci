@@ -247,3 +247,30 @@ committing the environment replacement. This keeps the project requirements
 inside the recovery operation. Invalid metadata in a native Termux package
 is reported before Forge CI writes a pip constraint. Repair that package
 through the Termux package manager, then rerun repository setup.
+
+### Fast pull request checks
+
+Call `.github/workflows/fast-quality.yml` from your repository's existing
+pull request workflow. Pin the reusable workflow to a reviewed Forge CI
+commit. The caller selects the events and concurrency policy. Use pull
+request updates to cover draft and ready PRs with one run per update.
+
+```yaml
+jobs:
+  fast:
+    permissions:
+      contents: read
+    uses: markisrt4/forge-ci/.github/workflows/fast-quality.yml@FORGE_CI_COMMIT
+```
+
+The reusable job checks out the consumer's revision and uses its
+`scripts/install_forge_ci.sh` to install the configured Forge CI version.
+It runs Ruff lint and formatting checks and the documentation contracts
+configured in `forge-ci.toml`, including Doxygen docstrings, Markdown links,
+and Mermaid legends where enabled. Set `docs-inventory: true` under `with`
+if the consumer provides `ci/docs_inventory.py --check`. Repositories
+without Python lint or documentation contracts can disable `ruff` or `docs`.
+
+The job runs on a GitHub-hosted runner with a read-only token and no inherited
+secrets. Keep tests, builds, and API reference generation in the full
+validation workflow.
