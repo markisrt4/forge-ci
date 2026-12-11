@@ -52,6 +52,16 @@ terminals. See [user-local CLI installation](docs/centralized-ci.md#install-cli-
 
 Use `forge-ci quality` for safe corrections followed by full validation.
 Use `forge-ci quality --check` or `forge-ci validate` for read-only validation.
+
+Local `forge-ci validate`, `forge-ci types`, and `forge-ci test` runs reuse
+successful mypy and pytest results when the checkout is clean and the revision,
+environment, stage command, and platform match. The summary shows
+`CACHED PASS` when a result is reused. Preflight checks still run.
+Use `forge-ci validate --no-cache-results` for a fresh run, including when
+checks depend on ignored files, external services, hardware, or mutable
+editable dependencies. Hosted CI, publication, and commands with forwarded
+arguments always run fresh.
+
 Recognized CI environments default to read-only quality. Explicit local
 `forge-ci quality --push` uses the existing publication safeguards. Only run these commands on trusted checkouts; tests,
 builds and dependency installation execute repository-controlled code.

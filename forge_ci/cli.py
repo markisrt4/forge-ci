@@ -39,6 +39,7 @@ from forge_ci.policy import (
 )
 from forge_ci.publish import Publication
 from forge_ci.python_adapter import commands
+from forge_ci.stage_cache import StageCache
 from forge_ci.static_commands import markdown, mermaid, validator
 from forge_ci.synchronize import synchronize
 from forge_ci.test_discovery import discover
@@ -80,6 +81,11 @@ def main(
     )
     parser.add_argument("--extra", action="append", default=[])
     parser.add_argument("--static-only", action="store_true")
+    parser.add_argument(
+        "--no-cache-results",
+        action="store_true",
+        help="Run Python stages without cached results",
+    )
     parser.add_argument(
         "--check", action="store_true", help="Read-only quality validation"
     )
@@ -127,6 +133,10 @@ def main(
     separator = arguments.index("--") if "--" in arguments else len(arguments)
     args = parser.parse_args(arguments[:separator])
     forwarded = arguments[separator + 1 :]
+    hosted = any(
+        os.environ.get(key, "").lower() in {"1", "true"}
+        for key in ("CI", "GITHUB_ACTIONS")
+    )
     if args.check and args.action != "quality":
         parser.error("--check requires quality")
     if args.check and args.push:
@@ -135,10 +145,6 @@ def main(
         args.action = "validate"
         args.static_only = True
     elif args.action == "quality":
-        hosted = any(
-            os.environ.get(key, "").lower() in {"1", "true"}
-            for key in ("CI", "GITHUB_ACTIONS")
-        )
         if hosted and args.push:
             parser.error(
                 "Hosted quality publication requires the explicit correction path"
@@ -929,6 +935,11 @@ def main(
             publication = Publication(root, include_existing=args.include_existing)
         except (OSError, ValueError, subprocess.CalledProcessError) as exc:
             parser.error(str(exc))
+    cache = None
+    if args.action in {"validate", "types", "test"} and not (
+        args.no_cache_results or hosted or forwarded or publication is not None
+    ):
+        cache = StageCache(root, environment)
     status = 0
     results: list[tuple[str, str, float, int | None]] = []
     blocked = False
@@ -997,16 +1008,32 @@ def main(
             executable_command = (
                 [ruff_executable(), *command[1:]] if command[0] == "ruff" else command
             )
-            heading = "+ " + " ".join(executable_command)
-            print(heading, flush=True)
-            log.write((heading + "\n").encode())
-            log.flush()
-            started = time.monotonic()
             deadline = (
                 testing.get("timeout", 0)
                 if command[:3] == [sys.executable, "-m", "pytest"]
                 else 0
             )
+            cache_stage = (
+                command[2]
+                if len(command) >= 3 and command[:2] == [sys.executable, "-m"]
+                else ""
+            )
+            cache_key = None
+            if cache is not None and cache_stage in {"mypy", "pytest"}:
+                cache_key = cache.key(executable_command, deadline)
+                if cache_key is not None:
+                    completed_at = cache.lookup(cache_stage, cache_key)
+                    if completed_at is not None:
+                        message = f"CACHED PASS {name} (completed {completed_at})"
+                        print(message, flush=True)
+                        log.write((message + "\n").encode())
+                        results.append((name, "CACHED PASS", 0.0, 0))
+                        continue
+            heading = "+ " + " ".join(executable_command)
+            print(heading, flush=True)
+            log.write((heading + "\n").encode())
+            log.flush()
+            started = time.monotonic()
             try:
                 with subprocess.Popen(
                     executable_command,
@@ -1066,6 +1093,13 @@ def main(
                     )
                     if expired.is_set():
                         outcome = "FAIL"
+                    if (
+                        outcome == "PASS"
+                        and cache is not None
+                        and cache_key is not None
+                        and cache.key(executable_command, deadline) == cache_key
+                    ):
+                        cache.record(cache_stage, cache_key)
                     failed = outcome == "FAIL"
                     results.append((name, outcome, elapsed, result))
                     if failed:
