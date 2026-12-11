@@ -10,6 +10,7 @@ on:
       - 'infrastructure/**'
       - 'webhook/**'
       - 'forge_ci_engine/**'
+      - '**/*.md'
       - 'repositories.toml'
       - 'pyproject.toml'
       - '.github/workflows/**'
@@ -17,11 +18,17 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: forge-self-maintenance-${{ github.ref }}
+  group: forge-self-maintenance-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: false
 jobs:
+  micro:
+    if: github.event_name == 'push' && github.event.deleted == false
+    uses: ./.github/workflows/fast-quality.yml
+    with:
+      python-version: '3.13'
+
   verify:
-    if: vars.FORGE_CI_ACTOR == '' || github.actor != vars.FORGE_CI_ACTOR
+    if: github.event_name == 'workflow_dispatch' && (vars.FORGE_CI_ACTOR == '' || github.actor != vars.FORGE_CI_ACTOR)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -56,7 +63,7 @@ jobs:
           PYTEST
           python -m build --outdir "$RUNNER_TEMP/distributions"
   correct:
-    if: vars.FORGE_CI_ACTOR != '' && github.actor == vars.FORGE_CI_ACTOR && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/feature/'))
+    if: github.event_name == 'workflow_dispatch' && vars.FORGE_CI_ACTOR != '' && github.actor == vars.FORGE_CI_ACTOR && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/feature/'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

@@ -250,10 +250,11 @@ through the Termux package manager, then rerun repository setup.
 
 ### Fast pull request checks
 
-Call `.github/workflows/fast-quality.yml` from your repository's existing
-pull request workflow. Pin the reusable workflow to a reviewed Forge CI
-commit. The caller selects the events and concurrency policy. Use pull
-request updates to cover draft and ready PRs with one run per update.
+Call `.github/workflows/fast-quality.yml` from your repository's push
+workflow. Pin the reusable workflow to a reviewed Forge CI commit.
+Use a per-push concurrency key so a later push cannot cancel checks for
+the earlier one. Repositories that accept forks can also call it for
+external pull requests.
 
 ```yaml
 jobs:
@@ -266,8 +267,9 @@ jobs:
 The reusable job checks out the consumer's revision and uses its
 `scripts/install_forge_ci.sh` to install the configured Forge CI version.
 It runs Ruff and the documentation checks configured in `forge-ci.toml`
-only on files changed since the PR merge base. Manual runs check the latest
-commit. Markdown links can still point to unchanged files and anchors.
+only on files changed in the push. It compares the previous and new branch
+tips, or uses the default branch merge base for a new branch. Pull request
+runs compare against the PR merge base. Manual runs check the latest commit. Markdown links can still point to unchanged files and anchors.
 Set `docs-inventory: true` under `with` if the consumer provides
 `ci/docs_inventory.py --check`. The generated index check runs when
 Markdown is added, edited, moved, or deleted, or when the generator changes.
