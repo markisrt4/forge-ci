@@ -14,12 +14,23 @@ from forge_ci_engine.check_markdown_links import inspect_links
 from forge_ci_engine.check_mermaid_legends import missing_legends
 
 
-def changed_paths(root: Path, base: str | None) -> list[Path]:
+def changed_paths(
+    root: Path, base: str | None, *, before: str | None = None
+) -> list[Path]:
     """Return changed paths, including deletions and both sides of renames."""
-    if base:
-        if not re.fullmatch(r"[0-9a-f]{40}", base):
-            raise ValueError("Expected the pull request base commit SHA")
-        command = ["diff", "--no-renames", "--name-only", "-z", f"{base}...HEAD", "--"]
+    revision = before or base
+    if revision:
+        if not re.fullmatch(r"[0-9a-f]{40}", revision):
+            raise ValueError("Expected the Git comparison commit SHA")
+        separator = ".." if before else "..."
+        command = [
+            "diff",
+            "--no-renames",
+            "--name-only",
+            "-z",
+            f"{revision}{separator}HEAD",
+            "--",
+        ]
     else:
         command = [
             "show",
@@ -81,13 +92,15 @@ def _docs_errors(root: Path, paths: list[Path]) -> list[str]:
 def main() -> int:
     """Run enabled checks only for changed files in the checkout."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--base")
+    comparison = parser.add_mutually_exclusive_group()
+    comparison.add_argument("--base")
+    comparison.add_argument("--before")
     parser.add_argument("--ruff", action="store_true")
     parser.add_argument("--docs", action="store_true")
     parser.add_argument("--docs-inventory", action="store_true")
     args = parser.parse_args()
     root = Path.cwd().resolve()
-    changed = changed_paths(root, args.base)
+    changed = changed_paths(root, args.base, before=args.before)
     files = [
         path
         for path in changed
