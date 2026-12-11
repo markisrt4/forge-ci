@@ -10,6 +10,7 @@ from forge_audit.binary import inspect_binary
 from forge_audit.git_scope import changed_paths, git_bytes, historical_blobs
 from forge_audit.metadata import commit_records
 from forge_audit.policy import Policy, load_policy, safe_path
+from forge_audit.profiles import repository_policy
 from forge_audit.registry import repository_paths
 from forge_audit.report import Record, render_registry, render_report
 from forge_audit.scanner import scan_text
@@ -26,7 +27,9 @@ def main() -> int:
     scope.add_argument("--history", "--all-refs", action="store_true")
     parser.add_argument("--base", default="HEAD^")
     parser.add_argument("--repo", type=Path, default=Path.cwd())
-    parser.add_argument("--policy", type=Path)
+    policies = parser.add_mutually_exclusive_group()
+    policies.add_argument("--policy", type=Path)
+    policies.add_argument("--profile-dir", type=Path)
     parser.add_argument("--all-repositories", type=Path, metavar="REGISTRY")
     parser.add_argument("--checkout-root", type=Path)
     parser.add_argument("--commit-metadata", action="store_true")
@@ -46,14 +49,29 @@ def main() -> int:
             roots = repository_paths(args.all_repositories, args.checkout_root)
         except (OSError, ValueError):
             parser.error("Unable to load trusted repository registry")
+        if args.profile_dir is not None and any(
+            args.profile_dir.resolve().is_relative_to(root.resolve()) for root in roots
+        ):
+            parser.error("Profile directory must be outside all scanned checkouts")
         reports = []
         identities = tuple(os.environ.get("FORGE_AUDIT_IDENTITIES", "").splitlines())
         for root in roots:
-            status, report = scan_repository(args, root, policy)
+            try:
+                selected = repository_policy(args.profile_dir, root) if args.profile_dir else policy
+            except (OSError, ValueError):
+                status, report = 2, render_report([], 1, None, args.format)
+            else:
+                status, report = scan_repository(args, root, selected)
             reports.append((safe_path(root.name, identities), status, report))
         print(render_registry(reports, args.format))
         return max((status for _, status, _ in reports), default=2)
-    status, report = scan_repository(args, args.repo.resolve(), policy)
+    root = args.repo.resolve()
+    if args.profile_dir is not None:
+        try:
+            policy = repository_policy(args.profile_dir, root)
+        except (OSError, ValueError):
+            parser.error("Unable to load trusted repository profile")
+    status, report = scan_repository(args, root, policy)
     print(report)
     return status
 
