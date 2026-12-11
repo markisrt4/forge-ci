@@ -160,3 +160,22 @@ def test_path_guard_keeps_existing_local_bin_entry(
         text=True,
     )
     assert result.stdout.splitlines()[-1] == path
+
+
+def test_forge_ci_launcher_prefers_requested_repository(tmp_path, quality_scripts):
+    home = tmp_path / "home"
+    fallback = quality_scripts(tmp_path / "last-registered")
+    project = tmp_path / "checkout"
+    target = quality_scripts(project)
+    (project / "forge-ci.toml").touch()
+    assert register_commands.register_commands(home, fallback)
+
+    result = subprocess.run(
+        [str(home / ".local/bin/forge-ci"), "--repo", str(project), "validate"],
+        cwd=tmp_path,
+        env={"PATH": FRESH_PATH},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert result.stdout.strip() == f"{target / 'forge-ci'} --repo"

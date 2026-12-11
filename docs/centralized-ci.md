@@ -226,3 +226,24 @@ After merging, dispatch an authorized read-only full validation with status
 reporting enabled. Confirm that the report job succeeds and
 `Forge CI / validation` appears on the exact consumer commit. If token minting
 fails, check the installation's repository access and approved permissions.
+
+### Repository-local quality environments
+
+Run the repository's bootstrap or setup entry point from the checkout.
+The registered `forge-ci` command selects the checkout's `.venv-quality`
+when it finds `forge-ci.toml`, including when a leading `--repo` selects
+another checkout. Validation uses the selected environment read-only.
+
+The release bootstrap reuses a compatible environment. If the existing
+interpreter does not match the selected base Python or its native Termux
+metadata is invalid, bootstrap moves that environment aside and rebuilds at
+the original path. Bootstrap restores the prior environment if setup fails.
+`QUALITY_PYTHON` selects the base interpreter explicitly.
+
+Application installers can pass a dependency provisioning command to
+`bootstrap_quality.sh` after the version, repository path, and `--`.
+Bootstrap runs it with the repository environment first on `PATH`, before
+committing the environment replacement. This keeps the project requirements
+inside the recovery operation. Invalid metadata in a native Termux package
+is reported before Forge CI writes a pip constraint. Repair that package
+through the Termux package manager, then rerun repository setup.
