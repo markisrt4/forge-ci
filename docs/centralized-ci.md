@@ -265,10 +265,13 @@ jobs:
 
 The reusable job checks out the consumer's revision and uses its
 `scripts/install_forge_ci.sh` to install the configured Forge CI version.
-It runs Ruff lint and formatting checks and the documentation contracts
-configured in `forge-ci.toml`, including Doxygen docstrings, Markdown links,
-and Mermaid legends where enabled. Set `docs-inventory: true` under `with`
-if the consumer provides `ci/docs_inventory.py --check`. Repositories
+It runs Ruff and the documentation checks configured in `forge-ci.toml`
+only on files changed since the PR merge base. Manual runs check the latest
+commit. Markdown links can still point to unchanged files and anchors.
+Set `docs-inventory: true` under `with` if the consumer provides
+`ci/docs_inventory.py --check`. The generated index check runs when
+Markdown is added, edited, moved, or deleted, or when the generator changes.
+Repositories
 without Python lint or documentation contracts can disable `ruff` or `docs`.
 
 The job runs on a GitHub-hosted runner with a read-only token and no inherited
