@@ -24,3 +24,17 @@ def test_reservation() -> None:
         assert receipt(db, correlation) == 123
         with pytest.raises(ValueError):
             record_run(db, correlation, 456)
+
+
+def test_distinct_base_revisions() -> None:
+    """Different base revisions must not share an incremental reservation."""
+    with sqlite3.connect(":memory:") as db:
+        initialize(db)
+        first = AuditRequest(1, 2, "a" * 40, "changed", "b" * 40)
+        second = AuditRequest(1, 2, "a" * 40, "changed", "c" * 40)
+        correlation, created = reserve(db, first)
+        assert created
+        assert reserve(db, first) == (correlation, False)
+        other, created = reserve(db, second)
+        assert created
+        assert other != correlation
