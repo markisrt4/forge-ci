@@ -22,6 +22,7 @@ class AuditRequest:
     repository_id: int
     sha: str
     scope: str
+    base_sha: str | None = None
 
 
 def authorize(request: AuditRequest, grant: AuditGrant, profiles: Path) -> Path:
@@ -35,6 +36,12 @@ def authorize(request: AuditRequest, grant: AuditGrant, profiles: Path) -> Path:
         or request.scope not in grant.scopes
         or not re.fullmatch(r"[0-9a-f]{40}", request.sha)
         or request.sha == "0" * 40
+        or (request.scope == "changed" and request.base_sha is None)
+        or (request.base_sha is not None and (
+            not re.fullmatch(r"[0-9a-f]{40}", request.base_sha)
+            or request.base_sha == "0" * 40
+            or request.scope != "changed"
+        ))
     ):
         raise ValueError("Unauthorized audit request")
     root = profiles.resolve(strict=True)
