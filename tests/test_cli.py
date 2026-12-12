@@ -162,6 +162,8 @@ def test_timeout_and_persistent_log(tmp_path: Path) -> None:
     assert len(logs) == 1
     content = logs[0].read_text(encoding="utf-8")
     assert "Pytest exceeded 5 seconds" in content
+    assert b"pytest timed out after 5s" in result.stdout
+    assert b"Last test still in progress: test_probe.py::test_blocked" in result.stdout
     assert "-vv" in content
     assert "Stage completed: signal 9" in content
 

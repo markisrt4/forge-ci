@@ -279,3 +279,15 @@ without Python lint or documentation contracts can disable `ruff` or `docs`.
 The job runs on a GitHub-hosted runner with a read-only token and no inherited
 secrets. Keep tests, builds, and API reference generation in the full
 validation workflow.
+
+### Pytest failure summaries
+
+When pytest fails, the terminal summary lists the reported failing test
+IDs and their phases. Forge CI also includes this information in the
+clipboard report. The retained diagnostic log contains the tracebacks.
+
+If Forge CI stops a suite at its time limit, the summary shows the limit
+and the last test still in progress, the last completed test, or that
+pytest had not reported starting a test. An in-progress test ID is a
+starting point for a focused rerun. A suite timeout can occur even when
+every completed test passed.

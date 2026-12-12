@@ -38,6 +38,7 @@ from forge_ci.policy import (
     missing_stages,
 )
 from forge_ci.publish import Publication
+from forge_ci.pytest_events import EVENTS_PATH, failure_details
 from forge_ci.python_adapter import commands
 from forge_ci.static_commands import markdown, mermaid, validator
 from forge_ci.synchronize import synchronize
@@ -933,6 +934,7 @@ def main(
     results: list[tuple[str, str, float, int | None]] = []
     blocked = False
     diagnostic_ranges: list[tuple[int, int]] = []
+    pytest_diagnostics: list[str] = []
     clipboard = diagnostics.get("clipboard_on_failure", True)
     with ExitStack() as stack:
         log: IO[bytes]
@@ -997,6 +999,18 @@ def main(
             executable_command = (
                 [ruff_executable(), *command[1:]] if command[0] == "ruff" else command
             )
+            pytest_events: Path | None = None
+            stage_environment = environment
+            if command[:3] == [sys.executable, "-m", "pytest"]:
+                directory = stack.enter_context(tempfile.TemporaryDirectory())
+                pytest_events = Path(directory) / "pytest-events.jsonl"
+                stage_environment = {**environment, EVENTS_PATH: str(pytest_events)}
+                executable_command = [
+                    *executable_command[:3],
+                    "-p",
+                    "forge_ci.pytest_events",
+                    *executable_command[3:],
+                ]
             heading = "+ " + " ".join(executable_command)
             print(heading, flush=True)
             log.write((heading + "\n").encode())
@@ -1011,7 +1025,7 @@ def main(
                 with subprocess.Popen(
                     executable_command,
                     cwd=root,
-                    env=environment,
+                    env=stage_environment,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.STDOUT,
                     start_new_session=bool(deadline) and os.name == "posix",
@@ -1055,10 +1069,6 @@ def main(
                     print(message, flush=True)
                     log.write((message + "\n").encode())
                     log.flush()
-                    if expired.is_set():
-                        message = f"Pytest exceeded {deadline} seconds\n"
-                        print(message, end="", file=sys.stderr)
-                        log.write(message.encode())
                     outcome = (
                         stage_outcome(command, result)
                         if args.action in {"validate", "fix"}
@@ -1066,6 +1076,15 @@ def main(
                     )
                     if expired.is_set():
                         outcome = "FAIL"
+                        name = f"{name} timed out after {deadline}s"
+                    if pytest_events is not None and outcome == "FAIL":
+                        details = failure_details(
+                            pytest_events,
+                            timed_out_after=deadline if expired.is_set() else None,
+                        )
+                        pytest_diagnostics.extend(details)
+                        if details:
+                            log.write(("\n" + "\n".join(details) + "\n").encode())
                     failed = outcome == "FAIL"
                     results.append((name, outcome, elapsed, result))
                     if failed:
@@ -1096,6 +1115,8 @@ def main(
             if status:
                 diagnostic_ranges.append((stage_start, log.tell()))
         summary_text = validation_summary(results, status)
+        if pytest_diagnostics:
+            summary_text += "\n\n" + "\n".join(pytest_diagnostics)
         print(summary_text, flush=True)
         log.write((summary_text + "\n").encode())
         log.flush()
