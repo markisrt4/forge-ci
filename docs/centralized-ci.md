@@ -291,3 +291,9 @@ and the last test still in progress, the last completed test, or that
 pytest had not reported starting a test. An in-progress test ID is a
 starting point for a focused rerun. A suite timeout can occur even when
 every completed test passed.
+
+The suite limit in `[testing].timeout` applies when `CI` or
+`GITHUB_ACTIONS` is true. Local pytest runs have no suite deadline by
+default. Set `[testing].local_timeout` to a positive number of seconds to
+opt into a local deadline. In both environments, `faulthandler_timeout`
+can print a stack trace for a slow test while allowing it to continue.

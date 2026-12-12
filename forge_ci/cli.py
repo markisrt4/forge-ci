@@ -132,14 +132,14 @@ def main(
         parser.error("--check requires quality")
     if args.check and args.push:
         parser.error("--check cannot be combined with --push")
+    hosted = any(
+        os.environ.get(key, "").lower() in {"1", "true"}
+        for key in ("CI", "GITHUB_ACTIONS")
+    )
     if args.action == "static":
         args.action = "validate"
         args.static_only = True
     elif args.action == "quality":
-        hosted = any(
-            os.environ.get(key, "").lower() in {"1", "true"}
-            for key in ("CI", "GITHUB_ACTIONS")
-        )
         if hosted and args.push:
             parser.error(
                 "Hosted quality publication requires the explicit correction path"
@@ -551,6 +551,7 @@ def main(
         if not isinstance(testing, dict) or testing.keys() - {
             "faulthandler_timeout",
             "timeout",
+            "local_timeout",
             "verbose",
             "discovery",
         }:
@@ -572,7 +573,7 @@ def main(
                 or retention != DEFAULT_LOG_RETENTION
             ):
                 parser.error("Policy requires standard testing and diagnostics")
-        for key in ("faulthandler_timeout", "timeout"):
+        for key in ("faulthandler_timeout", "timeout", "local_timeout"):
             value = testing.get(key, 0)
             if type(value) is not int or value < 0:
                 parser.error(f"{key} must be a nonnegative integer")
@@ -1017,8 +1018,8 @@ def main(
             log.flush()
             started = time.monotonic()
             deadline = (
-                testing.get("timeout", 0)
-                if command[:3] == [sys.executable, "-m", "pytest"]
+                testing.get("timeout" if hosted else "local_timeout", 0)
+                if pytest_events is not None
                 else 0
             )
             try:
