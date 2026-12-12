@@ -31,6 +31,10 @@ def pull_request(
         repository = payload["repository"]["id"]
         base = payload["pull_request"]["base"]["repo"]["id"]
         sha = payload["pull_request"]["head"]["sha"]
+        base_sha = payload["pull_request"]["base"]["sha"]
+        head_repo = payload["pull_request"]["head"]["repo"]["id"]
+        if head_repo != repository:
+            return None
         if (
             type(installation) is not int
             or type(repository) is not int
@@ -41,8 +45,11 @@ def pull_request(
             or not isinstance(sha, str)
             or not re.fullmatch(r"[0-9a-f]{40}", sha)
             or sha == "0" * 40
+            or not isinstance(base_sha, str)
+            or not re.fullmatch(r"[0-9a-f]{40}", base_sha)
+            or base_sha == "0" * 40
         ):
             raise ValueError("Invalid audit event identity")
     except (KeyError, TypeError, ValueError) as exc:
         raise ValueError("Invalid audit event") from exc
-    return AuditRequest(installation, repository, sha, "changed")
+    return AuditRequest(installation, repository, sha, "changed", base_sha)
