@@ -16,7 +16,11 @@ from importlib import metadata
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from forge_ci.revision_sources import git_source, local_path
+# Direct execution under a selected interpreter uses -I and has no package path.
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from forge_ci.revision_sources import git_source, local_path  # noqa: E402
 
 COMMIT = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", re.IGNORECASE)
 DIRECT = re.compile(
