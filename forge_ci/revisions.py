@@ -14,7 +14,9 @@ import tomllib
 from dataclasses import asdict, dataclass, replace
 from importlib import metadata
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import urlsplit
+
+from forge_ci.revision_sources import git_source, local_path
 
 COMMIT = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", re.IGNORECASE)
 DIRECT = re.compile(
@@ -54,49 +56,6 @@ class Status:
 def normalize(name: str) -> str:
     """Normalize a Python distribution name according to PEP 503."""
     return re.sub(r"[-_.]+", "-", name).lower()
-
-
-def git_source(url: str, *, declaration: bool = False) -> str:
-    """Compare SSH and HTTPS Git transport without exposing user information."""
-    if not declaration and (scp := re.fullmatch(r"(?:[^@/:]+@)?([A-Za-z0-9.-]+):([^/].*)", url)):
-        url = f"ssh://{scp[1]}/{scp[2]}"
-    parsed = urlsplit(url)
-    if (
-        parsed.scheme not in {"https", "ssh"}
-        or not parsed.hostname
-        or not parsed.path.strip("/")
-        or (
-            declaration
-            and (
-                parsed.password is not None
-                or (
-                    parsed.username is not None
-                    and (parsed.scheme == "https" or parsed.username != "git")
-                )
-            )
-        )
-        or (declaration and (parsed.query or parsed.fragment))
-    ):
-        raise ValueError("Invalid Git repository URL")
-    port = parsed.port
-    default = 443 if parsed.scheme == "https" else 22
-    host = parsed.hostname if port in {None, default} else f"{parsed.hostname}:{port}"
-    return f"{host}{parsed.path.rstrip('/').removesuffix('.git')}"
-
-
-def local_path(url: str) -> Path:
-    """Resolve a local file URL without accepting a remote filesystem."""
-    parsed = urlsplit(url)
-    path = Path(unquote(parsed.path))
-    if (
-        parsed.scheme != "file"
-        or parsed.netloc not in {"", "localhost"}
-        or not path.is_absolute()
-        or parsed.query
-        or parsed.fragment
-    ):
-        raise ValueError("Invalid local package URL")
-    return path.resolve()
 
 
 def parse_requirement(value: str, *, optional: bool, extras: tuple[str, ...]) -> Dependency | None:
