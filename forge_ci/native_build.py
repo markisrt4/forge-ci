@@ -14,11 +14,10 @@ from typing import Any
 
 from forge_ci.environment import platform_tool
 from forge_ci.native_diagnostics import run_logged
-from forge_ci.native_policy import (
-    build_directory as build_directory,
-    source_directory as source_directory,
-)
+from forge_ci.native_policy import build_directory, source_directory
 from forge_core.resources import detect
+
+__all__ = ["build", "build_directory", "source_directory"]
 
 
 def build(root: Path, settings: dict[str, Any], *, clean: bool = False) -> int:

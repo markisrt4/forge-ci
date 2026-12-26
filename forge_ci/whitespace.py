@@ -24,9 +24,7 @@ def check(root: Path) -> int:
     owned = set(configured_scope(root).files)
     status = 0
     for command in commands:
-        inventory = [
-            "--name-only" if argument == "--check" else argument for argument in command
-        ]
+        inventory = ["--name-only" if argument == "--check" else argument for argument in command]
         changed = subprocess.check_output([*inventory, "-z"], cwd=root)
         paths = [os.fsdecode(name) for name in changed.split(b"\0") if name]
         batch: list[str] = []
@@ -46,11 +44,14 @@ def check(root: Path) -> int:
                 size = 0
             batch.append(name)
             size += length
-        if batch and subprocess.run(
-            ["git", "--literal-pathspecs", *command[1:], "--", *batch],
-            cwd=root,
-            check=False,
-        ).returncode:
+        if (
+            batch
+            and subprocess.run(
+                ["git", "--literal-pathspecs", *command[1:], "--", *batch],
+                cwd=root,
+                check=False,
+            ).returncode
+        ):
             status = 1
     return status
 

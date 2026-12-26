@@ -120,7 +120,8 @@ def pytest_load_initial_conftests(early_config: pytest.Config) -> None:
 def pytest_configure(config: pytest.Config) -> None:
     """Use the scoped collection selection without changing forwarded test filters."""
     if _TARGETS in config.stash:
-        config.args[:] = config.stash[_TARGETS]
+        targets = config.stash[_TARGETS]
+        config.args[:] = targets
 
 
 @pytest.hookimpl(tryfirst=True)

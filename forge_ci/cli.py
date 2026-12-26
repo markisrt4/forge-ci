@@ -361,7 +361,6 @@ def _main(
                     config = tomllib.load(stream)
         config = dict(config)
         from forge_ci.consumer import hooks, python_validation_hooks
-
         from forge_ci_engine.source_scope import configured_scope, scope_report, scope_settings
 
         scope_settings(config.pop("scope", {}))
@@ -1102,7 +1101,11 @@ def _main(
             )
             if cache_stage == "mypy":
                 executable_command = [
-                    sys.executable, "-I", "-m", "forge_ci.mypy_scope", *command[3:]
+                    sys.executable,
+                    "-I",
+                    "-m",
+                    "forge_ci.mypy_scope",
+                    *command[3:],
                 ]
             cache_command = executable_command.copy()
             cache_key = None
@@ -1338,11 +1341,11 @@ def _main(
                 results.append((name, "FAIL", time.monotonic() - started, 127))
                 blocked = args.fail_fast or prerequisite(command, args.action)
             if pytest_run is not None:
-                summary = pytest_run.finish(
+                pytest_summary = pytest_run.finish(
                     results[-1][1] == "PASS" and results[-1][3] == 0, results[-1][2]
                 )
-                renderer.output((summary + "\n").encode())
-                log.write((summary + "\n").encode())
+                renderer.output((pytest_summary + "\n").encode())
+                log.write((pytest_summary + "\n").encode())
                 log.flush()
             renderer.stage(StageEvent(name, results[-1][1], results[-1][2]))
             if (

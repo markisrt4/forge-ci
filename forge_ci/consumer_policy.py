@@ -123,9 +123,7 @@ def defaults(
     return settings
 
 
-def _tables(
-    settings: dict[str, Any], prefix: str = ""
-) -> list[tuple[str, dict[str, Any]]]:
+def _tables(settings: dict[str, Any], prefix: str = "") -> list[tuple[str, dict[str, Any]]]:
     """Flatten controlled policy tables into scalar records."""
     tables = [
         (prefix, {key: value for key, value in settings.items() if not isinstance(value, dict)})
@@ -172,13 +170,12 @@ def complete_policy(original: str, suggested: dict[str, Any]) -> str:
         for part in table.split(".") if table else ():
             current = current.get(part, {}) if isinstance(current, dict) else None
         if not isinstance(current, dict):
-            raise ValueError(f"Cannot extend existing non-table policy setting: {table}")
+            raise TypeError(f"Cannot extend existing non-table policy setting: {table}")
         missing = {key: value for key, value in values.items() if key not in current}
-        if table == "quality":
-            # Existing singular or plural roots are equally valid.
-            if "module_root" in current or "module_roots" in current:
-                missing.pop("module_root", None)
-                missing.pop("module_roots", None)
+        # Existing singular or plural roots are equally valid.
+        if table == "quality" and ("module_root" in current or "module_roots" in current):
+            missing.pop("module_root", None)
+            missing.pop("module_roots", None)
         if not missing:
             continue
         headings = list(re.finditer(r"(?m)^\s*\[([^]\r\n]+)\]\s*(?:#.*)?$", result))
@@ -281,10 +278,10 @@ def initialize(
     cmake_files = [path for path in owned if path.name == "CMakeLists.txt"]
     native_settings = previous.get("native", {})
     if not isinstance(native_settings, dict) or not isinstance(project, dict):
-        raise ValueError("Invalid native or Python project metadata")
+        raise TypeError("Invalid native or Python project metadata")
     existing_build = native_settings.get("build", {})
     if not isinstance(existing_build, dict):
-        raise ValueError("native.build must be a table")
+        raise TypeError("native.build must be a table")
     if cmake_directory is None:
         if "." in {str(path.parent) for path in cmake_files}:
             cmake_directory = "."
@@ -293,14 +290,18 @@ def initialize(
         else:
             cmake_directory = existing_build.get("source_directory", ".")
     cpp = any(path.suffix.lower() in CPP_SUFFIXES for path in native_files)
-    language = language or previous.get("language") or (
-        "mixed"
-        if manifest.is_file() and cmake_files
-        else "python"
-        if manifest.is_file()
-        else "cpp"
-        if cpp
-        else "c"
+    language = (
+        language
+        or previous.get("language")
+        or (
+            "mixed"
+            if manifest.is_file() and cmake_files
+            else "python"
+            if manifest.is_file()
+            else "cpp"
+            if cpp
+            else "c"
+        )
     )
     profile = profile or previous.get("profile", "library")
     if language not in {"python", "mixed", "cpp", "c"} or profile not in {"library", "application"}:

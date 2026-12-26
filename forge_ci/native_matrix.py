@@ -10,8 +10,10 @@ from typing import Any
 
 from forge_ci.environment import is_termux, platform_tool
 from forge_ci.native_build import build
-from forge_ci.native_policy import expand as expand
+from forge_ci.native_policy import expand
 from forge_ci.native_quality import analyze, test_native
+
+__all__ = ["expand", "run"]
 
 
 def _normalize_driver_plan(plan: str) -> str:

@@ -27,7 +27,7 @@ def test_generated_policy(tmp_path: Path, language: str, profile: str, layout: s
     if language in {"python", "mixed"}:
         (tmp_path / "pyproject.toml").write_text(
             '[project]\nname = "example"\nversion = "0.1.0"\n'
-            '[project.optional-dependencies]\ndev = []\n'
+            "[project.optional-dependencies]\ndev = []\n"
         )
     if language in {"c", "cpp", "mixed"}:
         (tmp_path / "CMakeLists.txt").write_text("cmake_minimum_required(VERSION 3.20)\n")

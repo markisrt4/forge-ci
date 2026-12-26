@@ -413,9 +413,7 @@ def main() -> int:
             args.root, preview=args.diff, vocabulary=vocabulary, proposed=proposed, paths=paths
         )
         print(f"{changed} file(s) with safe documentation corrections.")
-    errors = documentation_errors(
-        args.root, proposed=proposed if args.diff else None, paths=paths
-    )
+    errors = documentation_errors(args.root, proposed=proposed if args.diff else None, paths=paths)
     if not errors:
         print("All non-private Python symbols have complete Doxygen documentation.")
         return 0

@@ -39,6 +39,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.rule:
         command.extend(["--select", ",".join(args.rule)])
     command.append(".")
+
     def inspect() -> list[Diagnostic]:
         diagnostics = []
         executable = ruff_executable()

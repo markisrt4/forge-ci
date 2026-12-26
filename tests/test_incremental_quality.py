@@ -1,6 +1,7 @@
 """Regression coverage for incremental quality validation."""
 
 import subprocess
+import sys
 from pathlib import Path
 
 
@@ -46,7 +47,7 @@ def test_typing_report_deduplicates_targets(tmp_path: Path) -> None:
     source.mkdir()
     (source / "example.py").write_text("x = 1\n", encoding="utf-8")
     result = subprocess.run(
-        ["forge-ci", "--repo", str(tmp_path), "types-report"],
+        [sys.executable, "-I", "-m", "forge_ci.typing_report", "--root", str(tmp_path)],
         check=False,
         capture_output=True,
     )

@@ -233,9 +233,7 @@ def parse_python_policy(
     }:
         parser.error("Invalid testing configuration")
     always_run = testing.get("always_run", [])
-    if not isinstance(always_run, list) or not all(
-        isinstance(p, str) and p for p in always_run
-    ):
+    if not isinstance(always_run, list) or not all(isinstance(p, str) and p for p in always_run):
         parser.error("testing.always_run requires a list of pytest node patterns")
     if not isinstance(testing.get("incremental", True), bool):
         parser.error("testing.incremental requires a boolean")
@@ -299,11 +297,7 @@ def parse_python_policy(
         if not isinstance(docs_root, str) or not docs_root:
             parser.error("doxygen_root must be a nonempty relative path")
         source = (root / docs_root).resolve()
-        if (
-            Path(docs_root).is_absolute()
-            or not source.is_relative_to(root)
-            or not source.is_dir()
-        ):
+        if Path(docs_root).is_absolute() or not source.is_relative_to(root) or not source.is_dir():
             parser.error("doxygen_root must be a directory inside the repository")
         docs = [
             validator(

@@ -71,6 +71,7 @@ def test_baseline_lifecycle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
         ["fix"],
         ["fix", "--advanced", "--dry-run"],
         ["types-fix", "--", "module.py"],
+        ["types-report"],
         ["test", "--cache", "preview"],
     ],
 )
