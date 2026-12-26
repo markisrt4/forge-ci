@@ -84,3 +84,50 @@ def test_dirty_checkout(checkout: Path) -> None:
     (checkout / "pyproject.toml").write_text('[project]\nversion = "0.12.5"\n')
     with pytest.raises(ValueError, match="clean working tree"):
         prepare_candidate(request(), checkout)
+
+
+def test_remote_branch_conflict(checkout: Path, tmp_path: Path) -> None:
+    """Reject a remote candidate pointing to a different commit."""
+    remote = tmp_path / "remote.git"
+    git(tmp_path, "init", "--bare", str(remote))
+    git(checkout, "remote", "add", "origin", str(remote))
+    git(checkout, "push", "origin", "HEAD:refs/heads/release/0.12.4")
+    git(checkout, "commit", "--allow-empty", "-m", "Advance source")
+    with pytest.raises(ValueError, match="Remote candidate branch differs"):
+        prepare_candidate(request(), checkout)
+    assert git(checkout, "branch", "--show-current") == "main"
+    assert not git(checkout, "status", "--porcelain")
+
+
+def test_approval_invalidated_by_revision(checkout: Path) -> None:
+    """Bind approval to the exact source commit."""
+    args = request()
+    with pytest.raises(ApprovalRequired) as challenge:
+        prepare_candidate(args, checkout)
+    args.approve = challenge.value.token
+    git(checkout, "commit", "--allow-empty", "-m", "Advance source")
+    with pytest.raises(ApprovalRequired):
+        prepare_candidate(args, checkout)
+    assert git(checkout, "branch", "--show-current") == "main"
+    assert not git(checkout, "status", "--porcelain")
+
+
+def test_metadata_failure_rolls_back(checkout: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Restore the original branch and metadata after a failed write."""
+    args = request()
+    with pytest.raises(ApprovalRequired) as challenge:
+        prepare_candidate(args, checkout)
+    args.approve = challenge.value.token
+    original_write = Path.write_text
+
+    def fail_candidate(path: Path, data: str, encoding: str = "utf-8") -> int:
+        if 'version = "0.12.4"' in data:
+            raise OSError("Injected write failure")
+        return original_write(path, data, encoding=encoding)
+
+    monkeypatch.setattr(Path, "write_text", fail_candidate)
+    with pytest.raises(OSError, match="Injected write failure"):
+        prepare_candidate(args, checkout)
+    assert git(checkout, "branch", "--show-current") == "main"
+    assert not git(checkout, "branch", "--list", "release/0.12.4")
+    assert not git(checkout, "status", "--porcelain")
