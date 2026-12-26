@@ -7,6 +7,7 @@ import tomllib
 from pathlib import Path
 
 from pytest import MonkeyPatch, mark
+from quality_helpers import qualified_command
 
 from forge_ci import dependencies
 from forge_ci.cli import commands
@@ -45,7 +46,7 @@ def test_installed_documentation_engine(tmp_path: Path) -> None:
         'schema_version = 1\nlanguage = "python"\ndoxygen_root = "src"\n',
         encoding="utf-8",
     )
-    command = ["forge-ci", "--repo", str(tmp_path), "docs"]
+    command = qualified_command(tmp_path, "docs")
     assert subprocess.run(command, check=False).returncode == 0
     module.write_text("def undocumented() -> None:\n    pass\n", encoding="utf-8")
     assert subprocess.run(command, check=False).returncode == 0
@@ -104,16 +105,7 @@ def test_targeted_pytest_and_environment(tmp_path: Path) -> None:
         "    assert False\n",
         encoding="utf-8",
     )
-    command = [
-        "forge-ci",
-        "--repo",
-        str(tmp_path),
-        "test",
-        "--",
-        "test_probe.py",
-        "-k",
-        "selected",
-    ]
+    command = qualified_command(tmp_path, "test", "--", "test_probe.py", "-k", "selected")
     assert subprocess.run(command, check=False).returncode == 0
 
 
@@ -140,7 +132,7 @@ def test_doxygen_generation_requires_exact_version(tmp_path: Path) -> None:
     generator.chmod(0o755)
     environment = os.environ.copy()
     environment["PATH"] = f"{tmp_path}{os.pathsep}{environment['PATH']}"
-    command = ["forge-ci", "--repo", str(tmp_path), "docs-build"]
+    command = qualified_command(tmp_path, "docs-build")
     assert subprocess.run(command, env=environment, check=False).returncode == 1
     assert not (tmp_path / "generated").exists()
     generator.write_text(
@@ -173,7 +165,7 @@ def test_timeout_and_persistent_log(tmp_path: Path) -> None:
     environment = os.environ.copy()
     environment["XDG_STATE_HOME"] = str(tmp_path / "state")
     environment.update(CI="false", GITHUB_ACTIONS="false")
-    command = [sys.executable, "-m", "forge_ci", "--repo", str(tmp_path), "test"]
+    command = qualified_command(tmp_path, "test")
     result = subprocess.run(
         command,
         cwd=Path(__file__).resolve().parents[1],
@@ -205,7 +197,7 @@ def test_hosted_timeout_does_not_stop_local_pytest(tmp_path: Path) -> None:
     environment = {**os.environ, "CI": "false", "GITHUB_ACTIONS": "false"}
 
     result = subprocess.run(
-        [sys.executable, "-m", "forge_ci", "--repo", str(tmp_path), "test"],
+        qualified_command(tmp_path, "test"),
         cwd=Path(__file__).resolve().parents[1],
         env=environment,
         check=False,
@@ -230,7 +222,7 @@ def test_configured_size_stage(tmp_path: Path) -> None:
     source.mkdir()
     module = source / "example.py"
     module.write_text("x = 1\ny = 2\nz = 3\n", encoding="utf-8")
-    command = ["forge-ci", "--repo", str(tmp_path), "validate"]
+    command = qualified_command(tmp_path, "validate")
     result = subprocess.run(command, check=False, capture_output=True)
     assert result.returncode == 1
     assert b"3 lines (limit 2)" in result.stdout
@@ -246,7 +238,7 @@ def test_policy_rejects_missing_stages(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     result = subprocess.run(
-        ["forge-ci", "--repo", str(tmp_path), "validate"],
+        qualified_command(tmp_path, "validate"),
         check=False,
         capture_output=True,
     )
@@ -261,7 +253,7 @@ def test_policy_rejects_disabled_timeout(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     result = subprocess.run(
-        ["forge-ci", "--repo", str(tmp_path), "validate"],
+        qualified_command(tmp_path, "validate"),
         check=False,
         capture_output=True,
     )
@@ -324,7 +316,7 @@ def test_read_only_check_with_fix_config(tmp_path: Path) -> None:
     original = b"import os\n"
     module.write_bytes(original)
     result = subprocess.run(
-        ["forge-ci", "--repo", str(tmp_path), "check"],
+        qualified_command(tmp_path, "check"),
         check=False,
         capture_output=True,
     )
@@ -367,7 +359,7 @@ def test_colocated_cli_runs_both_categories(tmp_path: Path) -> None:
         (suite / f"test_{name}.py").write_text(
             "def test_example():\n    assert True\n", encoding="utf-8"
         )
-    command = ["forge-ci", "--repo", str(tmp_path), "test"]
+    command = qualified_command(tmp_path, "test")
     result = subprocess.run(command, check=False, capture_output=True)
     assert result.returncode == 0
     assert b"2 passed" in result.stdout
@@ -388,7 +380,7 @@ def test_architecture_extension_failure_propagates(tmp_path: Path) -> None:
     ci.mkdir()
     probe = ci / "probe.py"
     probe.write_text('import sys\nassert sys.argv[1:] == ["--check"]\n', encoding="utf-8")
-    command = ["forge-ci", "--repo", str(tmp_path), "architecture"]
+    command = qualified_command(tmp_path, "architecture")
     assert subprocess.run(command, check=False).returncode == 0
     probe.write_text("raise SystemExit(1)\n", encoding="utf-8")
     assert subprocess.run(command, check=False).returncode == 1
@@ -403,7 +395,7 @@ def test_architecture_extension_rejects_external_script(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     result = subprocess.run(
-        ["forge-ci", "--repo", str(tmp_path), "architecture"],
+        qualified_command(tmp_path, "architecture"),
         check=False,
         capture_output=True,
     )
@@ -427,7 +419,7 @@ def test_interface_contracts(tmp_path: Path) -> None:
         "        return value\n",
         encoding="utf-8",
     )
-    command = ["forge-ci", "--repo", str(tmp_path), "docs"]
+    command = qualified_command(tmp_path, "docs")
     assert subprocess.run(command, check=False).returncode == 0
     interface.write_text(
         interface.read_text(encoding="utf-8").replace("@param value", "Input"),
@@ -463,7 +455,7 @@ def test_android_thread_defaults_preserve_overrides(tmp_path: Path) -> None:
     environment["TERMUX_VERSION"] = "test"
     environment["OMP_NUM_THREADS"] = "2"
     result = subprocess.run(
-        ["forge-ci", "--repo", str(tmp_path), "test"],
+        qualified_command(tmp_path, "test"),
         env=environment,
         check=False,
         capture_output=True,
@@ -486,7 +478,7 @@ def test_android_logs_use_temporary_directory(tmp_path: Path) -> None:
     environment["TERMUX_VERSION"] = "test"
     environment["TMPDIR"] = str(tmp_path)
     result = subprocess.run(
-        ["forge-ci", "--repo", str(tmp_path), "test"],
+        qualified_command(tmp_path, "test"),
         env=environment,
         check=False,
         capture_output=True,
@@ -508,7 +500,7 @@ def test_focused_mypy_preserves_strict_policy(tmp_path: Path) -> None:
     (tmp_path / "baseline.py").write_text("value: int = 1\n", encoding="utf-8")
     candidate = tmp_path / "candidate.py"
     candidate.write_text("def untyped():\n    return 1\n", encoding="utf-8")
-    command = ["forge-ci", "--repo", str(tmp_path), "types"]
+    command = qualified_command(tmp_path, "types")
     assert subprocess.run(command, check=False).returncode == 0
     result = subprocess.run([*command, "--", "candidate.py"], check=False, capture_output=True)
     assert result.returncode == 1
@@ -518,7 +510,7 @@ def test_focused_mypy_preserves_strict_policy(tmp_path: Path) -> None:
 
 
 def test_focused_mypy_rejects_invalid_targets(tmp_path: Path) -> None:
-    command = ["forge-ci", "--repo", str(tmp_path), "types", "--"]
+    command = qualified_command(tmp_path, "types", "--")
     for target in ("--no-strict", "../", "missing.py", str(tmp_path), "@args.txt"):
         assert subprocess.run([*command, target], check=False).returncode == 2
 
@@ -535,7 +527,7 @@ def test_quality_correction_default(tmp_path: Path) -> None:
     environment = os.environ.copy()
     environment.pop("CI", None)
     environment.pop("GITHUB_ACTIONS", None)
-    command = ["forge-ci", "--repo", str(tmp_path), "quality"]
+    command = qualified_command(tmp_path, "quality")
     result = subprocess.run([*command, "--check"], env=environment, check=False)
     assert result.returncode != 0
     assert source.read_text(encoding="utf-8") == original
@@ -572,15 +564,7 @@ def test_quick_omits_package_by_default(tmp_path: Path, monkeypatch: MonkeyPatch
         'schema_version=1\nlanguage="python"\n[quality]\nstages=["check","build"]\n'
     )
     (tmp_path / "build.py").write_text('from pathlib import Path\n\nPath("built").touch()\n')
-    command = [
-        "forge-ci",
-        "--repo",
-        str(tmp_path),
-        "validate",
-        "--profile",
-        "quick",
-        "--plain",
-    ]
+    command = qualified_command(tmp_path, "validate", "--profile", "quick", "--plain")
     result = subprocess.run(command, capture_output=True, check=False)
     assert result.returncode == 0, result.stdout
     assert b"SKIP  Package build" in result.stdout
@@ -612,21 +596,17 @@ def test_validation_architecture_runs_once(tmp_path: Path, publication: bool) ->
         encoding="utf-8",
     )
     script.chmod(0o644)
-    launcher = [sys.executable, "-m", "forge_ci"]
+    action = "fix" if publication else "validate"
+    command = qualified_command(tmp_path, action, "--static-only", "--plain")
     if publication:
         # Exercise the shared publication plan without correcting or publishing anything.
-        launcher = [
-            sys.executable,
-            "-c",
-            (
-                "from unittest.mock import Mock; from forge_ci import cli; "
-                "cli.commands = lambda *args, **kwargs: []; "
-                "raise SystemExit(cli.main(_publication=Mock()))"
-            ),
-        ]
-    action = "fix" if publication else "validate"
+        command[3] = (
+            "from unittest.mock import Mock; from forge_ci import cli; "
+            "cli.commands = lambda *args, **kwargs: []; "
+            "raise SystemExit(cli.main(_publication=Mock(), _environment_checked=True))"
+        )
     result = subprocess.run(
-        [*launcher, "--repo", str(tmp_path), action, "--static-only", "--plain"],
+        command,
         capture_output=True,
         text=True,
         check=False,

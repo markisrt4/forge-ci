@@ -4,6 +4,7 @@ import os
 import shutil
 import subprocess
 import venv
+from importlib.util import find_spec
 from pathlib import Path
 
 import packaging
@@ -16,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 @pytest.fixture
 def quality_environment(tmp_path):
     """Create an isolated interpreter with controlled tools and a linked CLI."""
-    quality = tmp_path / "quality"
+    quality = tmp_path / ".venv-quality"
     venv.EnvBuilder().create(quality)
     scripts = quality / "bin"
     python = scripts / "python"
@@ -38,12 +39,23 @@ def quality_environment(tmp_path):
     metadata = site / "rich-15.0.0.dist-info"
     metadata.mkdir()
     (metadata / "METADATA").write_text("Name: rich\nVersion: 15.0.0\n")
-    for tool, version in (("mypy", "2.4.1"), ("pytest", "9.2.0")):
-        (site / f"{tool}.py").write_text(f'print("{tool} {version}")\n')
+    (site / "mypy.py").write_text('print("mypy 2.4.1")\n')
+    # Qualification imports the real telemetry plugin, which requires pytest.
+    for name in ("pytest", "_pytest", "pluggy", "iniconfig", "pygments", "py", "typing_extensions"):
+        spec = find_spec(name)
+        if name in {"py", "typing_extensions"} and spec is None:
+            continue
+        assert spec is not None and spec.origin is not None
+        source = Path(spec.origin)
+        if spec.submodule_search_locations is None:
+            shutil.copy2(source, site / source.name)
+        else:
+            shutil.copytree(source.parent, site / source.parent.name)
 
     tool = scripts / "ruff"
     tool.write_text(
         '#!/bin/sh\nif [ "$1" = --version ]; then echo "ruff 0.17.6"; '
+        'elif [ "$2" = --show-files ]; then printf "%s/example.py\\n" "$PWD"; '
         'else printf "quality Ruff: %s\\n" "$1"; fi\n'
     )
     tool.chmod(0o755)
@@ -63,13 +75,27 @@ def quality_environment(tmp_path):
 
 @pytest.mark.parametrize("action", ["validate", "fix"])
 def test_symlinked_cli_uses_quality_ruff_without_activation(tmp_path, quality_environment, action):
-    _, ruff, link, env = quality_environment
+    python, ruff, link, env = quality_environment
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    (tmp_path / ".gitignore").write_text(".venv-quality/\nsystem/\nforge-ci\n")
+    (tmp_path / "example.py").write_text("value = 1\n")
     (tmp_path / "pyproject.toml").write_text("")
     (tmp_path / "forge-ci.toml").write_text(
         'schema_version = 1\nlanguage = "python"\n[quality]\nstages = ["check"]\n'
     )
+    command = [link, "--repo", tmp_path, action]
+    rejected = subprocess.run(command, env=env, text=True, capture_output=True, check=False)
+    assert rejected.returncode == 2
+    assert "No provisioning baseline" in rejected.stdout
+    assert "Environment qualification failed" in rejected.stderr
+    subprocess.run(
+        [python, "-I", "-m", "forge_ci.environment_health", "--record"],
+        cwd=tmp_path,
+        env={**env, "PATH": os.pathsep.join((str(python.parent), env["PATH"]))},
+        check=True,
+    )
     result = subprocess.run(
-        [link, "--repo", tmp_path, action],
+        command,
         env=env,
         text=True,
         capture_output=True,

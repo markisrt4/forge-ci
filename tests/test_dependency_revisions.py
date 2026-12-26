@@ -324,12 +324,15 @@ def test_credentials_are_never_reported(monkeypatch, tmp_path, capsys):
 
 
 def test_quality_stage_blocks_pytest_and_ruff(tmp_path):
+    from quality_helpers import qualified_command
+
     write_manifest(tmp_path, REQUIREMENT)
     (tmp_path / "forge-ci.toml").write_text(
         'schema_version = 1\nlanguage = "python"\n[quality]\nstages = ["check", "test"]\n'
     )
+    (tmp_path / "test_probe.py").write_text("raise AssertionError('unexpected execution')\n")
     result = subprocess.run(
-        [sys.executable, "-m", "forge_ci", "--repo", str(tmp_path), "validate"],
+        qualified_command(tmp_path, "validate"),
         capture_output=True,
         text=True,
         check=False,

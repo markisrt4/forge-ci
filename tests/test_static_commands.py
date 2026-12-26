@@ -35,7 +35,7 @@ def test_hosted_plan(tmp_path: Path) -> None:
     assert commands[1] == markdown(root, engine=engine)
     assert commands[2] == mermaid(root, "forge-diagram-legend", engine=engine)
     assert commands[3][-2:] == ["--exceptions", str(root / "forge-ci-exceptions.toml")]
-    assert commands[0][3] == str(engine / "forge_ci/interface_docs.py")
+    assert commands[0] == validator("forge_ci.interface_docs", "--root", str(root), engine=engine)
 
 
 def test_policy_drift(tmp_path: Path) -> None:

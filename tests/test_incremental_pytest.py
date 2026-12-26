@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from quality_helpers import qualified_command
 
 from forge_ci_engine.incremental import MANIFEST, PytestRun, available
 from forge_ci_engine.stage_cache import StageCache, digest
@@ -42,7 +43,7 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def run(root: Path, *args: str, expected: int = 0) -> str:
     result = subprocess.run(
-        [sys.executable, "-m", "forge_ci", "--repo", str(root), "validate", "--plain", *args],
+        qualified_command(root, "validate", "--plain", *args),
         cwd=root,
         check=False,
         text=True,

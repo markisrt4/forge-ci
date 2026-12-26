@@ -116,7 +116,7 @@ def test_native_cli_publication(checkout: Path, language: str, failure: str) -> 
     git(checkout, "push")
     before = git(checkout, "rev-parse", "HEAD")
     with patch.object(sys, "argv", ["forge-ci", "--repo", str(checkout), "fix", "--push"]):
-        assert main() == int(not valid)
+        assert main(_environment_checked=True) == int(not valid)
     after = git(checkout, "rev-parse", "HEAD")
     assert (after != before) is valid
     assert after == git(checkout, "rev-parse", "@{upstream}")

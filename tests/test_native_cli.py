@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from quality_helpers import qualified_command
 
 from forge_ci.cli import main, publish_native_corrections
 
@@ -20,7 +21,7 @@ def test_mixed_check(tmp_path: Path, python_status: int, native_status: int) -> 
         patch.object(sys, "argv", ["forge-ci", "--repo", str(tmp_path), "check"]),
         patch("forge_ci.cli.main", side_effect=[python_status, native_status]) as dispatch,
     ):
-        assert main() == int(bool(python_status or native_status))
+        assert main(_environment_checked=True) == int(bool(python_status or native_status))
         assert dispatch.call_count == 2
         python_config = dispatch.call_args_list[0].kwargs["_config"]
         native_config = dispatch.call_args_list[1].kwargs["_config"]
@@ -38,7 +39,7 @@ def test_mixed_fail_fast(tmp_path: Path) -> None:
         patch.object(sys, "argv", ["forge-ci", "--repo", str(tmp_path), "--fail-fast", "check"]),
         patch("forge_ci.cli.main", return_value=1) as dispatch,
     ):
-        assert main() == 1
+        assert main(_environment_checked=True) == 1
         assert dispatch.call_count == 1
 
 
@@ -68,14 +69,7 @@ def test_real_cli_validation(tmp_path: Path, language: str) -> None:
     (tmp_path / "forge-ci.toml").write_text(config)
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
     subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
-    command = [
-        sys.executable,
-        "-c",
-        "from forge_ci.cli import main; raise SystemExit(main())",
-        "--repo",
-        str(tmp_path),
-        "validate",
-    ]
+    command = qualified_command(tmp_path, "validate")
     result = subprocess.run(command, check=False, capture_output=True, text=True, timeout=180)
     assert result.returncode == 0, result.stdout + result.stderr
     (source / filename).write_text("int main() { return 1; }\n")
@@ -130,6 +124,6 @@ def test_mixed_python_selection(tmp_path: Path, arguments: list[str]) -> None:
         patch.object(sys, "argv", ["forge-ci", "--repo", str(tmp_path), *arguments]),
         patch("forge_ci.cli.main", return_value=0) as dispatch,
     ):
-        assert main() == 0
+        assert main(_environment_checked=True) == 0
         dispatch.assert_called_once()
         assert dispatch.call_args.kwargs["_config"]["language"] == "python"

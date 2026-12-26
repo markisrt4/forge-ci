@@ -3,6 +3,7 @@
 import ast
 import hashlib
 import json
+import subprocess
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -60,15 +61,34 @@ def test_classification(path, expected):
     assert category(Path(path)) == expected
 
 
-def test_selection_falls_back_on_shared_inputs(tmp_path, monkeypatch):
+def _selection_commit(root: Path) -> None:
+    """Record an isolated fixture revision without using caller Git identity."""
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "commit",
+            "--allow-empty",
+            "-qm",
+            "fixture",
+        ],
+        cwd=root,
+        check=True,
+    )
+
+
+def test_selection_falls_back_on_shared_inputs(tmp_path):
     from forge_ci_engine.selection import changed_tests
 
-    files = [b"tests/test_example.py"]
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    _selection_commit(tmp_path)
     (tmp_path / "tests").mkdir()
     (tmp_path / "tests/test_example.py").touch()
-    monkeypatch.setattr("subprocess.check_output", lambda *args, **kwargs: b"\0".join(files))
     assert changed_tests(tmp_path)[0] == ["tests/test_example.py"]
-    files.append(b"tests/conftest.py")
+    (tmp_path / "tests/conftest.py").touch()
     assert not changed_tests(tmp_path)[0]
 
 
@@ -130,21 +150,23 @@ def test_inventory_aliases(tmp_path, monkeypatch):
     assert result["omitted"] == ["missing.json"]
 
 
-def test_changed_test_dependency_fallback(tmp_path, monkeypatch):
+def test_changed_test_dependency_fallback(tmp_path):
     from forge_ci_engine.selection import changed_tests
 
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
     tests = tmp_path / "tests"
     tests.mkdir()
-    (tests / "test_a.py").write_text("def test_a(): pass")
     importer = tests / "test_b.py"
-    importer.write_text("from .test_a import test_a")
 
-    def listing(args, **kwargs):
-        return b"tests/test_a.py\0tests/test_b.py" if "--cached" in args else b"tests/test_a.py"
+    def update_importer(content: str) -> None:
+        importer.write_text(content)
+        subprocess.run(["git", "add", "tests/test_b.py"], cwd=tmp_path, check=True)
+        _selection_commit(tmp_path)
 
-    monkeypatch.setattr("subprocess.check_output", listing)
+    update_importer("from .test_a import test_a")
+    (tests / "test_a.py").write_text("def test_a(): pass")
     assert not changed_tests(tmp_path)[0]
-    importer.write_text("def test_b(): pass")
+    update_importer("def test_b(): pass")
     assert changed_tests(tmp_path)[0] == ["tests/test_a.py"]
-    importer.write_text("pytest_plugins=['test_a']")
+    update_importer("pytest_plugins=['test_a']")
     assert not changed_tests(tmp_path)[0]

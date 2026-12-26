@@ -4,6 +4,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from quality_helpers import qualified_command
+
 
 def test_multiple_roots_and_exceptions(tmp_path: Path) -> None:
     (tmp_path / "pyproject.toml").write_text("", encoding="utf-8")
@@ -22,7 +24,7 @@ def test_multiple_roots_and_exceptions(tmp_path: Path) -> None:
         '["a/example.py"]\nmax_lines = 2\nreason = "Legacy"\n',
         encoding="utf-8",
     )
-    command = ["forge-ci", "--repo", str(tmp_path), "size"]
+    command = qualified_command(tmp_path, "size")
     result = subprocess.run(command, check=False, capture_output=True)
     assert result.returncode == 1
     assert b"b/example.py" in result.stdout

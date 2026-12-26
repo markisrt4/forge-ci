@@ -48,12 +48,15 @@ def test_combined_hosted_plan(tmp_path: Path) -> None:
     root = tmp_path / "consumer"
     (root / "src").mkdir(parents=True)
     commands = plan(tmp_path, registry, "example", root)
-    scripts = [command[3] for command in commands]
-    assert scripts[0].endswith("forge_ci_engine/check_docstrings.py")
-    assert scripts[1].endswith("forge_ci/interface_docs.py")
-    assert scripts[2].endswith("forge_ci_engine/check_markdown_links.py")
-    assert scripts[3].endswith("forge_ci_engine/check_mermaid_legends.py")
-    assert scripts[4].endswith("forge_ci/module_size.py")
+    assert all(command[1:4] == ["-I", "-B", "-c"] for command in commands)
+    assert all(command[5] == str(tmp_path) for command in commands)
+    assert [command[6] for command in commands] == [
+        "forge_ci_engine.check_docstrings",
+        "forge_ci.interface_docs",
+        "forge_ci_engine.check_markdown_links",
+        "forge_ci_engine.check_mermaid_legends",
+        "forge_ci.module_size",
+    ]
 
 
 def test_combined_policy_rejects_drift(tmp_path: Path) -> None:

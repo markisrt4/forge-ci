@@ -128,13 +128,20 @@ def test_sync_repairs_a_broken_entry_point(toolchain, monkeypatch):
     ]
 
 
-def test_cli_sync_runs_without_a_consumer_checkout(monkeypatch, tmp_path):
+def test_cli_sync_rejects_missing_quality_environment(monkeypatch, tmp_path):
     from forge_ci import cli
 
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(cli.sys, "argv", ["forge-ci", "sync-tools"])
-    monkeypatch.setattr(verify_tools, "sync_tools", lambda: 17)
-    assert cli.main() == 17
+    monkeypatch.setattr("forge_ci.environment.selected_python", lambda root: None)
+    monkeypatch.delenv("CI", raising=False)
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.setattr(
+        verify_tools, "sync_tools", lambda: pytest.fail("unexpected synchronization")
+    )
+    with pytest.raises(SystemExit) as error:
+        cli.main()
+    assert error.value.code == 2
 
 
 def test_sync_installs_missing_rich(toolchain):
