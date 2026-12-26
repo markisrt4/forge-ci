@@ -46,6 +46,7 @@ ACTIONS = (
     "candidate",
     "preflight",
     "prepare-release",
+    "prepare-candidate",
     "release",
     "validate",
     "qualification",
@@ -61,6 +62,10 @@ ACTIONS = (
 def options(arguments: list[str]) -> argparse.Namespace:
     """Parse management operations without changing legacy release arguments."""
     descriptions = {
+        "prepare-candidate": (
+            "Plan local version preparation with --bump or --version; "
+            "apply only with the returned --approve token."
+        ),
         "candidate": (
             "Inspect the local candidate version and revision. Verify artifacts in --dist "
             "when present; does not package or publish."
@@ -93,6 +98,8 @@ def options(arguments: list[str]) -> argparse.Namespace:
     parser.add_argument("--approve")
     parser.add_argument("--dist", type=Path, default=Path("dist"))
     parser.add_argument("--profile")
+    parser.add_argument("--bump", choices=("patch", "minor", "major"))
+    parser.add_argument("--version")
     parser.add_argument("--hosted", action="store_true")
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--clipboard", action="store_true")
@@ -313,6 +320,10 @@ def hosted(provider: Provider, args: argparse.Namespace, policy: Record) -> Reco
 
 def execute(args: argparse.Namespace) -> Record:
     """Resolve explicit profile selection and keep standalone operations offline."""
+    if args.action == "prepare-candidate":
+        from forge_release.candidate_prepare import prepare_candidate
+
+        return prepare_candidate(args, Path.cwd())
     policy = profile(args.profile)
     args.repository = args.repository or policy.get("distribution", "")
     if args.revision and not re.fullmatch("[0-9a-f]{40}", args.revision):

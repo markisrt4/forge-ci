@@ -1,0 +1,77 @@
+"""Plan and approve local release candidate metadata changes."""
+
+import argparse
+import re
+import subprocess
+import tomllib
+from pathlib import Path
+
+from forge_core.ecosystem import Record
+from forge_release.operations import approval
+
+
+def select_version(current: str, bump: str | None, explicit: str | None) -> str:
+    """Resolve a strictly increasing stable semantic version."""
+    from forge_release.cli import version_tuple
+
+    old = version_tuple(current)
+    if bool(bump) == bool(explicit):
+        raise ValueError("Select exactly one of --bump or --version")
+    if explicit:
+        if version_tuple(explicit) <= old:
+            raise ValueError("Candidate version must exceed current metadata")
+        return explicit
+    parts = list(old)
+    index = ("major", "minor", "patch").index(bump or "")
+    parts[index] += 1
+    parts[index + 1 :] = [0] * (2 - index)
+    return ".".join(map(str, parts))
+
+
+def git(root: Path, *args: str) -> str:
+    """Read local Git state without invoking a remote operation."""
+    return subprocess.check_output(["git", *args], cwd=root, text=True).strip()
+
+
+def prepare_candidate(args: argparse.Namespace, root: Path) -> Record:
+    """Approve a metadata-only change on the matching existing release branch."""
+    if git(root, "status", "--porcelain"):
+        raise ValueError("Candidate preparation requires a clean working tree")
+    manifest = root / "pyproject.toml"
+    original = manifest.read_text(encoding="utf-8")
+    current = tomllib.loads(original)["project"]["version"]
+    version = select_version(current, args.bump, args.version)
+    branch = git(root, "branch", "--show-current")
+    expected = f"release/{version}"
+    if branch != expected:
+        raise ValueError(f"Switch to the existing candidate branch {expected} first")
+    if git(root, "tag", "--list", f"v{version}", version):
+        raise ValueError("Candidate tag already exists locally")
+    revision = git(root, "rev-parse", "HEAD")
+    if args.revision and args.revision != revision:
+        raise ValueError("Candidate revision differs from checkout")
+    if args.branch and args.branch != branch:
+        raise ValueError("Candidate branch differs from checkout")
+    updated, count = re.subn(
+        rf'(?m)^version = "{re.escape(current)}"$',
+        f'version = "{version}"',
+        original,
+    )
+    if count != 1 or tomllib.loads(updated)["project"]["version"] != version:
+        raise ValueError("Cannot uniquely update canonical project version")
+    plan: Record = {
+        "branch": branch,
+        "revision": revision,
+        "current_version": current,
+        "version": version,
+        "metadata": "pyproject.toml",
+    }
+    approval(args, plan)
+    if (
+        git(root, "status", "--porcelain")
+        or git(root, "rev-parse", "HEAD") != revision
+        or git(root, "branch", "--show-current") != branch
+    ):
+        raise ValueError("Checkout changed during candidate preparation")
+    manifest.write_text(updated, encoding="utf-8")
+    return dict(plan, state="prepared")
