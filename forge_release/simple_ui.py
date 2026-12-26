@@ -3,6 +3,7 @@
 import argparse
 import sys
 import tomllib
+from importlib.metadata import PackageNotFoundError, version as installed_version
 from pathlib import Path
 
 from rich.console import Console
@@ -36,12 +37,39 @@ def start_release(args: argparse.Namespace, console: Console) -> None:
         show_result(console, result)
 
 
+def start_candidate(args: argparse.Namespace, console: Console) -> None:
+    """Select and approve preparation through the shared command handler."""
+    choice = console.input("Version [patch/minor/major/custom]: ").strip().lower()
+    if not choice:
+        return
+    if choice not in {"patch", "minor", "major", "custom"}:
+        raise ValueError("Unknown version selection")
+    explicit = console.input("Version: ").strip() if choice == "custom" else None
+    request = argparse.Namespace(
+        **dict(
+            vars(args),
+            action="prepare-candidate",
+            approve=None,
+            bump=None if choice == "custom" else choice,
+            version=explicit,
+        )
+    )
+    try:
+        execute(request)
+    except ApprovalRequired as exc:
+        console.print(Text(str(exc)))
+        if console.input("Prepare candidate [y/N]: ").strip().lower() != "y":
+            return
+        request.approve = exc.token
+        show_result(console, execute(request))
+
+
 def show_result(console: Console, result: dict[str, object]) -> None:
     """Leave a readable final status after a live watch closes."""
     state = str(result.get("state", "unknown"))
     style = (
         theme.SUCCESS
-        if state == "verified"
+        if state in {"verified", "prepared"}
         else theme.ERROR
         if state == "failed"
         else theme.WARNING
@@ -60,8 +88,12 @@ def simple_dashboard(args: argparse.Namespace) -> int:
         raise ValueError("Open a GitHub repository before launching Forge Release")
     console = Console()
     provider = GitHub(args.repository)
-    version = tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"]
     while True:
+        version = tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"]
+        try:
+            installed = installed_version("forge-ci")
+        except PackageNotFoundError:
+            installed = "Unavailable"
         published = "Unavailable"
         try:
             releases = provider.releases()
@@ -79,10 +111,18 @@ def simple_dashboard(args: argparse.Namespace) -> int:
         content.append(
             published, style=theme.PUBLISHED if published.startswith("v") else theme.WARNING
         )
-        content.append("    Next release: ", style=theme.SECONDARY)
+        content.append(f"    Installed: {installed}\\n", style=theme.SECONDARY)
+        content.append("Candidate metadata: ", style=theme.SECONDARY)
         content.append(str(version) + "\n\n", style=theme.PRIMARY)
         for number, menu_label in enumerate(
-            (f"Release {version}", "Monitor existing release", "Release history", "Exit"), 1
+            (
+                f"Release {version}",
+                "Monitor existing release",
+                "Release history",
+                "Prepare candidate",
+                "Exit",
+            ),
+            1,
         ):
             content.append(f"  {number}  ", style=theme.MENU_NUMBER)
             content.append(menu_label + "\n", style=theme.PRIMARY if number == 1 else theme.BODY)
@@ -96,8 +136,8 @@ def simple_dashboard(args: argparse.Namespace) -> int:
             )
         )
         try:
-            choice = console.input(Text("Select [1-4]: ", style=theme.PROMPT)).strip().lower()
-            if choice in {"4", "q", ""}:
+            choice = console.input(Text("Select [1-5]: ", style=theme.PROMPT)).strip().lower()
+            if choice in {"5", "q", ""}:
                 return 0
             if choice == "1":
                 if not args.branch:
@@ -122,6 +162,8 @@ def simple_dashboard(args: argparse.Namespace) -> int:
                     console.print(
                         Text(f"{release['tag_name']}  {release.get('published_at') or ''}")
                     )
+            elif choice == "4":
+                start_candidate(args, console)
             else:
                 continue
         except (OSError, ValueError, KeyError) as exc:
