@@ -60,7 +60,26 @@ ACTIONS = (
 
 def options(arguments: list[str]) -> argparse.Namespace:
     """Parse management operations without changing legacy release arguments."""
-    parser = argparse.ArgumentParser(prog="forge-release")
+    descriptions = {
+        "candidate": (
+            "Inspect the local candidate version and revision. Verify artifacts in --dist "
+            "when present; does not package or publish."
+        ),
+        "preflight": (
+            "Inspect release readiness and qualification policy. Select --repository "
+            "or --profile; --branch and --revision identify the source checkout."
+        ),
+        "prepare-release": (
+            "Run qualification and integration using the existing candidate version. "
+            "Select --repository or --profile and the source --branch and --revision. "
+            "Use --approve only with the token returned by the release engine."
+        ),
+    }
+    action = next((item for item in arguments if item in ACTIONS), "")
+    parser = argparse.ArgumentParser(
+        prog="forge-release",
+        description=descriptions.get(action),
+    )
     parser.add_argument("action", choices=ACTIONS)
     parser.add_argument("--repository", "--repo", default="")
     parser.add_argument("--branch", default="")
