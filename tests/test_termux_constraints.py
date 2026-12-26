@@ -60,7 +60,14 @@ def test_termux_pip_preserves_constraints(
     monkeypatch.setattr(provision.sys, "prefix", str(tmp_path / "venv"))
     monkeypatch.setattr(provision.sys, "stdout", StringIO())
     monkeypatch.setattr(provision.subprocess, "run", fake_run)
-    command = ["provision", "--install-only", "--constraints", str(constraints), "--native", "numpy"]
+    command = [
+        "provision",
+        "--install-only",
+        "--constraints",
+        str(constraints),
+        "--native",
+        "numpy",
+    ]
     if explicit_drop:
         command.extend(["--drop-constraint", "numpy"])
     command.extend(["--", "-e", ".[quality]"])
@@ -71,9 +78,7 @@ def test_termux_pip_preserves_constraints(
     pip_command, content = observed[0]
     assert "--only-binary=ruff" in pip_command
     files = [
-        pip_command[index + 1]
-        for index, value in enumerate(pip_command[:-1])
-        if value == "-c"
+        pip_command[index + 1] for index, value in enumerate(pip_command[:-1]) if value == "-c"
     ]
     assert len(files) == (2 if inherited else 1)
     if inherited:
@@ -81,6 +86,4 @@ def test_termux_pip_preserves_constraints(
     assert "ruff==0.17.8\n" in content
     assert "pytest>=9\n" in content
     assert ("numpy==2.2.3\n" in content) is not explicit_drop
-    assert constraints.read_text(encoding="utf-8") == (
-        "numpy==2.2.3\nruff==0.17.8\npytest>=9\n"
-    )
+    assert constraints.read_text(encoding="utf-8") == ("numpy==2.2.3\nruff==0.17.8\npytest>=9\n")

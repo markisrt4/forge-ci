@@ -229,8 +229,7 @@ def main() -> int:
                 )
                 constraints.write_text(
                     "".join(
-                        line + "\n"
-                        for line in retained_constraints(lines, args.drop_constraint)
+                        line + "\n" for line in retained_constraints(lines, args.drop_constraint)
                     ),
                     encoding="utf-8",
                 )
