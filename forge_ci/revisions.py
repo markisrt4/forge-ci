@@ -20,7 +20,7 @@ from urllib.parse import urlsplit
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from forge_ci.revision_sources import git_source, local_path  # noqa: E402
+from forge_ci.revision_sources import git_source, local_path
 
 COMMIT = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", re.IGNORECASE)
 DIRECT = re.compile(
