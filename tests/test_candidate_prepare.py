@@ -1,8 +1,12 @@
 """Exercise stable release candidate version selection."""
 
+import argparse
+from pathlib import Path
+
 import pytest
 
-from forge_release.candidate_prepare import select_version
+from forge_release.candidate_prepare import git, prepare_candidate, select_version
+from forge_release.operations import ApprovalRequired
 
 
 @pytest.mark.parametrize(
@@ -21,3 +25,62 @@ def test_custom_version() -> None:
         select_version("0.12.3", None, "0.12.3")
     with pytest.raises(ValueError):
         select_version("0.12.3", "patch", "0.14.1")
+
+
+@pytest.fixture
+def checkout(tmp_path: Path) -> Path:
+    """Create an isolated repository without network access."""
+    root = tmp_path / "source"
+    root.mkdir()
+    git(root, "init", "-b", "main")
+    git(root, "config", "user.name", "Forge Test")
+    git(root, "config", "user.email", "forge@example.invalid")
+    (root / "pyproject.toml").write_text('[project]\nversion = "0.12.3"\n')
+    git(root, "add", ".")
+    git(root, "commit", "-m", "Initial metadata")
+    return root
+
+
+def request() -> argparse.Namespace:
+    """Build a standalone candidate request."""
+    return argparse.Namespace(
+        action="prepare-candidate",
+        repository="",
+        profile="standalone",
+        bump="patch",
+        version=None,
+        branch="",
+        revision="",
+        approve=None,
+    )
+
+
+def test_approved_branch_creation(checkout: Path) -> None:
+    """Reject unapproved changes and create the branch only after approval."""
+    args = request()
+    with pytest.raises(ApprovalRequired) as challenge:
+        prepare_candidate(args, checkout)
+    assert git(checkout, "branch", "--show-current") == "main"
+    assert not git(checkout, "status", "--porcelain")
+    args.approve = challenge.value.token
+    assert prepare_candidate(args, checkout)["state"] == "prepared"
+    assert git(checkout, "branch", "--show-current") == "release/0.12.4"
+    assert 'version = "0.12.4"' in (checkout / "pyproject.toml").read_text()
+
+
+def test_remote_tag_conflict(checkout: Path, tmp_path: Path) -> None:
+    """Reject an existing remote tag even when it is absent locally."""
+    remote = tmp_path / "remote.git"
+    git(tmp_path, "init", "--bare", str(remote))
+    git(checkout, "remote", "add", "origin", str(remote))
+    git(checkout, "push", "origin", "HEAD:refs/tags/v0.12.4")
+    with pytest.raises(ValueError, match="tag already exists remotely"):
+        prepare_candidate(request(), checkout)
+    assert not git(checkout, "status", "--porcelain")
+
+
+def test_dirty_checkout(checkout: Path) -> None:
+    """Preserve uncommitted user changes."""
+    (checkout / "pyproject.toml").write_text('[project]\nversion = "0.12.5"\n')
+    with pytest.raises(ValueError, match="clean working tree"):
+        prepare_candidate(request(), checkout)

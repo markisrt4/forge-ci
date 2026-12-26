@@ -30,7 +30,12 @@ def select_version(current: str, bump: str | None, explicit: str | None) -> str:
 
 def git(root: Path, *args: str) -> str:
     """Read local Git state without invoking a remote operation."""
-    return subprocess.check_output(["git", *args], cwd=root, text=True).strip()
+    try:
+        return subprocess.check_output(
+            ["git", *args], cwd=root, text=True, timeout=30
+        ).strip()
+    except subprocess.SubprocessError as exc:
+        raise ValueError(f"Git candidate check failed: {args[0]}") from exc
 
 
 def remote_candidate(root: Path, branch: str, version: str, revision: str) -> str:
