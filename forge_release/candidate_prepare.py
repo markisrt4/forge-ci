@@ -6,7 +6,7 @@ import subprocess
 import tomllib
 from pathlib import Path
 
-from forge_core.ecosystem import Record
+from forge_core.ecosystem import Record, profile
 from forge_release.operations import approval
 
 
@@ -33,8 +33,30 @@ def git(root: Path, *args: str) -> str:
     return subprocess.check_output(["git", *args], cwd=root, text=True).strip()
 
 
+def remote_candidate(root: Path, branch: str, version: str, revision: str) -> str:
+    """Reject remote tags and divergent candidate branches without fetching objects."""
+    if "origin" not in git(root, "remote").splitlines():
+        return "local-only"
+    refs = git(
+        root,
+        "ls-remote",
+        "--refs",
+        "origin",
+        f"refs/heads/{branch}",
+        f"refs/tags/v{version}",
+        f"refs/tags/{version}",
+    )
+    for line in refs.splitlines():
+        sha, ref = line.split()
+        if ref.startswith("refs/tags/"):
+            raise ValueError("Candidate tag already exists remotely")
+        if sha != revision:
+            raise ValueError("Remote candidate branch differs from source revision")
+    return refs
+
+
 def prepare_candidate(args: argparse.Namespace, root: Path) -> Record:
-    """Approve a metadata-only change on the matching existing release branch."""
+    """Approve local branch and metadata preparation without publishing."""
     if git(root, "status", "--porcelain"):
         raise ValueError("Candidate preparation requires a clean working tree")
     manifest = root / "pyproject.toml"
@@ -42,9 +64,17 @@ def prepare_candidate(args: argparse.Namespace, root: Path) -> Record:
     current = tomllib.loads(original)["project"]["version"]
     version = select_version(current, args.bump, args.version)
     branch = git(root, "branch", "--show-current")
-    expected = f"release/{version}"
-    if branch != expected:
-        raise ValueError(f"Switch to the existing candidate branch {expected} first")
+    rules = profile(args.profile).get("policy", {})
+    prefix = rules.get("release_branch_prefix", "release/")
+    base = rules.get("branch", "main")
+    if not isinstance(prefix, str) or not prefix or not prefix.endswith("/"):
+        raise ValueError("Invalid release branch prefix")
+    expected = f"{prefix}{version}"
+    git(root, "check-ref-format", "--branch", expected)
+    if branch not in {base, expected}:
+        raise ValueError(f"Switch to {base} or {expected} before preparing")
+    if branch != expected and git(root, "branch", "--list", expected):
+        raise ValueError(f"Existing candidate branch {expected}; switch to it first")
     if git(root, "tag", "--list", f"v{version}", version):
         raise ValueError("Candidate tag already exists locally")
     revision = git(root, "rev-parse", "HEAD")
@@ -52,6 +82,7 @@ def prepare_candidate(args: argparse.Namespace, root: Path) -> Record:
         raise ValueError("Candidate revision differs from checkout")
     if args.branch and args.branch != branch:
         raise ValueError("Candidate branch differs from checkout")
+    remote = remote_candidate(root, expected, version, revision)
     updated, count = re.subn(
         rf'(?m)^version = "{re.escape(current)}"$',
         f'version = "{version}"',
@@ -60,7 +91,9 @@ def prepare_candidate(args: argparse.Namespace, root: Path) -> Record:
     if count != 1 or tomllib.loads(updated)["project"]["version"] != version:
         raise ValueError("Cannot uniquely update canonical project version")
     plan: Record = {
-        "branch": branch,
+        "branch": expected,
+        "source_branch": branch,
+        "remote": remote,
         "revision": revision,
         "current_version": current,
         "version": version,
@@ -73,5 +106,16 @@ def prepare_candidate(args: argparse.Namespace, root: Path) -> Record:
         or git(root, "branch", "--show-current") != branch
     ):
         raise ValueError("Checkout changed during candidate preparation")
-    manifest.write_text(updated, encoding="utf-8")
+    if remote_candidate(root, expected, version, revision) != remote:
+        raise ValueError("Remote candidate changed after approval")
+    if branch != expected:
+        git(root, "switch", "-c", expected)
+    try:
+        manifest.write_text(updated, encoding="utf-8")
+    except OSError:
+        manifest.write_text(original, encoding="utf-8")
+        if branch != expected:
+            git(root, "switch", branch)
+            git(root, "branch", "-d", expected)
+        raise
     return dict(plan, state="prepared")

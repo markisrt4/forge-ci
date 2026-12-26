@@ -50,6 +50,8 @@ def start_candidate(args: argparse.Namespace, console: Console) -> None:
             vars(args),
             action="prepare-candidate",
             approve=None,
+            branch="",
+            revision="",
             bump=None if choice == "custom" else choice,
             version=explicit,
         )
@@ -62,6 +64,9 @@ def start_candidate(args: argparse.Namespace, console: Console) -> None:
             return
         request.approve = exc.token
         show_result(console, execute(request))
+        args.branch = ""
+        args.revision = ""
+        git_context(args)
 
 
 def show_result(console: Console, result: dict[str, object]) -> None:
