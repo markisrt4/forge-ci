@@ -131,3 +131,20 @@ def test_metadata_failure_rolls_back(checkout: Path, monkeypatch: pytest.MonkeyP
     assert git(checkout, "branch", "--show-current") == "main"
     assert not git(checkout, "branch", "--list", "release/0.12.4")
     assert not git(checkout, "status", "--porcelain")
+
+
+def test_shared_manifest_version(checkout: Path) -> None:
+    """Prepare version-bound shared metadata with the project version."""
+    manifest = checkout / "forge_ci/consumer-manifest.json"
+    manifest.parent.mkdir()
+    manifest.write_text('{"release": "0.12.3", "files": {}}\n')
+    git(checkout, "add", ".")
+    git(checkout, "commit", "-m", "Shared metadata")
+    args = request()
+    with pytest.raises(ApprovalRequired) as challenge:
+        prepare_candidate(args, checkout)
+    assert "0.12.3" in manifest.read_text()
+    args.approve = challenge.value.token
+    result = prepare_candidate(args, checkout)
+    assert "forge_ci/consumer-manifest.json" in result["metadata"]
+    assert '"release": "0.12.4"' in manifest.read_text()

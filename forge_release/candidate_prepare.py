@@ -1,6 +1,7 @@
 """Plan and approve local release candidate metadata changes."""
 
 import argparse
+import json
 import re
 import subprocess
 import tomllib
@@ -93,6 +94,17 @@ def prepare_candidate(args: argparse.Namespace, root: Path) -> Record:
     )
     if count != 1 or tomllib.loads(updated)["project"]["version"] != version:
         raise ValueError("Cannot uniquely update canonical project version")
+    artifacts = {manifest: (original, updated)}
+    shared = root / "forge_ci/consumer-manifest.json"
+    if shared.exists():
+        if shared.is_symlink():
+            raise ValueError("Unsafe shared manifest")
+        previous = shared.read_text(encoding="utf-8")
+        data = json.loads(previous)
+        if data.get("release") != current:
+            raise ValueError("Shared manifest release differs from project metadata")
+        data["release"] = version
+        artifacts[shared] = (previous, json.dumps(data, indent=2, sort_keys=True) + "\n")
     plan: Record = {
         "branch": expected,
         "source_branch": branch,
@@ -100,7 +112,7 @@ def prepare_candidate(args: argparse.Namespace, root: Path) -> Record:
         "revision": revision,
         "current_version": current,
         "version": version,
-        "metadata": "pyproject.toml",
+        "metadata": [str(path.relative_to(root)) for path in artifacts],
     }
     approval(args, plan)
     if (
@@ -114,9 +126,12 @@ def prepare_candidate(args: argparse.Namespace, root: Path) -> Record:
     if branch != expected:
         git(root, "switch", "-c", expected)
     try:
-        manifest.write_text(updated, encoding="utf-8")
+        for path, (_, content) in artifacts.items():
+            path.write_text(content, encoding="utf-8")
     except OSError:
-        manifest.write_text(original, encoding="utf-8")
+        for path, (content, _) in artifacts.items():
+            if path.read_text(encoding="utf-8") != content:
+                path.write_text(content, encoding="utf-8")
         if branch != expected:
             git(root, "switch", branch)
             git(root, "branch", "-d", expected)
