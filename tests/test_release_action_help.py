@@ -13,9 +13,7 @@ from forge_release.console import options
         ("prepare-release", "Run qualification and integration"),
     ],
 )
-def test_action_help(
-    action: str, description: str, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_action_help(action: str, description: str, capsys: pytest.CaptureFixture[str]) -> None:
     """Describe the selected action without executing release operations."""
     with pytest.raises(SystemExit) as exc:
         options([action, "--help"])
