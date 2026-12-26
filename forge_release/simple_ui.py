@@ -1,6 +1,7 @@
 """Release-first terminal interface with no repository or workflow administration."""
 
 import argparse
+import os
 import sys
 import tomllib
 from importlib.metadata import PackageNotFoundError
@@ -12,6 +13,7 @@ from rich.panel import Panel
 from rich.text import Text
 
 from forge_core import theme
+from forge_core.ecosystem import profile
 from forge_core.redaction import sanitize
 from forge_release.console import execute
 from forge_release.dashboard import git_context
@@ -23,12 +25,23 @@ from forge_release.release_status import label
 
 def start_release(args: argparse.Namespace, console: Console) -> None:
     """Present one approval and delegate all execution to the release engine."""
+    policy = profile(args.profile)
+    rules = policy.get("policy", {})
+    if policy.get("distribution") != args.repository or not rules.get("branch"):
+        raise ValueError(
+            "Release requires a matching distribution and target policy; "
+            "select a configured hosted profile with --profile NAME or FORGE_PROFILE"
+        )
     request = argparse.Namespace(**dict(vars(args), action="release", approve=None))
     try:
         execute(request)
     except ApprovalRequired as exc:
         if not exc.token:
             raise
+        selected = args.profile or os.environ.get("FORGE_PROFILE") or "standalone"
+        console.print(Text(f"Profile: {selected}"))
+        console.print(Text(f"Distribution: {policy['distribution']}"))
+        console.print(Text(f"Target: {rules['branch']}"))
         console.print(Text(f"Release {args.repository} at {args.revision[:12]}?"))
         answer = console.input(Text("Confirm release [y/N]: ", style=theme.PROMPT))
         if answer.strip().lower() != "y":
@@ -117,7 +130,7 @@ def simple_dashboard(args: argparse.Namespace) -> int:
         content.append(
             published, style=theme.PUBLISHED if published.startswith("v") else theme.WARNING
         )
-        content.append(f"    Installed: {installed}\\n", style=theme.SECONDARY)
+        content.append(f"\nInstalled: {installed}\n", style=theme.SECONDARY)
         content.append("Candidate metadata: ", style=theme.SECONDARY)
         content.append(str(version) + "\n\n", style=theme.PRIMARY)
         for number, menu_label in enumerate(
